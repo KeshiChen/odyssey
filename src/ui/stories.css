@@ -1,0 +1,138 @@
+.story-panel {
+  margin-top: 14px;
+  overflow: hidden;
+}
+
+.story-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.story-event,
+.story-trail {
+  display: grid;
+  grid-template-columns: 23px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+}
+
+.story-event {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--paper);
+  text-align: start;
+  font-size: 14px;
+}
+
+.story-event:hover,
+.story-event:focus-visible {
+  background: #baa06715;
+}
+
+.story-event > svg,
+.story-trail > svg,
+.story-dialog .dialog-heading h2 > svg {
+  color: var(--gold);
+}
+
+.story-trail h3 {
+  color: var(--paper);
+  font-size: 14px;
+}
+
+.story-trail p,
+.story-trail small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.story-trail p {
+  margin-top: 3px;
+  line-height: 1.6;
+}
+
+.story-trail small {
+  color: var(--gold);
+}
+
+.story-locate {
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.story-dialog .dialog-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.story-dialog-body {
+  display: grid;
+  gap: 16px;
+  padding: 17px;
+}
+
+.story-dialog-body > p {
+  color: #d4ccba;
+  line-height: 1.7;
+}
+
+.story-options,
+.story-confirm {
+  display: grid;
+  gap: 8px;
+}
+
+.story-options .secondary {
+  justify-content: space-between;
+  text-align: start;
+}
+
+.story-options .secondary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.story-options .text-button {
+  justify-self: start;
+}
+
+.story-confirm {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #a68a4b0c;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.story-confirm strong {
+  color: var(--paper);
+}
+
+.story-confirm .card-actions {
+  margin-top: 5px;
+}
+
+@media (max-width: 520px) {
+  .story-trail {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+
+  .story-locate {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

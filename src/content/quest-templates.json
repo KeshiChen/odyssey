@@ -1,0 +1,138 @@
+{
+  "delivery": {
+    "label": "配送",
+    "titles": [
+      "封蜡书信",
+      "给旅人的回信",
+      "驿站的托付",
+      "送往远方的手记"
+    ],
+    "workDays": 1,
+    "risk": 1
+  },
+  "purchase": {
+    "label": "采购",
+    "titles": [
+      "过冬的货单",
+      "集市备货",
+      "商人的定金",
+      "采购清单"
+    ],
+    "workDays": 1,
+    "risk": 1
+  },
+  "hunt": {
+    "label": "讨伐",
+    "titles": [
+      "从洞中传来的声响",
+      "清理旧路",
+      "石阶下的异动",
+      "巡夜人的悬赏"
+    ],
+    "workDays": 4,
+    "risk": 2
+  },
+  "retrieve": {
+    "label": "寻宝",
+    "titles": [
+      "埋在石下的匣子",
+      "地底的旧印",
+      "熄灭的灯火",
+      "遗落的行囊"
+    ],
+    "workDays": 4,
+    "risk": 2
+  },
+  "escort": {
+    "label": "护卫",
+    "titles": [
+      "归乡的旅客",
+      "穿过边境",
+      "为旅人开路",
+      "在黄昏之前"
+    ],
+    "workDays": 2,
+    "risk": 2
+  },
+  "contraband": {
+    "label": "秘密运送",
+    "titles": [
+      "无名货匣",
+      "不入账的行囊",
+      "灰色印鉴",
+      "裹在旧布里的私函"
+    ],
+    "workDays": 2,
+    "risk": 2
+  },
+  "find_person": {
+    "label": "寻人",
+    "titles": [
+      "旅人的旧友",
+      "未归的亲人",
+      "风中的问候"
+    ],
+    "workDays": 1,
+    "risk": 1
+  },
+  "collect_debt": {
+    "label": "追讨",
+    "titles": [
+      "最后一笔欠账",
+      "失约的账册",
+      "迟到的清偿"
+    ],
+    "workDays": 2,
+    "risk": 2
+  },
+  "capture": {
+    "label": "缉捕",
+    "titles": [
+      "通告上的剪影",
+      "门卫的悬赏",
+      "罗网下的影子"
+    ],
+    "workDays": 2,
+    "risk": 3
+  },
+  "rescue": {
+    "label": "救援",
+    "titles": [
+      "地底的求援",
+      "走失的行路人",
+      "归路的灯"
+    ],
+    "workDays": 4,
+    "risk": 4
+  },
+  "theft": {
+    "label": "窃取",
+    "titles": [
+      "借来的印章",
+      "没有落款的契约",
+      "灰影之托"
+    ],
+    "workDays": 2,
+    "risk": 2
+  },
+  "kidnapping": {
+    "label": "绑架",
+    "titles": [
+      "沉默的交换",
+      "密信中的人名",
+      "深夜的私约"
+    ],
+    "workDays": 3,
+    "risk": 4
+  },
+  "assassination": {
+    "label": "暗杀",
+    "titles": [
+      "不祥的红签",
+      "封存的名字",
+      "钟楼下的阴影"
+    ],
+    "workDays": 4,
+    "risk": 5
+  }
+}

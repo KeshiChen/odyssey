@@ -1,0 +1,26 @@
+.housing-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.housing-tabs button svg { color: var(--facility-accent); }
+.housing-transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 7px;
+}
+.housing-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--facility-muted);
+  font-size: 11px;
+}
+.housing-field .facility-select { min-width: 0; width: 100%; }
+.housing-field .facility-number { width: 63px; }
+.housing-transfer-reason { grid-column: 1 / -1; }
+@media (max-width: 400px) {
+  .housing-transfer { grid-template-columns: minmax(0, 1fr) 62px; }
+  .housing-transfer > button { grid-column: 1 / -1; justify-self: start; }
+}

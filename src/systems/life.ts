@@ -1,0 +1,351 @@
+import { BALANCE, edgeBetween, ITEMS, NODES, shortestPath } from '../content/catalog'
+import { addItem, derived, isNpcDetained, log, npcIsLocal, party, removeItem } from '../core/shared'
+import { questGuests } from '../core/quest-guests'
+import type { Actor, Command, GameState, ID, NPC } from '../core/types'
+import { questReservesNpc } from './quests'
+import { isCloseRelative } from './dynasty'
+
+const DAY = BALANCE.time.hoursPerDay
+const YEAR = DAY * BALANCE.time.daysPerYear
+
+export const LIFE_RULES = {
+  lifespan: { minYears: 55, maxYears: 75 },
+  aging: { firstDecline: 36, fasterDecline: 50, minimumStat: 5 },
+  scheduleDays: 7,
+  housingPrices: { village: 250, town: 500, city: 900 },
+  divinationGold: 8,
+  courtship: { adultAge: 18, interestAffinity: 35, marriageAffinity: 70, interactionDays: 10, refusalDays: 14 },
+  family: { neglectDays: 60, declineEveryDays: 7, valuesConflict: 45, tenseAffinity: 50 },
+} as const
+
+export function actorAge(state: GameState, actor: Actor) {
+  return Math.floor((state.worldHour - actor.birthHour) / YEAR)
+}
+
+function stableSample(seed: number, key: string) {
+  let hash = (2166136261 ^ seed) >>> 0
+  for (const character of key) {
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619)
+  }
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b)
+  return ((hash ^ (hash >>> 13)) >>> 0) / 4294967296
+}
+
+export function initializeLifespans(state: GameState) {
+  const { minYears, maxYears } = LIFE_RULES.lifespan
+  for (const actor of [state.player, ...Object.values(state.npcs)]) {
+    if (actor.lifespanHour !== undefined) continue
+    const lifeDays = Math.floor(stableSample(state.seed, `寿命/${actor.id}`) * (maxYears + 1 - minYears) * BALANCE.time.daysPerYear)
+    actor.lifespanHour = Math.ceil((actor.birthHour + minYears * YEAR) / DAY) * DAY + lifeDays * DAY
+  }
+}
+
+export function nextNpcBoundary(state: GameState): number | undefined {
+  let next = Infinity
+  for (const npc of Object.values(state.npcs)) {
+    const arrival = npc.activity?.arrivalHour
+    if (npc.status === 'travel' && arrival !== undefined && arrival > state.worldHour) next = Math.min(next, arrival)
+  }
+  return Number.isFinite(next) ? next : undefined
+}
+
+function arriveNpc(state: GameState, npc: NPC) {
+  const route = npc.activity
+  if (!route?.path || route.edgeIndex === undefined || route.arrivalHour === undefined || route.arrivalHour > state.worldHour) return
+  const nextIndex = route.edgeIndex + 1
+  npc.nodeId = route.path[nextIndex]
+  const nextEdge = edgeBetween(npc.nodeId, route.path[nextIndex + 1])
+  if (nextEdge) {
+    route.edgeIndex = nextIndex
+    route.arrivalHour += nextEdge.hours
+    return
+  }
+
+  npc.status = 'alive'
+  if (route.kind === 'quest') npc.gold += 5
+  npc.activity = { kind: route.kind === 'quest' ? 'quest' : 'work' }
+}
+
+export function startNpcRoute(state: GameState, npc: NPC, destination: ID, kind: 'travel' | 'quest') {
+  const path = shortestPath(npc.nodeId, destination)?.path
+  const first = path && edgeBetween(path[0], path[1])
+  if (!path || !first) return false
+  npc.status = 'travel'
+  npc.activity = { kind, path, edgeIndex: 0, arrivalHour: state.worldHour + first.hours }
+  return true
+}
+
+function settleRest(actor: Actor) {
+  const max = derived(actor)
+  actor.hp = max.maxHP
+  actor.mp = max.maxMP
+  actor.sp = max.maxSP
+  actor.fatigue = 0
+  actor.alive = true
+}
+
+export function advanceNpcSchedules(state: GameState) {
+  const day = Math.floor(state.worldHour / DAY)
+  const weekly = day > 0 && state.worldHour % DAY === 0 && day % LIFE_RULES.scheduleDays === 0
+  const towns = weekly ? Object.values(NODES).filter(node => node.kind === 'town') : []
+  for (const npc of Object.values(state.npcs)) {
+    if (npc.status === 'travel') {
+      arriveNpc(state, npc)
+      continue
+    }
+    if (!weekly || npc.status !== 'alive' || !npc.alive || isNpcDetained(state, npc.id)) continue
+    if (npc.lifespanHour !== undefined && npc.lifespanHour <= state.worldHour) continue
+
+    const home = state.partner?.npcId === npc.id ? state.partner.nodeId : undefined
+    const canMove = npc.recruitable && !questReservesNpc(state, npc.id)
+    if (canMove && home && npc.nodeId !== home && startNpcRoute(state, npc, home, 'travel')) continue
+
+    const decision = stableSample(state.seed, `日程/${npc.id}/${day}`)
+    if (decision < 0.24 || npc.hp < derived(npc).maxHP / 2) {
+      npc.activity = { kind: 'rest' }
+      settleRest(npc)
+      continue
+    }
+
+    if (canMove && !home && decision >= 0.62) {
+      const choices = towns.filter(node => node.id !== npc.nodeId)
+      const destination = choices[Math.floor(stableSample(state.seed, `路线/${npc.id}/${day}`) * choices.length)]
+      if (destination && startNpcRoute(state, npc, destination.id, decision < 0.82 ? 'travel' : 'quest')) continue
+    }
+    npc.activity = { kind: 'work' }
+  }
+}
+
+export function loseCompanion(state: GameState, npcId: ID, reason: string) {
+  const npc = state.npcs[npcId]
+  if (!npc || npc.status === 'dead') return
+  const place = npc.status === 'party' ? state.location.nodeId : npc.nodeId
+  npc.status = 'dead'
+  npc.nodeId = place
+  npc.alive = false
+  npc.hp = 0
+  npc.activity = undefined
+  state.partyIds = state.partyIds.filter(id => id !== npcId)
+  state.settings.autoBattleIds = state.settings.autoBattleIds.filter(id => id !== npcId)
+  const event = log(state, 'NpcDied', `${npc.name}${reason}。`, [npc.id])
+  event.locationId = place
+  npc.memory.push(event.id)
+  if (state.partner?.npcId === npcId) {
+    state.partner = undefined
+    log(state, 'Widowed', `你在旅途中失去了伴侣${npc.name}。`, [npc.id]).locationId = place
+  }
+}
+
+function reduceWithAge(state: GameState, actor: Actor) {
+  const age = actorAge(state, actor)
+  const dayBefore = Math.floor((state.worldHour - DAY - actor.birthHour) / YEAR)
+  const { firstDecline, fasterDecline, minimumStat } = LIFE_RULES.aging
+  if (age === dayBefore || age < firstDecline) return
+
+  const decrease = age >= fasterDecline ? 2 : 1
+  actor.stats.STR = Math.max(minimumStat, actor.stats.STR - decrease)
+  actor.stats.AGI = Math.max(minimumStat, actor.stats.AGI - decrease)
+  const max = derived(actor)
+  actor.hp = Math.min(actor.hp, max.maxHP)
+  actor.mp = Math.min(actor.mp, max.maxMP)
+  actor.sp = Math.min(actor.sp ?? max.maxSP, max.maxSP)
+  if (actor.id === state.player.id) {
+    log(state, 'Aged', `${actor.name}年满 ${age} 岁，岁月使力量与敏捷有所下降。`, [actor.id])
+  }
+}
+
+export function registerInteraction(state: GameState, npcId: ID, day = Math.floor(state.worldHour / DAY)) {
+  const npc = state.npcs[npcId]
+  if (!npc || !npc.alive) return
+  const dates = npc.interactionDays ??= []
+  if (dates.length < LIFE_RULES.courtship.interactionDays && !dates.includes(day)) dates.push(day)
+  if (state.partner?.npcId === npcId) {
+    const { neglectDays, tenseAffinity, valuesConflict } = LIFE_RULES.family
+    if (day - state.partner.lastContactDay >= neglectDays) {
+      const tense = npc.affinity < tenseAffinity || Math.abs(npc.alignment - state.alignment) >= valuesConflict
+      const event = tense
+        ? log(state, 'FamilyDisagreement', `久别重逢，你与${npc.name}谈起分别期间的不满。`, [npcId])
+        : log(state, 'FamilyReunited', `你与${npc.name}久别后重逢，聊起了各自的近况。`, [npcId])
+      npc.memory.push(event.id)
+    }
+    state.partner.lastContactDay = day
+    state.partner.neglectedAtDay = undefined
+  }
+}
+
+export function advanceAging(state: GameState, onDeath: (id: ID) => void, onOldAge: () => void) {
+  if (state.ending) return
+  for (const npc of Object.values(state.npcs)) {
+    if (npc.status === 'dead') continue
+    if (npc.lifespanHour !== undefined && state.worldHour >= npc.lifespanHour) {
+      loseCompanion(state, npc.id, '走完了自然的一生')
+      onDeath(npc.id)
+    } else {
+      reduceWithAge(state, npc)
+    }
+  }
+
+  const pending = state.partner
+  const day = Math.floor(state.worldHour / DAY)
+  if (pending && day - pending.lastContactDay >= LIFE_RULES.family.neglectDays &&
+      (pending.neglectedAtDay === undefined || day - pending.neglectedAtDay >= LIFE_RULES.family.declineEveryDays)) {
+    pending.neglectedAtDay = day
+    const npc = state.npcs[pending.npcId]
+    if (npc && npc.affinity > -100) {
+      npc.affinity -= 1
+      npc.memory.push(log(state, 'RelationshipChanged', `${npc.name}的好感 −1（许久未见）。`, [npc.id]).id)
+    }
+  }
+
+  if (!state.player.alive) return
+  reduceWithAge(state, state.player)
+  if (state.player.lifespanHour !== undefined && state.worldHour >= state.player.lifespanHour) onOldAge()
+}
+
+export function housePrice(state: GameState) {
+  const node = NODES[state.location.nodeId]
+  return state.location.kind === 'town' && node.housingTier && node.facilities.includes('housing')
+    ? LIFE_RULES.housingPrices[node.housingTier]
+    : undefined
+}
+
+function localAdult(state: GameState, npcId: ID) {
+  const npc = state.npcs[npcId]
+  return npc && npcIsLocal(state, npc) && actorAge(state, npc) >= LIFE_RULES.courtship.adultAge
+}
+
+export function courtshipBlocker(state: GameState, npcId: ID, proposing: boolean): string | undefined {
+  const npc = state.npcs[npcId]
+  const rules = LIFE_RULES.courtship
+  if (isCloseRelative(state, npcId)) return '这位居民是你的家人。'
+  if (!housePrice(state)) return '请到有住宅的城镇。'
+  if (state.partner) return '你已经有一位伴侣。'
+  if (actorAge(state, state.player) < rules.adultAge || !localAdult(state, npcId)) return '需要两位成年旅人当面交谈。'
+  if ((npc.courtship?.nextProposalHour ?? 0) > state.worldHour) return '对方想再考虑一段时间。'
+  if (!proposing) {
+    if (npc.courtship?.interested) return '对方已经回应了你的心意。'
+    if (npc.affinity < rules.interestAffinity) return `好感需达到 ${rules.interestAffinity}。`
+    return
+  }
+  if (!npc.courtship?.interested) return '需要先确认双方心意。'
+  if (npc.affinity < rules.marriageAffinity) return `好感需达到 ${rules.marriageAffinity}。`
+  if ((npc.interactionDays?.length ?? 0) < rules.interactionDays) return `需要在 ${rules.interactionDays} 个不同日期互动。`
+  if (!Object.keys(state.houses).length) return '先购置一处住宅。'
+}
+
+export function separationBlocker(state: GameState): string | undefined {
+  if (!housePrice(state)) return '请到有住宅的城镇。'
+  if (!state.partner) return '目前没有伴侣。'
+  if (!localAdult(state, state.partner.npcId)) return '与伴侣见面后才能商量分离。'
+}
+
+function willingness(state: GameState, npc: NPC) {
+  const valueDistance = Math.abs(npc.alignment - state.alignment)
+  const preference = 12 * (stableSample(state.seed, `心意/${npc.id}`) - 0.5)
+  const temperament = (npc.personality.includes('重情') ? 6 : 0) - (npc.personality.includes('谨慎') ? 4 : 0)
+  return npc.affinity + temperament + preference - Math.max(0, valueDistance - 12) * 0.8
+}
+
+function respondToCourtship(state: GameState, npcId: ID, proposing: boolean) {
+  const npc = state.npcs[npcId]
+  registerInteraction(state, npcId)
+  if (willingness(state, npc) < (proposing ? 64 : 29)) {
+    npc.courtship = { interested: npc.courtship?.interested ?? false, nextProposalHour: state.worldHour + LIFE_RULES.courtship.refusalDays * DAY }
+    const text = proposing ? '希望再相处一段时间，婉拒了结为伴侣的提议。' : '还没有同样的想法，婉拒了你的心意。'
+    npc.memory.push(log(state, 'CourtshipRefused', `${npc.name}${text}`, [npcId]).id)
+    return
+  }
+
+  npc.courtship = { interested: true }
+  if (proposing) {
+    const current = state.location.nodeId
+    const home = state.houses[current] ? current : Object.keys(state.houses)[0]
+    state.partner = { npcId, sinceHour: state.worldHour, nodeId: home, lastContactDay: Math.floor(state.worldHour / DAY) }
+    const event = log(state, 'Marriage', `你与${npc.name}结为伴侣，约定在${NODES[home].name}安家。`, [npcId, home])
+    npc.memory.push(event.id)
+  } else {
+    npc.memory.push(log(state, 'CourtshipAccepted', `${npc.name}也愿意与你走得更近。`, [npcId]).id)
+  }
+}
+
+function storeItem(state: GameState, itemId: ID, quantity: number, depositing: boolean) {
+  const house = state.houses[state.location.nodeId]
+  if (!house) return '请到自己在当地的住宅使用储藏。'
+  const item = ITEMS[itemId]
+  if (!item || item.type === 'quest' || !Number.isSafeInteger(quantity) || quantity <= 0) return '请选择可储藏物品与有效数量。'
+  const stored = house.storage[itemId] ?? 0
+
+  if (depositing) {
+    if (!Number.isSafeInteger(stored + quantity)) return '储藏数量超出范围。'
+    if (!removeItem(state, itemId, quantity)) return '背包内的物品不足。'
+    house.storage[itemId] = stored + quantity
+  } else {
+    if (stored < quantity) return '储藏内的物品不足。'
+    if (!addItem(state, itemId, quantity, true)) return '背包容量或该物品的携带上限不足。'
+    if (stored === quantity) delete house.storage[itemId]
+    else house.storage[itemId] = stored - quantity
+  }
+  log(state, depositing ? 'HouseDeposited' : 'HouseWithdrew', `在住宅${depositing ? '存入' : '取出'}了 ${quantity} 件${item.name}。`, [itemId])
+}
+
+function divine(state: GameState) {
+  if (state.location.kind !== 'town' || !NODES[state.location.nodeId].facilities.includes('temple')) return '请到灵体神殿占卜。'
+  if (state.gold < LIFE_RULES.divinationGold) return `占卜需要 ${LIFE_RULES.divinationGold} G。`
+  const years = Math.floor(((state.player.lifespanHour ?? state.worldHour) - state.worldHour) / YEAR)
+  const message = years < 3 ? '河流已接近入海的位置。请珍惜眼前的岁月。'
+    : years < 10 ? '旅途仍延续着，长路的尽头已依稀可见。'
+    : '还有几轮长季可以走过。卜辞未能看见更远的终点。'
+  state.gold -= LIFE_RULES.divinationGold
+  log(state, 'Divination', `神殿的占卜师说：「${message}」`, [state.player.id])
+}
+
+export function houseCommand(state: GameState, command: Command, advanceTime: (state: GameState, hours: number) => void): string | undefined {
+  if (state.ending || state.combat || state.guard || state.location.kind !== 'town') return '请在安全的城镇处理生活事务。'
+  const place = state.location.nodeId
+  switch (command.type) {
+    case 'BUY_HOUSE': {
+      const price = housePrice(state)
+      if (!price) return '这座城镇没有可置办的住宅。'
+      if (state.houses[place]) return '你在这里已有住宅。'
+      if (state.gold < price) return `购买此处住宅需要 ${price} G。`
+      state.gold -= price
+      state.houses[place] = { purchasedHour: state.worldHour, storage: {} }
+      log(state, 'HouseBought', `你在${NODES[place].name}置办了一处住宅。`, [place])
+      return
+    }
+    case 'REST_HOUSE':
+      if (!state.houses[place]) return '请到自己在当地的住宅休息。'
+      advanceTime(state, BALANCE.time.rest)
+      if (state.ending) return
+      for (const actor of [...party(state), ...questGuests(state)]) settleRest(actor)
+      if (state.partner?.nodeId === place && localAdult(state, state.partner.npcId)) registerInteraction(state, state.partner.npcId)
+      log(state, 'HouseRested', `你和旅伴在${NODES[place].name}的住宅里休息了一天。`)
+      return
+    case 'DEPOSIT':
+    case 'WITHDRAW':
+      return storeItem(state, command.itemId, command.quantity, command.type === 'DEPOSIT')
+    case 'COURT':
+    case 'PROPOSE': {
+      const proposing = command.type === 'PROPOSE'
+      const blocker = courtshipBlocker(state, command.npcId, proposing)
+      if (blocker) return blocker
+      respondToCourtship(state, command.npcId, proposing)
+      advanceTime(state, BALANCE.time.talk)
+      return
+    }
+    case 'SEPARATE': {
+      const blocker = separationBlocker(state)
+      if (blocker) return blocker
+      const npc = state.npcs[state.partner!.npcId]
+      state.partner = undefined
+      npc.courtship = { interested: false, nextProposalHour: state.worldHour + LIFE_RULES.courtship.refusalDays * DAY }
+      npc.memory.push(log(state, 'Separated', `你与${npc.name}商定分开，各自继续生活。`, [npc.id]).id)
+      advanceTime(state, BALANCE.time.talk)
+      return
+    }
+    case 'DIVINE':
+      return divine(state)
+    default:
+      return '当前没有这项生活行动。'
+  }
+}

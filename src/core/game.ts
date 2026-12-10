@@ -1,0 +1,583 @@
+import { BALANCE, ENEMIES, ITEMS, NODES, NPC_TEMPLATES, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog'
+import { actCombat, startCombat, tickCombat } from '../systems/combat'
+import { disarmTrap, enterDungeon, interactDungeon, isDungeonBoss, moveDungeon, observeDungeon, resolveDungeonCombat } from '../systems/dungeon'
+import { dungeonEnemyProfile } from '../systems/dungeon-depth'
+import { addChild, inherit, newDynasty } from '../systems/dynasty'
+import { abstractCrime, adjustAlignment, adjustReputation, canUseBlackMarket, changeWanted, payFine } from '../systems/law'
+import { houseCommand, initializeLifespans, loseCompanion, registerInteraction } from '../systems/life'
+import { claimCaptureLoot, takeCaptureAssets } from '../systems/quest-capture'
+import {
+  abandonQuest, acceptQuest, actQuestObjective, completeRescuesAtExit, declineChain, declineNightWatcher, deliverQuest,
+  markHuntWins, onNpcDeath, onNpcInteraction, questReservesNpc, queryIntel, refreshOffers, reportQuest, resolveQuestBattle,
+} from '../systems/quests'
+import { chooseStory, getLifeRumor, resolveStoryBattle } from '../systems/stories'
+import { afterEscortBattle, afterFine, afterTravelBattle, continueTravel, peaceTravel, retreatTravel, startTravel } from '../systems/travel'
+import {
+  actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, itemStock,
+  log, npcIsLocal, party, random, removeItem, restCost, STAT_NAME, town, trainQuote, trapTrainingQuote,
+} from './shared'
+import { itemPrice } from './economy'
+import { endLife } from './ending'
+import { changeEquipment, fieldItemError, fieldItemGains, itemSlot } from './equipment'
+import { questGuests } from './quest-guests'
+import { skillLearningError } from './skill-learning'
+import { advanceTime, refillMarkets } from './time'
+import type { Actor, Command, Facility, GameState, HistoryEvent, ID, NPC, Region } from './types'
+
+export { advanceTime }
+
+export interface CreateOptions { name: string; origin: ID; gender?: string; appearance?: string; seed?: number; permadeath?: boolean }
+
+function makeActor(id: ID, name: string, originId: ID, gender: string, appearance: string, age: number): Actor {
+  const origin = ORIGINS[originId]
+  const actor: Actor = {
+    id, name, origin: origin.id, gender, appearance, birthHour: -age * 8640, stats: { ...origin.stats },
+    hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, alive: true,
+    equipment: { mainHand: origin.weapon, body: BALANCE.start.armor }, spells: [...origin.spells],
+  }
+  initializeActorArsenal(actor)
+  const max = derived(actor)
+  actor.hp = max.maxHP
+  actor.mp = max.maxMP
+  return actor
+}
+
+export function newGame(options: CreateOptions): GameState {
+  const name = options.name.trim()
+  if (!name || [...name].length > 20 || !ORIGINS[options.origin]) throw new Error('请输入 1–20 字的姓名并选择有效出身。')
+  const seed = (options.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0 || 0x91e10da5
+  const { nodeId, gold, age, potion } = BALANCE.start
+  const regional = () => Object.fromEntries(Object.keys(REGIONS).map(region => [region, 0])) as Record<Region, number>
+  const state: GameState = {
+    schemaVersion: 3, seed, rngState: seed, worldHour: 0, gold,
+    player: makeActor('player', name, options.origin, options.gender ?? '未说明', options.appearance ?? '旅人', age),
+    npcs: {}, partyIds: [], inventory: { potion }, questItems: {}, alignment: 0,
+    regionalReputation: regional(), wanted: regional(), debts: {},
+    underworldReputation: 0, quests: {}, nextQuestId: 1, dungeonState: {}, marketState: {},
+    location: { kind: 'town', nodeId }, eventFlags: { departure: true }, history: [],
+    discovered: [nodeId], travelRemainder: 0, recentTown: nodeId, lastCrime: {}, lastWanted: {},
+    houses: {}, settings: { permadeath: options.permadeath ?? false, autoBattleIds: [], expandedArsenal: true },
+    dynasty: newDynasty(),
+  }
+  seedResidents(state)
+  initializeLifespans(state)
+  refillMarkets(state)
+  refreshOffers(state)
+  log(state, 'LifeBegan', `${name}十八岁，在溪桥村开始了旅途。`, ['player'])
+  log(state, 'Rumor', '启程 · 失踪多年的导师留下一枚磨钝的铜纽扣；村里有人说，最后一次见到他是在北方。')
+  return state
+}
+
+function seedResidents(state: GameState) {
+  for (const template of Object.values(NPC_TEMPLATES)) {
+    const age = 20 + Math.floor(random(state) * 32)
+    const gold = 25 + Math.floor(random(state) * 41)
+    if (state.npcs[template.id]) continue
+    const base = makeActor(template.id, template.name, template.origin, template.gender, '旅人', age)
+    base.birthHour += state.worldHour
+    const npc: NPC = {
+      ...base, ...template, spells: [...new Set([...base.spells, ...(template.spells ?? [])])],
+      personality: [...template.personality], status: 'alive', affinity: 0, nodeId: template.homeNodeId,
+      gold, memory: [], relationships: {},
+    }
+    state.npcs[npc.id] = npc
+  }
+}
+
+export function initializeLegacyWorld(state: GameState) {
+  const rng = state.rngState
+  state.rngState = state.seed
+  seedResidents(state)
+  initializeLifespans(state)
+  state.rngState = rng
+  refillMarkets(state, false)
+}
+
+function requireFacility(state: GameState, facility: Facility) {
+  if (state.location.kind !== 'town') return '需要先抵达城镇。'
+  if (!town(state).facilities.includes(facility)) return '这座城镇没有这个设施。'
+  if (facility === 'blackmarket' && !canUseBlackMarket(state)) return '黑市入口还没有向你开放。'
+}
+
+function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_ITEM' | 'SELL_ITEM' }>) {
+  const { itemId, market, type } = command
+  const error = requireFacility(state, market ?? 'shop')
+  if (error) return error
+  const item = ITEMS[itemId]
+  if (!item || item.type === 'quest' || item.sellable === false) return '这件物品不能交易。'
+  if (type === 'BUY_ITEM' && state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
+  const stockId = market ?? state.location.nodeId
+  const stock = state.marketState[stockId]
+  if (type === 'BUY_ITEM') {
+    if (!stock || itemStock(state, itemId, stockId) <= 0) return '这件物品已经缺货。'
+    const price = itemPrice(state, itemId, 'buy', state.location.nodeId, market)
+    if (state.gold < price) return '金币不足。'
+    if (!addItem(state, itemId)) return '背包已满或达到该物品的携带上限。'
+    state.gold -= price
+    stock[itemId]--
+    log(state, 'ItemBought', `购入${item.name}，花费 ${price} G。`, [itemId])
+  } else {
+    if (!removeItem(state, itemId)) return '背包中没有这件物品，已装备物品请先卸下。'
+    const price = itemPrice(state, itemId, 'sell', state.location.nodeId, market)
+    state.gold += price
+    if (stock && itemId in stock) stock[itemId]++
+    log(state, 'ItemSold', `卖出${item.name}，获得 ${price} G。`, [itemId])
+  }
+}
+
+function equip(state: GameState, command: Extract<Command, { type: 'EQUIP_ITEM' | 'UNEQUIP_ITEM' }>) {
+  const actor = actorById(state, command.actorId)
+  if (!actor) return '只有队伍成员可以更换装备。'
+  if (command.type === 'UNEQUIP_ITEM') return changeEquipment(state, actor, command.slot)
+  const item = ITEMS[command.itemId]
+  const slot = item && itemSlot(item)
+  if (!slot) return '这件物品无法装备。'
+  return changeEquipment(state, actor, slot, item)
+}
+
+function useItem(state: GameState, itemId: ID, actorId?: ID) {
+  const item = ITEMS[itemId]
+  const target = actorById(state, actorId) ?? questGuests(state).find(guest => guest.id === actorId)
+  if (!item || !target) return '当前无法使用该物品。'
+  if (state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
+  const error = fieldItemError(target, item)
+  if (error) return error
+  const { maxHP, maxMP, maxSP } = derived(target)
+  const gain = fieldItemGains(item)
+  if (!removeItem(state, itemId)) return '背包中没有这种药品。'
+  target.hp = Math.min(maxHP, target.hp + gain.hp)
+  target.mp = Math.min(maxMP, target.mp + gain.mp)
+  target.sp = Math.min(maxSP, (target.sp ?? maxSP) + gain.sp)
+  log(state, 'ItemUsed', `${target.name}使用了${item.name}。`, [target.id, itemId])
+}
+
+function train(state: GameState, { stat, actorId, specialist = false }: Extract<Command, { type: 'TRAIN_STAT' }>) {
+  const error = requireFacility(state, 'training')
+  if (error) return error
+  if (!STAT_NAME[stat]) return '请选择有效的训练属性。'
+  if (specialist && !town(state).highTraining) return '需要前往专业训练所。'
+  const trainee = actorById(state, actorId)
+  if (!trainee) return '需要选择一名能够参加训练的队员。'
+  const quote = trainQuote(trainee, stat, specialist)
+  if (quote.reason) return quote.reason
+  if (state.gold < quote.gold || trainee.potential < quote.potential) return '金币或潜能不足。'
+  state.gold -= quote.gold
+  trainee.potential -= quote.potential
+  advanceTime(state, quote.hours)
+  if (state.ending || !trainee.alive) return
+  trainee.stats[stat]++
+  const course = specialist ? '专业训练' : '普通训练'
+  log(state, 'StatTrained', `${trainee.name}经过 ${durationText(quote.hours)}${course}，${STAT_NAME[stat]}提升到 ${trainee.stats[stat]}。`, [trainee.id])
+}
+
+function learnTrapDisarm(state: GameState, actorId?: ID) {
+  const facilityError = requireFacility(state, 'training')
+  if (facilityError) return facilityError
+  const trainee = actorById(state, actorId)
+  if (!trainee) return '需要选择一名能够参加训练的队员。'
+  const course = trapTrainingQuote(state, trainee)
+  if (course.reason) return course.reason
+  state.gold -= course.gold
+  trainee.potential -= course.potential
+  advanceTime(state, course.hours)
+  if (state.ending || !trainee.alive) return
+  trainee.trapTraining = true
+  log(state, 'TrapTrainingLearned', `${trainee.name}学会了机关拆解，能更稳妥地解除地牢陷阱。`, [trainee.id])
+}
+
+function rest(state: GameState) {
+  const error = requireFacility(state, 'inn')
+  if (error) return error
+  const cost = restCost(state)
+  if (state.gold < cost) return `全队休息需要 ${cost} G。`
+  state.gold -= cost
+  advanceTime(state, BALANCE.time.rest)
+  if (state.ending) return
+  for (const actor of [...party(state), ...questGuests(state)]) {
+    const { maxHP, maxMP, maxSP } = derived(actor)
+    actor.hp = maxHP
+    actor.alive = true
+    actor.mp = maxMP
+    actor.sp = maxSP
+    actor.fatigue = 0
+  }
+  log(state, 'Rested', `在${town(state).name}休息了一天，队伍恢复如初。`)
+}
+
+function localNpc(state: GameState, npcId: ID) {
+  const npc = state.npcs[npcId]
+  return npc && npcIsLocal(state, npc) ? npc : undefined
+}
+
+function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RECRUIT' | 'DISMISS' | 'GIFT' }>) {
+  const { npcId, type } = command
+  const npc = localNpc(state, npcId)
+  if (!npc) return '这位旅人现在不在此处。'
+  const day = Math.floor(state.worldHour / 24)
+  if (type === 'TALK') {
+    if (npc.lastTalkDay === day) return '今天已经与这位旅人交谈过了。'
+    npc.lastTalkDay = day
+    advanceTime(state, BALANCE.time.talk)
+    if (state.ending || !npc.alive) return
+    log(state, 'Talked', `${npc.name}说：「${npc.dialogue}」`, [npcId])
+    changeAffinity(state, npcId, 2, '交谈')
+    registerInteraction(state, npcId, day)
+    onNpcInteraction(state, npcId)
+  } else if (type === 'GIFT') {
+    if (npc.lastGiftDay === day) return '今天已经赠过礼了。'
+    const item = ITEMS[command.itemId]
+    if (!item || item.type === 'quest' || item.unique || !removeItem(state, item.id)) return '背包中没有可赠送的这件物品。'
+    npc.lastGiftDay = day
+    advanceTime(state, BALANCE.time.talk)
+    if (state.ending || !npc.alive) return
+    log(state, 'Gifted', `向${npc.name}赠送${item.name}。`, [npcId, item.id])
+    changeAffinity(state, npcId, npc.preferredItem === item.id ? 8 : 3, '收下礼物')
+    registerInteraction(state, npcId, day)
+  } else {
+    const error = requireFacility(state, 'tavern')
+    if (error) return error
+    if (type === 'RECRUIT') {
+      if (!npc.recruitable || npc.status !== 'alive') return '这位旅人无法加入队伍。'
+      if (state.partyIds.length >= BALANCE.party.maxActors - 1) return '队伍已经满员。'
+      if (questReservesNpc(state, npcId)) return `${npc.name}正在等候委托交接。`
+      if (npc.personality.includes('正直') && state.alignment < -25) return `${npc.name}拒绝了你的邀请。`
+      const fee = npc.affinity >= BALANCE.party.recruitAffinity ? 0 : BALANCE.party.recruitGold
+      if (state.gold < fee) return `招募费用为 ${fee} G。`
+      state.gold -= fee
+      npc.status = 'party'
+      npc.activity = undefined
+      state.partyIds.push(npcId)
+      log(state, 'CompanionJoined', `${npc.name}加入队伍。`, [npcId])
+    } else {
+      if (npc.status !== 'party') return '这位旅人不在队伍中。'
+      npc.status = 'alive'
+      npc.nodeId = state.location.nodeId
+      state.partyIds = state.partyIds.filter(id => id !== npcId)
+      state.settings.autoBattleIds = state.settings.autoBattleIds.filter(id => id !== npcId)
+      log(state, 'CompanionLeft', `${npc.name}留在${town(state).name}。`, [npcId])
+    }
+  }
+}
+
+function learn(state: GameState, skillId: ID, actorId?: ID) {
+  const actor = actorById(state, actorId)
+  const skill = SKILLS[skillId]
+  if (!actor || !skill) return '需要选择队员与有效的技能。'
+  const error = skillLearningError(state, actor, skill)
+  if (error) return error
+  state.gold -= skill.learnCost
+  const learned = skill.kind === 'spell' ? actor.spells : (actor.skills ??= [])
+  learned.push(skill.id)
+  log(state, skill.kind === 'spell' ? 'SpellLearned' : 'SkillLearned', `${actor.name}学会了「${skill.name}」。`, [skill.id, actor.id])
+}
+
+export function detentionHours(state: GameState) {
+  return state.guard ? 24 * Math.max(1, Math.ceil(state.wanted[state.guard.region] / 20)) : 0
+}
+
+function serveDetention(state: GameState) {
+  const hours = detentionHours(state)
+  const guard = state.guard
+  if (!guard || !hours) return '当地没有正在处理的卫兵拦截。'
+  advanceTime(state, hours)
+  if (state.ending) return
+  state.wanted[guard.region] = 0
+  delete state.lastWanted[guard.region]
+  log(state, 'DetentionServed', `在${town(state).name}接受 ${durationText(hours)}拘押后获释。违约债仍可缴清。`)
+  afterFine(state)
+}
+
+function purchaseRumor(state: GameState) {
+  const error = requireFacility(state, 'info')
+  if (error) return error
+  const lead = getLifeRumor(state)
+  if (!lead) return '目前没有新的真实传闻。'
+  if (state.gold < 8) return '打听生平传闻需要 8 G。'
+  state.gold -= 8
+  log(state, 'LifeRumor', lead)
+}
+
+export function canHelpStranger(state: GameState) {
+  return state.location.kind === 'town' && !state.eventFlags[`helpedStranger:${town(state).region}`]
+}
+
+function helpStranger(state: GameState) {
+  if (!canHelpStranger(state)) return '广场上暂时没有需要帮助的旅人。'
+  if (state.gold < 10) return '安置受伤的旅人需要 10 G。'
+  const place = town(state)
+  state.gold -= 10
+  state.eventFlags[`helpedStranger:${place.region}`] = true
+  adjustAlignment(state, 5)
+  adjustReputation(state, place.region, 3)
+  log(state, 'StrangerHelped', `在${place.name}为一位受伤的行旅人安置住处，并送去补给。`)
+  advanceTime(state, 4)
+}
+
+function finishBattle(state: GameState) {
+  const combat = state.combat!
+  const { source, outcome, allies, enemies } = combat
+  if (!outcome || combat.settled) return
+  combat.settled = true
+  for (const unit of allies) {
+    const actor = unit.questGuest ? state.npcs[unit.id] : actorById(state, unit.id)
+    if (!actor) continue
+    if (actor.id !== state.player.id && unit.hp === 0 && (unit.questGuest || state.settings.permadeath)) {
+      loseCompanion(state, actor.id, unit.questGuest ? '在护送途中阵亡' : '战斗中阵亡')
+      onNpcDeath(state, actor.id)
+      continue
+    }
+    actor.hp = outcome === 'victory' && unit.id !== state.player.id ? Math.max(1, unit.hp) : unit.hp
+    actor.mp = unit.mp
+    if (unit.sp !== undefined) actor.sp = clamp(unit.sp, 0, derived(actor).maxSP)
+    actor.alive = actor.hp > 0
+    actor.fatigue = clamp(actor.fatigue + BALANCE.combat.fatigue, 0, 100)
+  }
+  const capture = source.type === 'quest' ? state.quests[source.questId] : undefined
+  const captured: string[] = []
+  for (const unit of enemies) {
+    const npc = unit.npcId ? state.npcs[unit.npcId] : undefined
+    if (!npc?.alive || unit.summoned) continue
+    // Defeating the objective of a capture leaves them in custody and alive.
+    npc.hp = Math.max(1, unit.hp)
+    npc.mp = unit.mp
+    if (unit.sp !== undefined) npc.sp = clamp(unit.sp, 0, derived(npc).maxSP)
+    npc.fatigue = clamp(npc.fatigue + BALANCE.combat.fatigue, 0, 100)
+    if (outcome === 'victory' && unit.hp === 0 && !unit.fled &&
+        capture?.templateId === 'capture' && capture.status === 'accepted' && capture.targetNpcId === npc.id) {
+      takeCaptureAssets(state, capture, npc)
+      captured.push(npc.name)
+    }
+  }
+  state.combat = undefined
+  advanceTime(state, BALANCE.time.battle)
+  if (state.ending) return
+  if (outcome === 'defeat') {
+    endLife(state, 'death')
+    return
+  }
+  if (outcome === 'victory') {
+    let earnedGold = 0
+    let earnedXP = 0
+    const drops: string[] = []
+    const depth = (source.type === 'dungeon' || source.type === 'quest') && state.location.kind === 'dungeon' ? state.location.floor : undefined
+    const defeated = enemies.filter(unit => unit.enemyId && unit.hp <= 0 && !unit.fled && !unit.summoned)
+      .map(unit => dungeonEnemyProfile(ENEMIES[unit.enemyId!], depth))
+    const bossProgress = source.type === 'dungeon' && isDungeonBoss(source.nodeId, source.entityId, state.seed)
+      ? state.dungeonState[source.nodeId] : undefined
+    for (const enemy of defeated) {
+      earnedGold += enemy.gold
+      earnedXP += enemy.xp
+      const loot = state.settings.expandedArsenal === false ? [] : (enemy.loot ?? [])
+      const legacyDrop = enemy.drop
+      const possibleDrops = legacyDrop && !loot.some(drop => drop.itemId === legacyDrop.itemId) ? [...loot, legacyDrop] : loot
+      for (const drop of possibleDrops) {
+        const item = ITEMS[drop.itemId]
+        if (item.unique && state.relics?.[item.id]) continue
+        if (random(state) >= drop.chance) continue
+        const quantity = drop.quantity ?? 1
+        if (addItem(state, item.id, quantity)) {
+          drops.push(quantity === 1 ? item.name : `${item.name} ×${quantity}`)
+        } else if (bossProgress && source.type === 'dungeon' && drop.chance === 1) {
+          const roomLoot = ((bossProgress.bossLoot ??= {})[source.entityId] ??= {})
+          roomLoot[item.id] = (roomLoot[item.id] ?? 0) + quantity
+          log(state, 'BossLootWaiting', `背包空间不足，${item.name}留在首领所在位置，可腾出空间后拾取。`, [item.id])
+        } else {
+          log(state, 'LootLeft', `背包空间或携带上限不足，留下了${item.name}。`, [item.id])
+        }
+      }
+    }
+    state.gold += earnedGold
+    grantXP(state, earnedXP)
+    const names = defeated.map(enemy => enemy.name).join('、')
+    const victoryText = captured.length ? `制服了${captured.join('、')}。`
+      : '敌人退去，队伍安全通过。'
+    log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${earnedXP} 潜能${drops.length ? `与${drops.join('、')}` : ''}。` : victoryText,
+      [...defeated.map(enemy => enemy.id), ...enemies.flatMap(unit => unit.npcId && unit.hp === 0 && !unit.fled ? [unit.npcId] : [])])
+    if (names && bossProgress && source.type === 'dungeon') {
+      log(state, 'BossDefeated', `在${NODES[source.nodeId].name}击败首领${defeated.map(enemy => enemy.name).join('、')}。`, defeated.map(enemy => enemy.id))
+    }
+    markHuntWins(state, defeated.map(enemy => enemy.id), source.type === 'dungeon' ? source.questId : undefined)
+    for (const id of [...state.partyIds]) {
+      const unit = allies.find(member => member.id === id)
+      if (unit && unit.hp > 0) {
+        state.npcs[id].lifetimeXP += earnedXP
+        state.npcs[id].potential += earnedXP
+      }
+      changeAffinity(state, id, 3, '一同赢得战斗')
+    }
+    if (defeated.some(enemy => enemy.id === 'sentinel') && !state.eventFlags.bellEcho) {
+      state.eventFlags.bellEcho = true
+      log(state, 'Rumor', '古钟的回响 · 石厅深处的钟响了三次。据说古铜护符曾用来辨认守钟人的后裔。', ['sentinel'])
+    }
+  } else if (outcome === 'escape') {
+    log(state, 'BattleEscaped', '队伍成功撤离，本次没有获得战利品。')
+    for (const id of [...state.partyIds]) {
+      const npc = state.npcs[id]
+      if (npc.personality.includes('勇敢')) changeAffinity(state, id, -2, '战斗撤退')
+      else if (npc.personality.includes('谨慎')) changeAffinity(state, id, 1, '安全撤退')
+    }
+  } else if (outcome === 'negotiated') {
+    log(state, 'BattleNegotiated', '双方同意停止战斗。')
+  } else {
+    const fee = source.type === 'guard' ? 0 : Math.min(10, state.gold)
+    state.gold -= fee
+    log(state, 'BattleSurrendered', fee ? `队伍投降并交出 ${fee} G。` : '队伍投降，结束战斗。')
+  }
+
+  switch (source.type) {
+    case 'dungeon':
+      resolveDungeonCombat(state, source, outcome === 'victory' ? 'victory' : 'escape')
+      break
+    case 'travel':
+      if (outcome === 'surrender') retreatTravel(state)
+      else afterTravelBattle(state)
+      break
+    case 'escort':
+      afterEscortBattle(state, source.questId, outcome === 'victory')
+      break
+    case 'quest':
+      resolveQuestBattle(state, source.questId, outcome)
+      break
+    case 'guard':
+      if (outcome === 'surrender') serveDetention(state)
+      else if (outcome === 'escape') retreatTravel(state)
+      else if (state.guard) {
+        changeWanted(state, state.guard.region, outcome === 'victory' ? 25 : -20)
+        afterFine(state)
+      }
+      break
+    case 'story':
+      resolveStoryBattle(state, source.storyId, outcome)
+      break
+  }
+}
+
+function execute(state: GameState, command: Command): string | undefined {
+  const { type } = command
+  if (state.combat) {
+    if (type === 'COMBAT_TICK') tickCombat(state)
+    else if (type === 'COMBAT_ACTION') {
+      const error = actCombat(state, command)
+      if (error) return error
+    } else return '请先结束战斗。'
+    if (state.combat?.outcome) finishBattle(state)
+    return
+  }
+  if (type === 'COMBAT_TICK' || type === 'COMBAT_ACTION') return '当前没有战斗。'
+  if (state.guard && !['PAY_FINE', 'RETREAT_TRAVEL', 'GUARD_DETENTION', 'GUARD_BATTLE'].includes(type)) return '请先处理卫兵的拦截。'
+  const road = state.location.kind === 'travel'
+  if (road && !['CONTINUE_TRAVEL', 'RETREAT_TRAVEL', 'PEACE_TRAVEL'].includes(type)) return '请先处理当前路段。'
+  switch (type) {
+    case 'ADD_CHILD': return addChild(state, command.name, command.origin)
+    case 'SUCCEED': return inherit(state, command.childId, advanceTime)
+    case 'TRAVEL_TO': return startTravel(state, command.nodeId)
+    case 'CONTINUE_TRAVEL': return continueTravel(state)
+    case 'RETREAT_TRAVEL': return retreatTravel(state)
+    case 'PEACE_TRAVEL': return peaceTravel(state)
+    case 'ENTER_DUNGEON': return enterDungeon(state)
+    case 'MOVE_DUNGEON': return moveDungeon(state, command.dx, command.dy, advanceTime)
+    case 'OBSERVE_DUNGEON': return observeDungeon(state)
+    case 'DISARM_TRAP': return disarmTrap(state, advanceTime)
+    case 'INTERACT': {
+      const inside = state.location.kind === 'dungeon' && state.location.floor
+      const error = interactDungeon(state, advanceTime)
+      if (!error && !state.ending && inside && !state.location.floor) completeRescuesAtExit(state)
+      return error
+    }
+    case 'ACCEPT_QUEST': return acceptQuest(state, command.questId)
+    case 'DELIVER_QUEST_ITEM': return deliverQuest(state, command.questId)
+    case 'REPORT_QUEST': return reportQuest(state, command.questId)
+    case 'ABANDON_QUEST': return abandonQuest(state, command.questId)
+    case 'QUERY_INTEL': return queryIntel(state, command.questId)
+    case 'QUEST_OBJECTIVE': return actQuestObjective(state, command.questId, advanceTime)
+    case 'CLAIM_CAPTURE_LOOT': return claimCaptureLoot(state, state.quests[command.questId])
+    case 'DECLINE_CHAIN': return declineChain(state, command.questId)
+    case 'DECLINE_EVENT': return declineNightWatcher(state)
+    case 'BUY_ITEM':
+    case 'SELL_ITEM': return marketTrade(state, command)
+    case 'EQUIP_ITEM':
+    case 'UNEQUIP_ITEM': return equip(state, command)
+    case 'USE_ITEM': return useItem(state, command.itemId, command.actorId)
+    case 'TRAIN_STAT': return train(state, command)
+    case 'LEARN_TRAP_DISARM': return learnTrapDisarm(state, command.actorId)
+    case 'REST': return rest(state)
+    case 'TALK':
+    case 'GIFT':
+    case 'RECRUIT':
+    case 'DISMISS': return social(state, command)
+    case 'LEARN_SPELL': return SPELLS[command.spellId] ? learn(state, command.spellId) : '请选择有效的法术。'
+    case 'LEARN_SKILL': return learn(state, command.skillId, command.actorId)
+    case 'BUY_HOUSE':
+    case 'REST_HOUSE':
+    case 'DEPOSIT':
+    case 'WITHDRAW':
+    case 'COURT':
+    case 'PROPOSE':
+    case 'SEPARATE':
+    case 'DIVINE':
+      return houseCommand(state, command, advanceTime)
+    case 'LIFE_RUMOR': return purchaseRumor(state)
+    case 'HELP_STRANGER': return helpStranger(state)
+    case 'STORY_CHOICE': return chooseStory(state, command.id, command.choice, (kind, reason, title) => endLife(state, kind, reason, title))
+    case 'SET_PERMADEATH':
+      state.settings.permadeath = command.enabled
+      return
+    case 'ENABLE_ARSENAL':
+      if (state.settings.expandedArsenal !== false) return '扩展战斗已经启用。'
+      if (state.travel) return '请先完成或结束当前路线。'
+      state.settings.expandedArsenal = true
+      refillMarkets(state)
+      log(state, 'ArsenalEnabled', '启用了扩展装备、技能与敌人生态。')
+      return
+    case 'SET_AUTO_BATTLE':
+      if (!state.partyIds.includes(command.npcId)) return '这位旅人尚未加入队伍。'
+      state.settings.autoBattleIds = state.settings.autoBattleIds.filter(id => id !== command.npcId)
+      if (command.enabled) state.settings.autoBattleIds.push(command.npcId)
+      return
+    case 'GUARD_DETENTION': return serveDetention(state)
+    case 'GUARD_BATTLE':
+      if (!state.guard) return '当前没有卫兵拦截。'
+      return startCombat(state, state.wanted[state.guard.region] >= 80 ? ['guard', 'guard'] : ['guard'], { type: 'guard' })
+    case 'PAY_FINE': {
+      const error = payFine(state)
+      if (!error) afterFine(state)
+      return error
+    }
+    case 'ABSTRACT_CRIME': {
+      const error = abstractCrime(state)
+      if (!error) advanceTime(state, 1)
+      return error
+    }
+    case 'AID':
+      if (state.location.kind !== 'town' || state.location.nodeId !== 'home' || state.eventFlags.homeAid || state.gold >= 5 || countItem(state, 'potion')) return '当前不符合溪桥村的一次性补给条件。'
+      if (!addItem(state, 'potion')) return '请为补给腾出一格背包。'
+      state.eventFlags.homeAid = true
+      state.gold += 10
+      log(state, 'AidReceived', '溪桥村为你提供了 10 G 和一瓶治疗药。')
+      return
+    case 'WAIT':
+      if (state.location.kind !== 'town' || !Number.isInteger(command.days) || command.days < 1 || command.days > BALANCE.time.maxWaitDays) return '请在城镇等待 1–30 天。'
+      advanceTime(state, command.days * 24)
+      if (!state.ending) log(state, 'Waited', `在${town(state).name}等待了 ${command.days} 天。`)
+      return
+    case 'RETIRE':
+      if (state.location.kind !== 'town' || state.travel) return '请在结束旅行后于城镇退休。'
+      endLife(state, 'retirement')
+      return
+  }
+}
+
+export type CommandResult = { ok: true; state: GameState; events: HistoryEvent[]; autosave: boolean } | { ok: false; error: string }
+
+export function dispatch(previous: GameState, command: Command): CommandResult {
+  if (previous.ending && command.type !== 'SUCCEED') return { ok: false, error: '这段人生已经写下了结局。' }
+  const state = structuredClone(previous)
+  const error = execute(state, command)
+  if (error) return { ok: false, error }
+  const events = state.history.slice(previous.history.length)
+  const safe = !state.travel && !state.combat && !state.guard
+  const autosave = safe && (Boolean(previous.travel || previous.combat || state.ending) ||
+    ['REPORT_QUEST', 'TRAIN_STAT', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP', 'CLAIM_CAPTURE_LOOT', 'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
+    events.some(event => event.type === 'Arrived' || event.type === 'BattleWon' || event.type === 'BattleEscaped' || event.type === 'BossLootRecovered'))
+  return { ok: true, state, events, autosave }
+}

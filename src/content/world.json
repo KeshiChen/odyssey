@@ -1,0 +1,849 @@
+{
+  "name": "艾尔岚大陆",
+  "regions": {
+    "river": {
+      "id": "river",
+      "name": "中央河谷",
+      "description": "水车、渡船与河岸集市连接着河谷的家家户户。"
+    },
+    "north": {
+      "id": "north",
+      "name": "北部边境",
+      "description": "山路蜿蜒穿过旧战场，最后消失在寒石堡的雪线下。"
+    },
+    "west": {
+      "id": "west",
+      "name": "西部林地",
+      "description": "灯火沿溪谷抬升到高大的杉林。药商、伐木人和守树者在此相遇。"
+    },
+    "coast": {
+      "id": "coast",
+      "name": "东部沿海",
+      "description": "白礁环抱着深水航道。潮落时露出古老的台阶，也露出通往旧圣所的路。"
+    }
+  },
+  "nodes": [
+    {
+      "id": "home",
+      "name": "溪桥村",
+      "region": "river",
+      "x": 448,
+      "y": 544,
+      "kind": "town",
+      "danger": 0,
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing"
+      ],
+      "description": "水车吱呀作响，石拱桥横跨浅溪。旅人在这里领到第一份差事，也从这里踏上第一段路。",
+      "subtitle": "跨过溪桥，前路便属于你。",
+      "housingTier": "village"
+    },
+    {
+      "id": "oak",
+      "name": "白橡镇",
+      "region": "river",
+      "x": 546,
+      "y": 453,
+      "kind": "town",
+      "danger": 0,
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "training",
+        "info",
+        "square",
+        "housing",
+        "temple"
+      ],
+      "description": "百年白橡树立在市集中央。习武者的木剑声和酒馆里关于北方的传闻，常在傍晚一道响起。",
+      "subtitle": "河谷大道在白橡树下交汇。",
+      "housingTier": "town"
+    },
+    {
+      "id": "port",
+      "name": "盐湾港",
+      "region": "river",
+      "x": 754,
+      "y": 609,
+      "kind": "town",
+      "danger": 0,
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "info",
+        "square",
+        "housing"
+      ],
+      "description": "河水在这片海湾汇入灰蓝的海。潮气浸润码头的木板，卸下的盐和货物等着走上内陆。",
+      "subtitle": "涨潮时，港口的钟声传得更远。",
+      "housingTier": "town"
+    },
+    {
+      "id": "iron",
+      "name": "铁岭城",
+      "region": "north",
+      "x": 490,
+      "y": 343,
+      "kind": "town",
+      "danger": 0,
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "training",
+        "square",
+        "housing",
+        "temple"
+      ],
+      "description": "堡墙背靠铁灰色山脊。城里有未冷的铁砧、巡夜的卫兵，以及比山风更严厉的教官。",
+      "subtitle": "北地的炉火昼夜未熄。",
+      "housingTier": "city",
+      "highTraining": true
+    },
+    {
+      "id": "frost",
+      "name": "寒石堡",
+      "region": "north",
+      "x": 704,
+      "y": 213,
+      "kind": "town",
+      "danger": 0,
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "training",
+        "square",
+        "blackmarket",
+        "housing"
+      ],
+      "description": "关堡的灯火映在积雪里。入夜后，补给商和猎人围着壁炉，说起那些地图上没有标注的旧路。",
+      "subtitle": "寒风之后，是山口最后一盏灯。",
+      "housingTier": "town"
+    },
+    {
+      "id": "cave",
+      "name": "苔石洞",
+      "region": "river",
+      "x": 555,
+      "y": 633,
+      "kind": "dungeon",
+      "danger": 1,
+      "floors": 4,
+      "facilities": [],
+      "description": "潮湿的洞窟藏在林间。野狼和鼠群在浅层筑巢，青石深穴之后的旧排水道仍往下延伸。",
+      "subtitle": "洞口的绿苔向暗处延伸。"
+    },
+    {
+      "id": "ruin",
+      "name": "古钟遗迹",
+      "region": "north",
+      "x": 665,
+      "y": 344,
+      "kind": "dungeon",
+      "danger": 2,
+      "floors": 3,
+      "facilities": [],
+      "description": "斜坡上残余一座无人敲响的石钟。荒废的拱廊下还有更深的遗构，旧日守卫尚未离开。",
+      "subtitle": "旧钟沉默，地底仍有回声。"
+    },
+    {
+      "id": "willow",
+      "name": "柳灯村",
+      "region": "west",
+      "x": 238,
+      "y": 531,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "village",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing"
+      ],
+      "description": "每逢天色转暗，村民就在柳树上挂起油灯，照亮运送蜂蜜与药材的浅水渡口。"
+    },
+    {
+      "id": "cedar",
+      "name": "赤杉镇",
+      "region": "west",
+      "x": 190,
+      "y": 429,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "town",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info",
+        "temple"
+      ],
+      "description": "顺着伐木道爬上山坡，就是建在红杉围拢处的小镇。西方灵庙的香炉里常有松针。"
+    },
+    {
+      "id": "thorn",
+      "name": "荆冠城",
+      "region": "west",
+      "x": 305,
+      "y": 299,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "city",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info"
+      ],
+      "description": "根深的野荆从山崖下攀上城墙。受过北地教官指点的护林队，在这里传授山路间的战法。",
+      "highTraining": true
+    },
+    {
+      "id": "brine",
+      "name": "白礁镇",
+      "region": "coast",
+      "x": 856,
+      "y": 535,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "town",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "info"
+      ],
+      "description": "暴潮磨白了镇外的石崖。浅色房屋朝背风面敞开，巷口晒着海藻与粗盐。"
+    },
+    {
+      "id": "harbor",
+      "name": "潮门城",
+      "region": "coast",
+      "x": 827,
+      "y": 362,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "city",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info",
+        "temple"
+      ],
+      "description": "巨大闸门随潮汐升降，水道旁的铜灯为归船引航。远航前，人们会去潮汐灵庙借一盏灯。",
+      "highTraining": true
+    },
+    {
+      "id": "grove",
+      "name": "暮枝林窟",
+      "region": "west",
+      "x": 123,
+      "y": 590,
+      "kind": "dungeon",
+      "danger": 2,
+      "floors": 3,
+      "facilities": [],
+      "description": "岩窟在古杉纠缠的根部展开。有人循着青光进入地底，也有人在暮色里听见守林者叩响石门。"
+    },
+    {
+      "id": "tide",
+      "name": "沉潮圣所",
+      "region": "coast",
+      "x": 954,
+      "y": 613,
+      "kind": "dungeon",
+      "danger": 3,
+      "floors": 3,
+      "facilities": [],
+      "description": "海潮退下一层，长满青苔的古阶便露出一段。封在尽头的守誓者仍听得见海浪。"
+    },
+    {
+      "id": "reed",
+      "name": "芦渡村",
+      "region": "river",
+      "x": 439,
+      "y": 643,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "village",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing"
+      ],
+      "description": "船篙立在堤顶，旧渡棚里挂着晒干的芦穗。丰水时，村民靠拉绳引渡河栈。"
+    },
+    {
+      "id": "ford",
+      "name": "浅川镇",
+      "region": "river",
+      "x": 668,
+      "y": 518,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "town",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info"
+      ],
+      "description": "车马在长堤尽头歇脚，廊桥下贮着从上游来的麦袋和染布。"
+    },
+    {
+      "id": "pine",
+      "name": "松垭镇",
+      "region": "north",
+      "x": 399,
+      "y": 238,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "town",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training"
+      ],
+      "description": "松木屋檐沿着风口向下压低，烧松脂的灯整夜为采矿队留着。"
+    },
+    {
+      "id": "rime",
+      "name": "霜脊城",
+      "region": "north",
+      "x": 501,
+      "y": 135,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "city",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info"
+      ],
+      "description": "城楼面向北坡上反光的雪面，城内的高墙把出山风分成两股。",
+      "highTraining": true
+    },
+    {
+      "id": "elm",
+      "name": "榆溪村",
+      "region": "west",
+      "x": 230,
+      "y": 658,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "village",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing"
+      ],
+      "description": "窄溪穿过榆根，几家小染坊把试色的布条一块块系在木廊上。"
+    },
+    {
+      "id": "fern",
+      "name": "蕨坳镇",
+      "region": "west",
+      "x": 328,
+      "y": 438,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "town",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info"
+      ],
+      "description": "每场雨后山坳里都开出新的蕨芽，北坡旧碑的拓片则随着行商流向别处。"
+    },
+    {
+      "id": "shell",
+      "name": "贝滩村",
+      "region": "coast",
+      "x": 833,
+      "y": 449,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "village",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing"
+      ],
+      "description": "小船拖到贝滩的高处才算靠岸。手艺人常在这里修补渔网和水手旧靴。"
+    },
+    {
+      "id": "gull",
+      "name": "白鸥城",
+      "region": "coast",
+      "x": 894,
+      "y": 289,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "city",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info"
+      ],
+      "description": "城内水渠分出前港和后港，桥上总有等长帆靠岸的人。",
+      "highTraining": true
+    },
+    {
+      "id": "mill",
+      "name": "岸下旧磨坊",
+      "region": "river",
+      "x": 342,
+      "y": 634,
+      "kind": "dungeon",
+      "danger": 1,
+      "floors": 2,
+      "facilities": [],
+      "description": "新水磨建好后，旧磨坊的齿轮就留在河滩下。如今从检修口还能下到没淹透的底层。"
+    },
+    {
+      "id": "barrow",
+      "name": "河丘石陵",
+      "region": "river",
+      "x": 660,
+      "y": 620,
+      "kind": "dungeon",
+      "danger": 2,
+      "floors": 3,
+      "facilities": [],
+      "description": "荆条掩盖的土丘内有以河卵石垒成的葬道，石盖下传出比水声更重的回响。"
+    },
+    {
+      "id": "mine",
+      "name": "鸣铁旧矿",
+      "region": "north",
+      "x": 577,
+      "y": 244,
+      "kind": "dungeon",
+      "danger": 2,
+      "floors": 5,
+      "facilities": [],
+      "description": "开采者撤去缆绳，只留下空荡的竖井。穿过铸钉矿心，悬链间还有一条路通往弃置的炉室。"
+    },
+    {
+      "id": "glacier",
+      "name": "镜雪裂隙",
+      "region": "north",
+      "x": 625,
+      "y": 128,
+      "kind": "dungeon",
+      "danger": 4,
+      "floors": 3,
+      "facilities": [],
+      "description": "裂隙深处的黑冰会映出手持提灯的人。第二道人影若迟迟不走，最好放慢脚步。"
+    },
+    {
+      "id": "hollow",
+      "name": "木心空穴",
+      "region": "west",
+      "x": 118,
+      "y": 491,
+      "kind": "dungeon",
+      "danger": 2,
+      "floors": 2,
+      "facilities": [],
+      "description": "地面一株老榆只剩半个根盘。根盘下展延的空穴里还保持着柔软的湿土。"
+    },
+    {
+      "id": "canopy",
+      "name": "森冠碑庭",
+      "region": "west",
+      "x": 160,
+      "y": 307,
+      "kind": "dungeon",
+      "danger": 3,
+      "floors": 3,
+      "facilities": [],
+      "description": "林冠叠过林冠，直至看不见天色。被根系推起的石碑间有条阶道通往旧庭。"
+    },
+    {
+      "id": "wreck",
+      "name": "断桅船冢",
+      "region": "coast",
+      "x": 931,
+      "y": 442,
+      "kind": "dungeon",
+      "danger": 2,
+      "floors": 2,
+      "facilities": [],
+      "description": "涨潮时只有半截断桅可见。潮水退净后，碎船沿着石沟露出通往下舱的裂口。"
+    },
+    {
+      "id": "beacon",
+      "name": "熄灯海塔",
+      "region": "coast",
+      "x": 946,
+      "y": 173,
+      "kind": "dungeon",
+      "danger": 3,
+      "floors": 3,
+      "facilities": [],
+      "description": "石塔早已停灯，守塔人留下的铜镜仍挂在门后。往下走能听见外墙一浪比一浪高。"
+    }
+  ],
+  "edges": [
+    {
+      "a": "home",
+      "b": "oak",
+      "hours": 48,
+      "risk": 0.1
+    },
+    {
+      "a": "home",
+      "b": "cave",
+      "hours": 24,
+      "risk": 0.15
+    },
+    {
+      "a": "oak",
+      "b": "cave",
+      "hours": 24,
+      "risk": 0.15
+    },
+    {
+      "a": "oak",
+      "b": "port",
+      "hours": 72,
+      "risk": 0.15
+    },
+    {
+      "a": "oak",
+      "b": "iron",
+      "hours": 72,
+      "risk": 0.22
+    },
+    {
+      "a": "iron",
+      "b": "ruin",
+      "hours": 24,
+      "risk": 0.3
+    },
+    {
+      "a": "port",
+      "b": "ruin",
+      "hours": 72,
+      "risk": 0.25
+    },
+    {
+      "a": "iron",
+      "b": "frost",
+      "hours": 72,
+      "risk": 0.3
+    },
+    {
+      "a": "ruin",
+      "b": "frost",
+      "hours": 48,
+      "risk": 0.32
+    },
+    {
+      "a": "home",
+      "b": "willow",
+      "hours": 48,
+      "risk": 0.09
+    },
+    {
+      "a": "willow",
+      "b": "cedar",
+      "hours": 48,
+      "risk": 0.12
+    },
+    {
+      "a": "willow",
+      "b": "grove",
+      "hours": 48,
+      "risk": 0.18
+    },
+    {
+      "a": "cedar",
+      "b": "grove",
+      "hours": 24,
+      "risk": 0.19
+    },
+    {
+      "a": "cedar",
+      "b": "thorn",
+      "hours": 48,
+      "risk": 0.14
+    },
+    {
+      "a": "thorn",
+      "b": "iron",
+      "hours": 72,
+      "risk": 0.19
+    },
+    {
+      "a": "cedar",
+      "b": "oak",
+      "hours": 72,
+      "risk": 0.12
+    },
+    {
+      "a": "port",
+      "b": "brine",
+      "hours": 48,
+      "risk": 0.11
+    },
+    {
+      "a": "brine",
+      "b": "harbor",
+      "hours": 48,
+      "risk": 0.12
+    },
+    {
+      "a": "harbor",
+      "b": "tide",
+      "hours": 48,
+      "risk": 0.25
+    },
+    {
+      "a": "brine",
+      "b": "tide",
+      "hours": 48,
+      "risk": 0.21
+    },
+    {
+      "a": "ruin",
+      "b": "harbor",
+      "hours": 72,
+      "risk": 0.19
+    },
+    {
+      "a": "home",
+      "b": "reed",
+      "hours": 48,
+      "risk": 0.08
+    },
+    {
+      "a": "reed",
+      "b": "mill",
+      "hours": 24,
+      "risk": 0.11
+    },
+    {
+      "a": "mill",
+      "b": "cave",
+      "hours": 48,
+      "risk": 0.13
+    },
+    {
+      "a": "reed",
+      "b": "ford",
+      "hours": 72,
+      "risk": 0.12
+    },
+    {
+      "a": "oak",
+      "b": "ford",
+      "hours": 48,
+      "risk": 0.11
+    },
+    {
+      "a": "ford",
+      "b": "barrow",
+      "hours": 36,
+      "risk": 0.19
+    },
+    {
+      "a": "barrow",
+      "b": "port",
+      "hours": 72,
+      "risk": 0.2
+    },
+    {
+      "a": "ford",
+      "b": "port",
+      "hours": 48,
+      "risk": 0.13
+    },
+    {
+      "a": "iron",
+      "b": "pine",
+      "hours": 48,
+      "risk": 0.15
+    },
+    {
+      "a": "pine",
+      "b": "mine",
+      "hours": 24,
+      "risk": 0.21
+    },
+    {
+      "a": "mine",
+      "b": "rime",
+      "hours": 72,
+      "risk": 0.25
+    },
+    {
+      "a": "pine",
+      "b": "rime",
+      "hours": 48,
+      "risk": 0.18
+    },
+    {
+      "a": "rime",
+      "b": "frost",
+      "hours": 48,
+      "risk": 0.24
+    },
+    {
+      "a": "rime",
+      "b": "glacier",
+      "hours": 48,
+      "risk": 0.34
+    },
+    {
+      "a": "glacier",
+      "b": "frost",
+      "hours": 72,
+      "risk": 0.37
+    },
+    {
+      "a": "willow",
+      "b": "elm",
+      "hours": 48,
+      "risk": 0.09
+    },
+    {
+      "a": "elm",
+      "b": "hollow",
+      "hours": 24,
+      "risk": 0.14
+    },
+    {
+      "a": "hollow",
+      "b": "grove",
+      "hours": 48,
+      "risk": 0.2
+    },
+    {
+      "a": "elm",
+      "b": "fern",
+      "hours": 48,
+      "risk": 0.13
+    },
+    {
+      "a": "cedar",
+      "b": "fern",
+      "hours": 48,
+      "risk": 0.16
+    },
+    {
+      "a": "fern",
+      "b": "thorn",
+      "hours": 48,
+      "risk": 0.16
+    },
+    {
+      "a": "fern",
+      "b": "canopy",
+      "hours": 36,
+      "risk": 0.22
+    },
+    {
+      "a": "canopy",
+      "b": "thorn",
+      "hours": 48,
+      "risk": 0.27
+    },
+    {
+      "a": "brine",
+      "b": "shell",
+      "hours": 48,
+      "risk": 0.1
+    },
+    {
+      "a": "shell",
+      "b": "wreck",
+      "hours": 24,
+      "risk": 0.18
+    },
+    {
+      "a": "wreck",
+      "b": "tide",
+      "hours": 48,
+      "risk": 0.23
+    },
+    {
+      "a": "shell",
+      "b": "gull",
+      "hours": 48,
+      "risk": 0.13
+    },
+    {
+      "a": "gull",
+      "b": "harbor",
+      "hours": 48,
+      "risk": 0.15
+    },
+    {
+      "a": "gull",
+      "b": "beacon",
+      "hours": 36,
+      "risk": 0.24
+    },
+    {
+      "a": "beacon",
+      "b": "harbor",
+      "hours": 48,
+      "risk": 0.25
+    }
+  ],
+  "blackMarket": {
+    "iron_sword": 2,
+    "ether": 6,
+    "potion": 5,
+    "wolf_hide": 5,
+    "bone": 5,
+    "leather": 3
+  }
+}

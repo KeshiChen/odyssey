@@ -1,0 +1,720 @@
+{
+  "id": "southern-wastes",
+  "formatVersion": 1,
+  "regions": {
+    "south": {
+      "id": "south",
+      "name": "南部荒原",
+      "description": "古水道穿过一望无际的赤土。井口的城镇销售香料与石器，边远砂地还留着陨星的传说。"
+    }
+  },
+  "nodes": [
+    {
+      "id": "dawn",
+      "name": "晓砂村",
+      "region": "south",
+      "x": 324,
+      "y": 744,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "village",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "info"
+      ],
+      "description": "河谷驼道下到平沙的第一个歇脚处。井边的长篷朝东支着，天亮就能照见水缸底。"
+    },
+    {
+      "id": "oasis",
+      "name": "银泉镇",
+      "region": "south",
+      "x": 441,
+      "y": 761,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "town",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "info"
+      ],
+      "description": "浅泉围着旧石渠淌，旅人把小盏摆在树荫下，等商队把价目和故事一同带来。"
+    },
+    {
+      "id": "cinder",
+      "name": "烬风城",
+      "region": "south",
+      "x": 555,
+      "y": 756,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "city",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info"
+      ],
+      "description": "城墙用窑砖砌成，黄昏有携着热气的风从南面刮来。教坊在旧窑面北的一侧练剑。",
+      "highTraining": true
+    },
+    {
+      "id": "saffron",
+      "name": "藏红镇",
+      "region": "south",
+      "x": 741,
+      "y": 738,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "town",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "info"
+      ],
+      "description": "从海风道来的人在红棚下卸货，晒干的香穗和盐船送来的包裹堆放在两排摊子里。"
+    },
+    {
+      "id": "mesa",
+      "name": "赤台城",
+      "region": "south",
+      "x": 655,
+      "y": 841,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "city",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training",
+        "info"
+      ],
+      "description": "外城建在赤岩台地上，石匠将开凿余料用作客栈的长凳。雨水总顺着三道向南的甬沟流走。",
+      "highTraining": true
+    },
+    {
+      "id": "ember",
+      "name": "余火堡",
+      "region": "south",
+      "x": 775,
+      "y": 850,
+      "kind": "town",
+      "danger": 0,
+      "housingTier": "town",
+      "facilities": [
+        "tavern",
+        "inn",
+        "shop",
+        "square",
+        "housing",
+        "training"
+      ],
+      "description": "落沙遍地的关堡仍为夜行队点炬。想再往外走的人，会在这里换上更耐热的水囊。"
+    },
+    {
+      "id": "cistern",
+      "name": "回音水窖",
+      "region": "south",
+      "x": 270,
+      "y": 863,
+      "kind": "dungeon",
+      "danger": 1,
+      "floors": 2,
+      "facilities": [],
+      "description": "浅沙下的蓄水间已空置多年。掉进旧井的一颗石子，会在底层小厅打出好几遍回音。"
+    },
+    {
+      "id": "quarry",
+      "name": "旱谷石场",
+      "region": "south",
+      "x": 439,
+      "y": 861,
+      "kind": "dungeon",
+      "danger": 2,
+      "floors": 3,
+      "facilities": [],
+      "description": "干谷内截整齐的一面石壁前留着断凿。旧采石梯一直通到用来遮日的深棚。"
+    },
+    {
+      "id": "dunes",
+      "name": "风刻沙宫",
+      "region": "south",
+      "x": 547,
+      "y": 887,
+      "kind": "dungeon",
+      "danger": 3,
+      "floors": 3,
+      "facilities": [],
+      "description": "风将露出半片拱廊刻得极薄，入内却仍能看见被长年沙埋保护下来的层层花纹。"
+    },
+    {
+      "id": "vault",
+      "name": "伏日拱窟",
+      "region": "south",
+      "x": 847,
+      "y": 730,
+      "kind": "dungeon",
+      "danger": 3,
+      "floors": 3,
+      "facilities": [],
+      "description": "落日直照门上铁钉，门里的漫长阶道仍然干凉。曾被当作库房的拱窟深处还有封存的石台。"
+    },
+    {
+      "id": "obsidian",
+      "name": "乌曜窄谷",
+      "region": "south",
+      "x": 871,
+      "y": 844,
+      "kind": "dungeon",
+      "danger": 4,
+      "floors": 3,
+      "facilities": [],
+      "description": "日光碰到两侧的火成岩便反成黑亮色。狭谷行至尽头仍有地下裂洞。"
+    },
+    {
+      "id": "crater",
+      "name": "星陨深坑",
+      "region": "south",
+      "x": 761,
+      "y": 939,
+      "kind": "dungeon",
+      "danger": 5,
+      "floors": 6,
+      "facilities": [],
+      "description": "陨落地沉进荒原的最远处。热雾从石阶缝里涌上来，穿过落星核室，还有三层旧仪式留下的回廊。"
+    }
+  ],
+  "edges": [
+    {
+      "a": "port",
+      "b": "dawn",
+      "hours": 96,
+      "risk": 0.14
+    },
+    {
+      "a": "brine",
+      "b": "saffron",
+      "hours": 96,
+      "risk": 0.18
+    },
+    {
+      "a": "dawn",
+      "b": "oasis",
+      "hours": 48,
+      "risk": 0.1
+    },
+    {
+      "a": "dawn",
+      "b": "cistern",
+      "hours": 24,
+      "risk": 0.12
+    },
+    {
+      "a": "cistern",
+      "b": "oasis",
+      "hours": 48,
+      "risk": 0.16
+    },
+    {
+      "a": "oasis",
+      "b": "quarry",
+      "hours": 24,
+      "risk": 0.19
+    },
+    {
+      "a": "oasis",
+      "b": "cinder",
+      "hours": 48,
+      "risk": 0.15
+    },
+    {
+      "a": "quarry",
+      "b": "cinder",
+      "hours": 48,
+      "risk": 0.17
+    },
+    {
+      "a": "cinder",
+      "b": "dunes",
+      "hours": 36,
+      "risk": 0.24
+    },
+    {
+      "a": "cinder",
+      "b": "mesa",
+      "hours": 72,
+      "risk": 0.21
+    },
+    {
+      "a": "oasis",
+      "b": "saffron",
+      "hours": 48,
+      "risk": 0.13
+    },
+    {
+      "a": "saffron",
+      "b": "vault",
+      "hours": 36,
+      "risk": 0.28
+    },
+    {
+      "a": "vault",
+      "b": "mesa",
+      "hours": 48,
+      "risk": 0.25
+    },
+    {
+      "a": "saffron",
+      "b": "mesa",
+      "hours": 48,
+      "risk": 0.19
+    },
+    {
+      "a": "mesa",
+      "b": "obsidian",
+      "hours": 36,
+      "risk": 0.3
+    },
+    {
+      "a": "mesa",
+      "b": "ember",
+      "hours": 48,
+      "risk": 0.22
+    },
+    {
+      "a": "obsidian",
+      "b": "ember",
+      "hours": 48,
+      "risk": 0.32
+    },
+    {
+      "a": "ember",
+      "b": "crater",
+      "hours": 48,
+      "risk": 0.38
+    }
+  ],
+  "items": [
+    {
+      "id": "sunspice",
+      "name": "烈日香穗",
+      "type": "trade",
+      "price": 19,
+      "description": "南地耐旱香草的干穗，带到北方会被磨成调味粉。",
+      "towns": [
+        "dawn",
+        "oasis",
+        "saffron"
+      ],
+      "stock": 20,
+      "stackable": true,
+      "tags": [
+        "southern"
+      ]
+    },
+    {
+      "id": "onyxware",
+      "name": "黑曜釉片",
+      "type": "trade",
+      "price": 24,
+      "description": "荒原窑厂烧出的黑亮釉片，港城匠人拿它们嵌灯座。",
+      "towns": [
+        "cinder",
+        "mesa",
+        "ember"
+      ],
+      "stock": 15,
+      "stackable": true,
+      "tags": [
+        "southern"
+      ]
+    },
+    {
+      "id": "starward",
+      "name": "落星护佩",
+      "type": "accessory",
+      "price": 180,
+      "defense": 6,
+      "magicDefense": 11,
+      "sellable": false,
+      "stackable": false,
+      "tags": [
+        "rare",
+        "southern"
+      ],
+      "description": "星陨坑中保存的钝光护佩，正反两面各刻有一圈相合的旧仪纹。"
+    }
+  ],
+  "enemies": [
+    {
+      "id": "sand_keeper",
+      "name": "伏日沙卫",
+      "hp": 162,
+      "attack": 38,
+      "defense": 22,
+      "magicDefense": 17,
+      "agi": 12,
+      "xp": 63,
+      "gold": 38,
+      "drop": {
+        "itemId": "sunspice",
+        "chance": 0.9
+      },
+      "appearance": "向阳的纹刻早被吹模糊，背光之处仍有厚重的妆金。"
+    },
+    {
+      "id": "obsidian_keeper",
+      "name": "黑镜曜卫",
+      "hp": 215,
+      "attack": 44,
+      "defense": 25,
+      "magicDefense": 21,
+      "agi": 14,
+      "xp": 98,
+      "gold": 69,
+      "drop": {
+        "itemId": "onyxware",
+        "chance": 1
+      },
+      "appearance": "黑曜片在石甲外层切出细凹线，每当它转身，就能在石面上看见室内微弱的光。"
+    },
+    {
+      "id": "astral_keeper",
+      "name": "陨仪星卫",
+      "hp": 252,
+      "attack": 49,
+      "defense": 28,
+      "magicDefense": 23,
+      "agi": 15,
+      "xp": 125,
+      "gold": 92,
+      "drop": {
+        "itemId": "starward",
+        "chance": 1
+      },
+      "appearance": "半埋的仪式像从热岩间站起，胸内几块残片各自向一处划着缓慢的轨迹。"
+    }
+  ],
+  "npcs": [
+    {
+      "id": "dawn_judra",
+      "name": "朱德拉",
+      "gender": "女",
+      "homeNodeId": "dawn",
+      "origin": "ranger",
+      "role": "晓砂驼路引行",
+      "recruitable": true,
+      "personality": [
+        "谨慎",
+        "勇敢"
+      ],
+      "alignment": 14,
+      "preferredItem": "sunspice",
+      "dialogue": "从河谷过来一路向下，到了晓砂就得抬头看坡。平地上最显眼的脚印不一定往下一个井口去。"
+    },
+    {
+      "id": "dawn_azar",
+      "name": "阿扎尔",
+      "gender": "男",
+      "homeNodeId": "dawn",
+      "origin": "warrior",
+      "role": "晨棚值守",
+      "recruitable": true,
+      "personality": [
+        "正直",
+        "重情"
+      ],
+      "alignment": 21,
+      "preferredItem": "grain",
+      "dialogue": "夜里有旅客靠着晒干的水车桶睡。等日出再叫醒他们，棚子底下起码还有一盏清水。"
+    },
+    {
+      "id": "dawn_hera",
+      "name": "赫菈",
+      "gender": "女",
+      "homeNodeId": "dawn",
+      "origin": "scholar",
+      "role": "晓砂井会档簿人",
+      "recruitable": false,
+      "personality": [
+        "谨慎",
+        "正直"
+      ],
+      "alignment": 18,
+      "preferredItem": "salt",
+      "dialogue": "清点井绳之前得确认还有没人领水。水窖边那些桶是空的就不用取回来，正好给风沙做标记。"
+    },
+    {
+      "id": "oasis_nisam",
+      "name": "尼萨姆",
+      "gender": "男",
+      "homeNodeId": "oasis",
+      "origin": "mage",
+      "role": "旧泉步测师",
+      "recruitable": true,
+      "personality": [
+        "谨慎",
+        "正直"
+      ],
+      "alignment": 10,
+      "preferredItem": "ether",
+      "dialogue": "喷泉以北那道断渠仍存细小的渗水。起风之后朝壁面贴一只手，比弯腰看沙色要容易些。",
+      "spells": [
+        "spark"
+      ]
+    },
+    {
+      "id": "oasis_kamila",
+      "name": "卡米拉",
+      "gender": "女",
+      "homeNodeId": "oasis",
+      "origin": "priest",
+      "role": "银泉客栈药师",
+      "recruitable": true,
+      "personality": [
+        "重情",
+        "勇敢"
+      ],
+      "alignment": 25,
+      "preferredItem": "herb",
+      "dialogue": "从大地上走回镇里的人只想灌水。我先把水杯放地上，起身倒第二杯就不会把第一杯再撒掉。",
+      "spells": [
+        "heal"
+      ]
+    },
+    {
+      "id": "oasis_behnam",
+      "name": "贝赫纳姆",
+      "gender": "男",
+      "homeNodeId": "oasis",
+      "origin": "scholar",
+      "role": "银泉分渠执事",
+      "recruitable": false,
+      "personality": [
+        "逐利",
+        "谨慎"
+      ],
+      "alignment": 6,
+      "preferredItem": "river_flax",
+      "dialogue": "老泉沿石缝分了四股，分开的那道阴凉处最容易忘记回填。之后多喝到水的人，总爱跑来塞一袋谷物。"
+    },
+    {
+      "id": "cinder_murza",
+      "name": "穆尔扎",
+      "gender": "男",
+      "homeNodeId": "cinder",
+      "origin": "warrior",
+      "role": "烬风护窑教头",
+      "recruitable": true,
+      "personality": [
+        "勇敢",
+        "正直"
+      ],
+      "alignment": 22,
+      "preferredItem": "iron_sword",
+      "dialogue": "练剑时背靠有温度的窑壁，肩膀就不会紧过头。等挡过第三击再换位，才是我们这里的第一套。"
+    },
+    {
+      "id": "cinder_rayen",
+      "name": "莱彦",
+      "gender": "女",
+      "homeNodeId": "cinder",
+      "origin": "ranger",
+      "role": "窑墙南道护行",
+      "recruitable": true,
+      "personality": [
+        "逐利",
+        "谨慎"
+      ],
+      "alignment": 3,
+      "preferredItem": "potion",
+      "dialogue": "绕过两座旧窑后有条斜路。车队要留一个人守岔路，等最后一架车也转过来再一起走。"
+    },
+    {
+      "id": "cinder_surati",
+      "name": "苏拉蒂",
+      "gender": "女",
+      "homeNodeId": "cinder",
+      "origin": "scholar",
+      "role": "烬风窑工会掌印",
+      "recruitable": false,
+      "personality": [
+        "正直",
+        "谨慎"
+      ],
+      "alignment": 17,
+      "preferredItem": "onyxware",
+      "dialogue": "黑曜釉片从窑口取出会慢慢变暗。有商人总想催工，搬到车上没走多远才发现片子全裂了。"
+    },
+    {
+      "id": "saffron_lamir",
+      "name": "拉米尔",
+      "gender": "男",
+      "homeNodeId": "saffron",
+      "origin": "ranger",
+      "role": "香路商卫",
+      "recruitable": true,
+      "personality": [
+        "谨慎",
+        "逐利"
+      ],
+      "alignment": 0,
+      "preferredItem": "sunspice",
+      "dialogue": "从北边带衣的人办完差多会回来买香穗。若是风朝北刮，闻见两次粗盐味就知道离摊位不远。"
+    },
+    {
+      "id": "saffron_dania",
+      "name": "达妮娅",
+      "gender": "女",
+      "homeNodeId": "saffron",
+      "origin": "mage",
+      "role": "拱窟探灯人",
+      "recruitable": true,
+      "personality": [
+        "勇敢",
+        "重情"
+      ],
+      "alignment": 14,
+      "preferredItem": "ether",
+      "dialogue": "伏日拱窟的前室有一小阵风。拖住斗篷看它朝哪吹，灯芯就能看得清一些。",
+      "spells": [
+        "spark"
+      ]
+    },
+    {
+      "id": "saffron_eshra",
+      "name": "艾什拉",
+      "gender": "女",
+      "homeNodeId": "saffron",
+      "origin": "scholar",
+      "role": "藏红香料行掌柜",
+      "recruitable": false,
+      "personality": [
+        "逐利",
+        "谨慎"
+      ],
+      "alignment": 7,
+      "preferredItem": "pearl_glass",
+      "dialogue": "家里调味只要几穗。我给贩货的平码放在大红篓里，一眼就能看见行列还空出多少。"
+    },
+    {
+      "id": "mesa_zuhan",
+      "name": "祖翰",
+      "gender": "男",
+      "homeNodeId": "mesa",
+      "origin": "warrior",
+      "role": "赤台石匠剑师",
+      "recruitable": true,
+      "personality": [
+        "勇敢",
+        "正直"
+      ],
+      "alignment": 23,
+      "preferredItem": "leather",
+      "dialogue": "我们让新来的过三条采石槽。每个槽都留一片没刨平的边，教他在剑下抬脚看地。"
+    },
+    {
+      "id": "mesa_sahra",
+      "name": "萨赫拉",
+      "gender": "女",
+      "homeNodeId": "mesa",
+      "origin": "priest",
+      "role": "台地护誓医者",
+      "recruitable": true,
+      "personality": [
+        "正直",
+        "重情"
+      ],
+      "alignment": 29,
+      "preferredItem": "herb",
+      "dialogue": "巡原人若是带着热伤回来，往往误以为还在白天。拉低窗帘慢慢说话，他自己会想起昨夜的事。",
+      "spells": [
+        "heal",
+        "ward"
+      ]
+    },
+    {
+      "id": "mesa_nazil",
+      "name": "纳齐尔",
+      "gender": "男",
+      "homeNodeId": "mesa",
+      "origin": "scholar",
+      "role": "赤台工棚旧道经办人",
+      "recruitable": false,
+      "personality": [
+        "谨慎",
+        "正直"
+      ],
+      "alignment": 19,
+      "preferredItem": "etch_slate",
+      "dialogue": "舍去旧石台之前我们按齐全的台阶抄过拓本。要运黑釉去沿海的人可以在我走之前来看路书。"
+    },
+    {
+      "id": "ember_havin",
+      "name": "哈文",
+      "gender": "男",
+      "homeNodeId": "ember",
+      "origin": "ranger",
+      "role": "余火夜路客",
+      "recruitable": true,
+      "personality": [
+        "谨慎",
+        "勇敢"
+      ],
+      "alignment": 13,
+      "preferredItem": "wolf_hide",
+      "dialogue": "在星陨深坑的外坡仍能捡到入夜前晒热的砂块，比火盆管用得多。但一块砂石连清晨还热，就留在原地吧。"
+    },
+    {
+      "id": "ember_simeha",
+      "name": "西美哈",
+      "gender": "女",
+      "homeNodeId": "ember",
+      "origin": "mage",
+      "role": "余火捧灯使",
+      "recruitable": true,
+      "personality": [
+        "勇敢",
+        "重情"
+      ],
+      "alignment": 18,
+      "preferredItem": "rime_crystal",
+      "dialogue": "风一卷来，点燃的树脂也能散得像水。同行人冻住一段石板让风从下头过去，灯才不灭。",
+      "spells": [
+        "ice"
+      ]
+    },
+    {
+      "id": "ember_yava",
+      "name": "雅瓦",
+      "gender": "女",
+      "homeNodeId": "ember",
+      "origin": "scholar",
+      "role": "堡中更牌记录官",
+      "recruitable": false,
+      "personality": [
+        "谨慎",
+        "正直"
+      ],
+      "alignment": 15,
+      "preferredItem": "onyxware",
+      "dialogue": "出关的人回来时，总可以多敲一道木门。只要第二更还没有交班，我就会坐在这边补上他的名字。"
+    }
+  ]
+}

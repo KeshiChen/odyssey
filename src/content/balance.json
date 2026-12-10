@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 3,
+  "contentVersion": "1.2.0",
+  "start": {
+    "nodeId": "home",
+    "age": 18,
+    "gold": 120,
+    "armor": "cloth",
+    "potion": 2
+  },
+  "time": {
+    "hoursPerDay": 24,
+    "daysPerMonth": 30,
+    "daysPerYear": 360,
+    "rest": 24,
+    "talk": 1,
+    "train": 120,
+    "dungeonMove": 1,
+    "dungeonChest": 1,
+    "battle": 1,
+    "maxWaitDays": 30,
+    "specialistTrain": 240
+  },
+  "travel": {
+    "goldPerPersonDay": 2,
+    "fatiguePerDay": 5,
+    "fatigueIfPoor": 15,
+    "encounterRiskBands": [0.21, 0.30, 0.39, 0.50]
+  },
+  "rest": {
+    "goldPerPerson": 6,
+    "homeGoldPerPerson": 2
+  },
+  "training": {
+    "cap": 40,
+    "baseCost": 8,
+    "goldMultiplier": 2,
+    "specialistCap": 80,
+    "specialistMultiplier": 2
+  },
+  "party": {
+    "maxActors": 4,
+    "recruitGold": 15,
+    "recruitAffinity": 10,
+    "leaveAffinity": -30
+  },
+  "quests": {
+    "maxActive": 3,
+    "offerHours": 72,
+    "publicCount": 3,
+    "blackMarketCount": 2,
+    "intelGold": 5,
+    "p1MaxActive": 8
+  },
+  "dungeon": {
+    "enemyRespawnDays": 7,
+    "supplyRefreshDays": 14,
+    "trapDamage": {
+      "grove": 14,
+      "tide": 22
+    },
+    "trapBaseDamage": 6,
+    "trapDamagePerDanger": 4,
+    "trapTraining": { "gold": 30, "potential": 8, "hours": 24 }
+  },
+  "combat": {
+    "tickMs": 100,
+    "fatigue": 8,
+    "fatigueThreshold": 70,
+    "fatigueSpeedFactor": 0.8,
+    "baseSP": 20,
+    "strengthSP": 2,
+    "agilitySP": 1,
+    "attackSpRecovery": 5,
+    "summonLimit": 1,
+    "damageVariance": 0.1,
+    "physicalDefenseFactor": 0.65,
+    "magicalDefenseFactor": 0.7,
+    "criticalMultiplier": 1.5,
+    "blockMultiplier": 0.55,
+    "wardMultiplier": 0.75
+  },
+  "origins": [
+    {
+      "id": "warrior",
+      "name": "战士",
+      "stats": {
+        "STR": 16,
+        "AGI": 11,
+        "INT": 7,
+        "SPI": 8
+      },
+      "weapon": "sword",
+      "spells": [],
+      "description": "在训练场和护卫队里学会持剑，擅长提升力量。",
+      "efficiency": {
+        "STR": 0.8
+      }
+    },
+    {
+      "id": "ranger",
+      "name": "游侠",
+      "stats": {
+        "STR": 11,
+        "AGI": 16,
+        "INT": 8,
+        "SPI": 7
+      },
+      "weapon": "sword",
+      "spells": [],
+      "description": "熟悉林间小道和长途跋涉，擅长提升敏捷。",
+      "efficiency": {
+        "AGI": 0.8
+      }
+    },
+    {
+      "id": "mage",
+      "name": "法师",
+      "stats": {
+        "STR": 7,
+        "AGI": 9,
+        "INT": 17,
+        "SPI": 9
+      },
+      "weapon": "staff",
+      "spells": [
+        "spark"
+      ],
+      "description": "研习元素术的旅人，已经掌握火花。",
+      "efficiency": {
+        "INT": 0.8
+      }
+    },
+    {
+      "id": "priest",
+      "name": "祭司",
+      "stats": {
+        "STR": 9,
+        "AGI": 8,
+        "INT": 10,
+        "SPI": 15
+      },
+      "weapon": "staff",
+      "spells": [],
+      "description": "在路旁的礼拜堂服务过，擅长提升精神。",
+      "efficiency": {
+        "SPI": 0.8
+      }
+    },
+    {
+      "id": "scholar",
+      "name": "学者",
+      "stats": {
+        "STR": 8,
+        "AGI": 9,
+        "INT": 14,
+        "SPI": 11
+      },
+      "weapon": "staff",
+      "spells": [],
+      "description": "习惯解读书页和断碑，擅长提升智力和精神。",
+      "efficiency": {
+        "INT": 0.9,
+        "SPI": 0.9
+      }
+    }
+  ],
+  "spells": [
+    {
+      "id": "spark",
+      "name": "火花",
+      "mp": 5,
+      "power": 0.85,
+      "flat": 5,
+      "cost": 20,
+      "description": "向一个敌人施放短促的烈焰。",
+      "stat": "INT",
+      "minimum": 10
+    },
+    {
+      "id": "ice",
+      "name": "冰刺",
+      "mp": 8,
+      "power": 1.05,
+      "flat": 8,
+      "cost": 35,
+      "description": "凝结冰晶攻击一个敌人。",
+      "stat": "INT",
+      "minimum": 16
+    },
+    {
+      "id": "heal",
+      "name": "治疗",
+      "mp": 6,
+      "power": 0.8,
+      "flat": 10,
+      "cost": 25,
+      "description": "恢复一名存活队友的生命。",
+      "healing": true,
+      "stat": "SPI",
+      "minimum": 12
+    },
+    {
+      "id": "ward",
+      "name": "守护",
+      "mp": 8,
+      "power": 0,
+      "flat": 0,
+      "cost": 40,
+      "description": "护住一名存活队友，使其接下来两次受击各减伤 25%。",
+      "ward": true,
+      "stat": "SPI",
+      "minimum": 15
+    }
+  ],
+  "economy": {
+    "capacity": 60,
+    "minPriceFactor": 0.7,
+    "maxPriceFactor": 1.5,
+    "tradeSellRate": 0.72,
+    "reputationDiscount": 0.1
+  },
+  "stories": {
+    "royalReputation": 50,
+    "underworldReputation": 35,
+    "shrineHours": 24,
+    "reunionHours": 168,
+    "reunionAffinity": 20,
+    "memorialAffinity": 35
+  }
+}

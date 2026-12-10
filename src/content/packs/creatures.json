@@ -1,0 +1,244 @@
+{
+  "id": "creatures",
+  "formatVersion": 1,
+  "enemies": [
+    {
+      "id": "reed_frog", "name": "芦纹蛙", "appearance": "背有细密芦纹，潜在河滩石缝等待水声安静。",
+      "hp": 24, "attack": 11, "defense": 4, "magicDefense": 4, "agi": 12, "xp": 7, "gold": 2,
+      "habitatTags": ["river","marsh"], "factionId": "river_wilds", "behaviorProfile": {"attack":8,"guard":2},
+      "threatCost": 1, "morale": 25, "movementProfile": "skittish",
+      "resistances": {"nature":0.2}, "loot": [{"itemId":"herb","chance":0.35},{"itemId":"river_flax","chance":0.08}]
+    },
+    {
+      "id": "mudshell", "name": "泥甲龟", "appearance": "背壳像泥滩上被水磨圆的石头，伸头前会伏低身体。",
+      "hp": 40, "attack": 12, "defense": 13, "magicDefense": 5, "agi": 7, "xp": 13, "gold": 4,
+      "habitatTags": ["river","marsh","cistern"], "factionId": "river_wilds", "behaviorProfile": {"attack":5,"guard":5},
+      "threatCost": 2, "morale": 70, "movementProfile": "sentinel",
+      "resistances": {"physical":0.18,"lightning":-0.3}, "loot": [{"itemId":"etch_slate","chance":0.22},{"itemId":"herb","chance":0.3}]
+    },
+    {
+      "id": "river_jackal", "name": "汊河豺", "appearance": "穿行在干涸的河汊间，几只彼此呼应才敢拦住队伍。",
+      "hp": 40, "attack": 17, "defense": 6, "magicDefense": 5, "agi": 16, "xp": 13, "gold": 5,
+      "habitatTags": ["river","grassland"], "factionId": "reed_pack", "behaviorProfile": {"attack":7,"guard":0,"skill":3},
+      "skills": ["blood_cut"], "sp": 18, "threatCost": 2, "morale": 38, "movementProfile": "pack",
+      "loot": [{"itemId":"bone","chance":0.34},{"itemId":"herb","chance":0.1}]
+    },
+    {
+      "id": "reed_wisp", "name": "露灯萤灵", "appearance": "浮在苇尖的青色光火，每次闪烁都把影子拉到反方向。",
+      "hp": 36, "attack": 11, "defense": 5, "magicDefense": 12, "agi": 16, "xp": 17, "gold": 6,
+      "habitatTags": ["river","marsh","ruin"], "factionId": "lantern_spirits", "behaviorProfile": {"attack":3,"guard":1,"skill":8},
+      "skills": ["shadow_bind"], "mp": 17, "magicAttack": 22, "threatCost": 3, "morale": 70, "movementProfile": "steady",
+      "resistances": {"physical":0.3,"holy":-0.35}, "immunities": ["bleed"], "loot": [{"itemId":"ether","chance":0.25},{"itemId":"river_flax","chance":0.22}]
+    },
+    {
+      "id": "millcut_rogue", "name": "磨渠斥候", "appearance": "绕着旧磨盘跟踪过路人，皮革护袖下藏着切绳小刀。",
+      "hp": 62, "attack": 24, "defense": 8, "magicDefense": 8, "agi": 15, "xp": 22, "gold": 19,
+      "habitatTags": ["river","road","ruin"], "factionId": "millcutters", "behaviorProfile": {"attack":6,"guard":1,"skill":4},
+      "skills": ["blood_cut","battle_focus"], "sp": 22, "threatCost": 3, "morale": 36, "movementProfile": "steady",
+      "loot": [{"itemId":"sword","chance":0.1},{"itemId":"potion","chance":0.35},{"itemId":"rope_flax","chance":0.34}]
+    },
+    {
+      "id": "willow_troll", "name": "曲柳巨魔", "appearance": "把两条潮湿柳根拖作拐杖，身上的疤痕不断冒出新芽。",
+      "hp": 118, "attack": 27, "defense": 15, "magicDefense": 13, "agi": 9, "xp": 39, "gold": 20,
+      "habitatTags": ["river","marsh","cave"], "factionId": "willow_brood", "behaviorProfile": {"attack":3,"guard":1,"skill":4,"heal":8},
+      "skills": ["renewal","venom_seed"], "mp": 24, "magicAttack": 20, "threatCost": 5, "morale": 85, "movementProfile": "sentinel",
+      "resistances": {"nature":0.42,"fire":-0.35}, "loot": [{"itemId":"amber_resin","chance":0.32},{"itemId":"herb","chance":0.62,"quantity":2}]
+    },
+    {
+      "id": "rime_hare", "name": "雪耳兔", "appearance": "脚印到背风棕草旁便消失，洁白的长耳能听见碎冰滚动。",
+      "hp": 22, "attack": 10, "defense": 3, "magicDefense": 5, "agi": 20, "xp": 8, "gold": 3,
+      "habitatTags": ["north","snow","road"], "factionId": "ridge_wilds", "behaviorProfile": {"attack":9,"guard":1},
+      "threatCost": 1, "morale": 18, "movementProfile": "skittish",
+      "resistances": {"ice":0.3,"fire":-0.18}, "loot": [{"itemId":"herb","chance":0.47}]
+    },
+    {
+      "id": "ice_marten", "name": "冰檐貂", "appearance": "沿岩檐跑得比影子还快，冰层下面结伴藏匿。",
+      "hp": 38, "attack": 19, "defense": 6, "magicDefense": 7, "agi": 19, "xp": 15, "gold": 5,
+      "habitatTags": ["north","snow","glacier"], "factionId": "ridge_wilds", "behaviorProfile": {"attack":7,"guard":0,"skill":3},
+      "skills": ["blood_cut"], "sp": 18, "threatCost": 2, "morale": 28, "movementProfile": "pack",
+      "resistances": {"ice":0.38,"fire":-0.17}, "loot": [{"itemId":"rime_crystal","chance":0.25},{"itemId":"bone","chance":0.27}]
+    },
+    {
+      "id": "shale_ram", "name": "页岩角羊", "appearance": "两角沾满浅蓝石粉，喜欢站在窄径正中守住自己的高度。",
+      "hp": 65, "attack": 26, "defense": 13, "magicDefense": 6, "agi": 12, "xp": 24, "gold": 9,
+      "habitatTags": ["north","ridge","quarry"], "factionId": "ridge_wilds", "behaviorProfile": {"attack":5,"guard":3,"skill":3},
+      "skills": ["crush_strike"], "sp": 28, "threatCost": 3, "morale": 70, "movementProfile": "sentinel",
+      "resistances": {"physical":0.1,"nature":-0.2}, "loot": [{"itemId":"blue_ore","chance":0.32},{"itemId":"bone","chance":0.58}]
+    },
+    {
+      "id": "frost_sellsword", "name": "风口佣剑", "appearance": "替北坡废堡主守了多年路口，披风里有完好的护腕和短弓。",
+      "hp": 84, "attack": 27, "defense": 14, "magicDefense": 10, "agi": 15, "xp": 30, "gold": 25,
+      "habitatTags": ["north","road","ruin"], "factionId": "windgap_company", "behaviorProfile": {"attack":6,"guard":1,"skill":4},
+      "skills": ["crush_strike","volley","battle_focus"], "sp": 28, "threatCost": 4, "morale": 47, "movementProfile": "steady",
+      "loot": [{"itemId":"potion","chance":0.48},{"itemId":"iron_sword","chance":0.07}]
+    },
+    {
+      "id": "hoarfrost_wraith", "name": "霜痕冤灵", "appearance": "披着像挂霜石壁一样的灰白影衣，在最冷的窄洞里念旧地名。",
+      "hp": 74, "attack": 21, "defense": 9, "magicDefense": 18, "agi": 16, "xp": 34, "gold": 18,
+      "habitatTags": ["north","glacier","crypt"], "factionId": "frozen_dead", "behaviorProfile": {"attack":3,"guard":1,"skill":8},
+      "skills": ["frost_bolt","shadow_bind"], "mp": 30, "magicAttack": 31, "threatCost": 4, "morale": 97, "movementProfile": "steady",
+      "resistances": {"physical":0.35,"ice":0.58,"holy":-0.45,"fire":-0.25}, "immunities": ["poison","bleed"], "loot": [{"itemId":"rime_crystal","chance":0.62},{"itemId":"ether","chance":0.18}]
+    },
+    {
+      "id": "granite_golem", "name": "山脊石偶", "appearance": "灰蓝石片撑出一个慢慢转身的巨像，胸腹的凿痕已经长进山岩。",
+      "hp": 156, "attack": 34, "defense": 24, "magicDefense": 12, "agi": 7, "xp": 54, "gold": 29,
+      "habitatTags": ["north","ridge","mine"], "factionId": "ridge_wardens", "behaviorProfile": {"attack":5,"guard":3,"skill":3},
+      "skills": ["crush_strike","sand_taunt"], "sp": 32, "threatCost": 6, "morale": 100, "movementProfile": "sentinel",
+      "resistances": {"physical":0.26,"fire":0.25,"lightning":-0.33}, "immunities": ["poison","bleed"], "loot": [{"itemId":"blue_ore","chance":0.7,"quantity":2},{"itemId":"cold_iron","chance":0.38}]
+    },
+    {
+      "id": "resin_beetle", "name": "凝脂甲虫", "appearance": "翅壳封着一层半透明树脂，静下来便像杉皮上的瘤节。",
+      "hp": 31, "attack": 11, "defense": 12, "magicDefense": 3, "agi": 10, "xp": 10, "gold": 3,
+      "habitatTags": ["west","woods","grove"], "factionId": "deepwood_wilds", "behaviorProfile": {"attack":6,"guard":4},
+      "threatCost": 1, "morale": 26, "movementProfile": "skittish",
+      "resistances": {"nature":0.35,"fire":-0.36}, "loot": [{"itemId":"amber_resin","chance":0.4}]
+    },
+    {
+      "id": "bramble_boar", "name": "棘背野猪", "appearance": "灌木刺卡在鬃毛上，低头刨地时四周的虫声突然停息。",
+      "hp": 50, "attack": 22, "defense": 10, "magicDefense": 4, "agi": 12, "xp": 16, "gold": 6,
+      "habitatTags": ["west","woods","road"], "factionId": "deepwood_wilds", "behaviorProfile": {"attack":7,"guard":0,"skill":3},
+      "skills": ["crush_strike"], "sp": 18, "threatCost": 2, "morale": 61, "movementProfile": "steady",
+      "resistances": {"nature":0.18}, "loot": [{"itemId":"bone","chance":0.48},{"itemId":"herb","chance":0.29}]
+    },
+    {
+      "id": "dusklynx", "name": "晚枝猞猁", "appearance": "黄眼从矮枝后盯着队伍，转到侧面时几乎听不到脚步。",
+      "hp": 58, "attack": 25, "defense": 8, "magicDefense": 8, "agi": 21, "xp": 24, "gold": 11,
+      "habitatTags": ["west","woods","canopy"], "factionId": "dusk_predators", "behaviorProfile": {"attack":7,"guard":0,"skill":3},
+      "skills": ["blood_cut"], "sp": 24, "threatCost": 3, "morale": 46, "movementProfile": "pack",
+      "loot": [{"itemId":"amber_resin","chance":0.24},{"itemId":"bone","chance":0.46}]
+    },
+    {
+      "id": "root_dryad", "name": "伏根树灵", "appearance": "长苔的枝干向两侧伸开，树根深处有一线不断折回的绿光。",
+      "hp": 84, "attack": 21, "defense": 11, "magicDefense": 17, "agi": 13, "xp": 31, "gold": 15,
+      "habitatTags": ["west","grove","canopy"], "factionId": "old_root_court", "behaviorProfile": {"attack":3,"guard":1,"skill":4,"heal":8},
+      "skills": ["renewal","venom_seed","thornburst"], "mp": 31, "magicAttack": 29, "threatCost": 4, "morale": 84, "movementProfile": "steady",
+      "resistances": {"nature":0.56,"fire":-0.45}, "immunities": ["poison"], "loot": [{"itemId":"amber_resin","chance":0.66},{"itemId":"herb","chance":0.55,"quantity":2}]
+    },
+    {
+      "id": "moss_troll", "name": "苔垒巨魔", "appearance": "将倒霉伐木人的树桩绑在背后，苔纹在裂口聚成结痂。",
+      "hp": 132, "attack": 30, "defense": 16, "magicDefense": 15, "agi": 9, "xp": 47, "gold": 22,
+      "habitatTags": ["west","woods","cave"], "factionId": "moss_brood", "behaviorProfile": {"attack":3,"guard":1,"skill":4,"heal":8},
+      "skills": ["renewal","thornburst"], "mp": 27, "magicAttack": 26, "threatCost": 5, "morale": 85, "movementProfile": "sentinel",
+      "resistances": {"nature":0.45,"fire":-0.42}, "loot": [{"itemId":"amber_resin","chance":0.6,"quantity":2},{"itemId":"potion","chance":0.22}]
+    },
+    {
+      "id": "cedar_mimic", "name": "杉匣幻兽", "appearance": "外壳像送货人遗弃的杉木箱，上锁的位置却是一只湿润的眼睛。",
+      "hp": 101, "attack": 34, "defense": 17, "magicDefense": 12, "agi": 11, "xp": 42, "gold": 34,
+      "habitatTags": ["west","grove","canopy"], "factionId": "root_mimics", "behaviorProfile": {"attack":5,"guard":3,"skill":3},
+      "skills": ["crush_strike","blood_cut"], "sp": 28, "threatCost": 5, "morale": 86, "movementProfile": "sentinel",
+      "resistances": {"physical":0.2,"nature":0.28,"fire":-0.4}, "loot": [{"itemId":"pearl_glass","chance":0.32},{"itemId":"ether","chance":0.64},{"itemId":"amber_resin","chance":0.6}]
+    },
+    {
+      "id": "shore_gull", "name": "堤浪鸥", "appearance": "在礁石间结成散队，俯冲抢食后立即退回海风里。",
+      "hp": 24, "attack": 11, "defense": 3, "magicDefense": 3, "agi": 19, "xp": 8, "gold": 2,
+      "habitatTags": ["coast","shore","road"], "factionId": "shore_wilds", "behaviorProfile": {"attack":9,"guard":1},
+      "threatCost": 1, "morale": 18, "movementProfile": "skittish",
+      "resistances": {"lightning":-0.23}, "loot": [{"itemId":"salt","chance":0.45}]
+    },
+    {
+      "id": "salt_crab", "name": "盐钳蟹", "appearance": "两只盐白的钳上都是碰掉的缺口，退潮时伏在浅水的阴影里。",
+      "hp": 44, "attack": 16, "defense": 15, "magicDefense": 5, "agi": 8, "xp": 15, "gold": 5,
+      "habitatTags": ["coast","shore","wreck"], "factionId": "shore_wilds", "behaviorProfile": {"attack":5,"guard":3,"skill":3},
+      "skills": ["crush_strike"], "sp": 18, "threatCost": 2, "morale": 68, "movementProfile": "sentinel",
+      "resistances": {"physical":0.22,"lightning":-0.32}, "loot": [{"itemId":"salt","chance":0.62,"quantity":2},{"itemId":"reef_mother","chance":0.24}]
+    },
+    {
+      "id": "brine_eel", "name": "伏电海鳗", "appearance": "油蓝鳞片沿脊背抖出薄光，半咸水里有细小的噼啪声。",
+      "hp": 53, "attack": 18, "defense": 7, "magicDefense": 10, "agi": 17, "xp": 22, "gold": 9,
+      "habitatTags": ["coast","tidepool","wreck"], "factionId": "shore_wilds", "behaviorProfile": {"attack":3,"guard":1,"skill":8},
+      "skills": ["storm_spear"], "mp": 22, "magicAttack": 30, "threatCost": 3, "morale": 48, "movementProfile": "steady",
+      "resistances": {"lightning":0.6,"nature":-0.22}, "loot": [{"itemId":"pearl_glass","chance":0.33},{"itemId":"salt","chance":0.45}]
+    },
+    {
+      "id": "fog_reaver", "name": "雾岬浪客", "appearance": "身带截短的船钩和湿弓，等潮雾盖住来路才会露面。",
+      "hp": 69, "attack": 25, "defense": 10, "magicDefense": 8, "agi": 15, "xp": 24, "gold": 20,
+      "habitatTags": ["coast","road","wreck"], "factionId": "cape_reavers", "behaviorProfile": {"attack":6,"guard":1,"skill":4},
+      "skills": ["volley","blood_cut"], "sp": 25, "threatCost": 3, "morale": 38, "movementProfile": "pack",
+      "loot": [{"itemId":"salt","chance":0.55,"quantity":2},{"itemId":"potion","chance":0.38},{"itemId":"sword","chance":0.08},{"itemId":"storm_copper","chance":0.18}]
+    },
+    {
+      "id": "drowned_bellman", "name": "溺铃挽索人", "appearance": "铁铃仍拴在腕上，走动不响，开口时才从铃内传来声潮。",
+      "hp": 88, "attack": 22, "defense": 12, "magicDefense": 15, "agi": 12, "xp": 33, "gold": 19,
+      "habitatTags": ["coast","wreck","crypt"], "factionId": "drowned_hands", "behaviorProfile": {"attack":3,"guard":1,"skill":8},
+      "skills": ["bone_rattle","shadow_bind"], "mp": 26, "magicAttack": 30, "threatCost": 4, "morale": 96, "movementProfile": "steady",
+      "resistances": {"physical":0.3,"shadow":0.48,"holy":-0.45}, "immunities": ["poison","bleed"], "loot": [{"itemId":"bone","chance":0.72},{"itemId":"pearl_glass","chance":0.44}]
+    },
+    {
+      "id": "kelp_hydra", "name": "结藻双颈蜥", "appearance": "两只狭长的头从打结的海藻里抬起，一只守着伤口，另一只找落脚点。",
+      "hp": 148, "attack": 32, "defense": 17, "magicDefense": 17, "agi": 12, "xp": 56, "gold": 31,
+      "habitatTags": ["coast","tidepool","sanctuary"], "factionId": "kelp_brood", "behaviorProfile": {"attack":3,"guard":1,"skill":4,"heal":8},
+      "skills": ["renewal","venom_seed","thornburst"], "mp": 34, "magicAttack": 28, "threatCost": 6, "morale": 88, "movementProfile": "pack",
+      "resistances": {"nature":0.48,"lightning":-0.35}, "loot": [{"itemId":"pearl_glass","chance":0.66,"quantity":2},{"itemId":"ether","chance":0.31}]
+    },
+    {
+      "id": "dune_fox", "name": "沙叶狐", "appearance": "薄如细叶的狐耳立在沙脊后，一双爪踩出的坑浅得很快就被风扫平。",
+      "hp": 27, "attack": 12, "defense": 4, "magicDefense": 5, "agi": 20, "xp": 9, "gold": 3,
+      "habitatTags": ["south","dune","road"], "factionId": "sand_wilds", "behaviorProfile": {"attack":9,"guard":1},
+      "threatCost": 1, "morale": 20, "movementProfile": "skittish",
+      "resistances": {"fire":0.18,"ice":-0.22}, "loot": [{"itemId":"sunspice","chance":0.25},{"itemId":"bone","chance":0.34}]
+    },
+    {
+      "id": "sand_scarab", "name": "赤壳砂甲", "appearance": "藏在倒扣陶罐下的短身甲虫，硬壳上有烧结赤土般的暗纹。",
+      "hp": 32, "attack": 13, "defense": 12, "magicDefense": 4, "agi": 10, "xp": 11, "gold": 4,
+      "habitatTags": ["south","dune","cistern"], "factionId": "sand_wilds", "behaviorProfile": {"attack":6,"guard":4},
+      "threatCost": 1, "morale": 25, "movementProfile": "skittish",
+      "resistances": {"fire":0.24,"ice":-0.2}, "loot": [{"itemId":"onyxware","chance":0.2},{"itemId":"sunspice","chance":0.22}]
+    },
+    {
+      "id": "ember_scorpion", "name": "暖砂蝎", "appearance": "尾尖凝着浅琥珀色液珠，走过的地方只留下两道细密的点痕。",
+      "hp": 52, "attack": 21, "defense": 12, "magicDefense": 8, "agi": 14, "xp": 20, "gold": 7,
+      "habitatTags": ["south","dune","quarry"], "factionId": "sand_wilds", "behaviorProfile": {"attack":3,"guard":1,"skill":8},
+      "skills": ["venom_seed"], "mp": 16, "magicAttack": 22, "threatCost": 3, "morale": 54, "movementProfile": "pack",
+      "resistances": {"fire":0.3,"nature":0.35,"ice":-0.3}, "immunities": ["poison"], "loot": [{"itemId":"sunspice","chance":0.48},{"itemId":"herb","chance":0.3}]
+    },
+    {
+      "id": "dune_mercenary", "name": "漠脊佣卫", "appearance": "腰间系着早已失效的商队通行符，长柄锤上还留有驼铃挂环。",
+      "hp": 84, "attack": 30, "defense": 14, "magicDefense": 9, "agi": 13, "xp": 33, "gold": 25,
+      "habitatTags": ["south","road","quarry"], "factionId": "dune_watch", "behaviorProfile": {"attack":6,"guard":1,"skill":4},
+      "skills": ["crush_strike","sand_taunt","battle_focus"], "sp": 34, "threatCost": 4, "morale": 46, "movementProfile": "steady",
+      "loot": [{"itemId":"potion","chance":0.52},{"itemId":"onyxware","chance":0.43},{"itemId":"iron_sword","chance":0.06}]
+    },
+    {
+      "id": "ember_sprite", "name": "离窑炎灵", "appearance": "像火里遗落的一团红煤，在炎谷低处飘动，火舌不沾衣物只沿石纹窜。",
+      "hp": 64, "attack": 19, "defense": 9, "magicDefense": 13, "agi": 16, "xp": 29, "gold": 13,
+      "habitatTags": ["south","volcanic","vault"], "factionId": "kiln_spirits", "behaviorProfile": {"attack":3,"guard":1,"skill":8},
+      "skills": ["flame_lash","ember_wave"], "mp": 28, "magicAttack": 30, "threatCost": 4, "morale": 96, "movementProfile": "steady",
+      "resistances": {"fire":0.72,"ice":-0.44,"nature":0.25}, "immunities": ["burn","bleed"], "loot": [{"itemId":"ember_clay","chance":0.58},{"itemId":"ether","chance":0.26}]
+    },
+    {
+      "id": "basalt_drake", "name": "乌岩翅蜥", "appearance": "翼缘缺去一角，伏于石崖时与黑璃一样安静，呼气带有燃柴味。",
+      "hp": 150, "attack": 35, "defense": 19, "magicDefense": 16, "agi": 13, "xp": 56, "gold": 33,
+      "habitatTags": ["south","volcanic","vault"], "factionId": "basalt_brood", "behaviorProfile": {"attack":5,"guard":1,"skill":6},
+      "skills": ["flame_lash"], "mp": 30, "magicAttack": 33, "threatCost": 6, "morale": 93, "movementProfile": "sentinel",
+      "resistances": {"fire":0.55,"ice":-0.36,"physical":0.14}, "phase": {"threshold":0.45,"attackMultiplier":1.18,"skillIds":["ember_wave"]}, "loot": [{"itemId":"sunglass_sand","chance":0.65,"quantity":2},{"itemId":"sunspice","chance":0.45},{"itemId":"ether","chance":0.29}]
+    },
+    {
+      "id": "star_echo", "name": "折星回声", "appearance": "星陨坑里碎光聚成的异界生灵，身影摆动时会短暂显出另一侧的天空。",
+      "hp": 124, "attack": 22, "defense": 11, "magicDefense": 22, "agi": 18, "xp": 53, "gold": 28,
+      "habitatTags": ["south","crater","otherworld"], "factionId": "rift_voices", "behaviorProfile": {"attack":3,"guard":1,"skill":8},
+      "skills": ["shadow_bind","thunderclap","frost_bolt"], "mp": 40, "magicAttack": 37, "threatCost": 6, "morale": 100, "movementProfile": "steady",
+      "resistances": {"physical":0.31,"shadow":0.5,"holy":-0.42}, "immunities": ["poison","bleed"], "loot": [{"itemId":"onyxware","chance":0.56},{"itemId":"ether","chance":0.56},{"itemId":"gate_prism","chance":0.15},{"itemId":"prism_signet","chance":0.1}]
+    },
+    {
+      "id": "lantern_wisp", "name": "引路萤灯", "appearance": "照见近处的浮光小灵，片刻后便跟随法阵消散。",
+      "hp": 40, "attack": 15, "defense": 6, "magicDefense": 11, "agi": 17, "xp": 0, "gold": 0,
+      "habitatTags": ["summoned"], "factionId": "summoned", "behaviorProfile": {"attack":3,"guard":1,"skill":8},
+      "skills": ["flame_lash"], "mp": 14, "magicAttack": 24, "morale": 100, "movementProfile": "steady",
+      "summon": true, "immunities": ["bleed"]
+    },
+    {
+      "id": "stone_thrall", "name": "小石侍", "appearance": "由松散石块拼成的随扈，双臂碰撞会有瓷碗相磕的声音。",
+      "hp": 63, "attack": 22, "defense": 16, "magicDefense": 7, "agi": 8, "xp": 0, "gold": 0,
+      "habitatTags": ["summoned"], "factionId": "summoned", "behaviorProfile": {"attack":5,"guard":3,"skill":3},
+      "skills": ["crush_strike"], "sp": 17, "morale": 100, "movementProfile": "sentinel",
+      "summon": true, "immunities": ["poison","bleed"]
+    },
+    {
+      "id": "bramble_wolf", "name": "棘影狼", "appearance": "法阵中走出一头披有棘叶影子的狼，脚下没有留下印迹。",
+      "hp": 49, "attack": 21, "defense": 7, "magicDefense": 7, "agi": 16, "xp": 0, "gold": 0,
+      "habitatTags": ["summoned"], "factionId": "summoned", "behaviorProfile": {"attack":7,"guard":0,"skill":3},
+      "skills": ["blood_cut"], "sp": 18, "morale": 100, "movementProfile": "pack",
+      "summon": true
+    }
+  ]
+}

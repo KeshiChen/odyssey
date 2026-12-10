@@ -1,0 +1,31 @@
+.dynasty-heading { display: flex; align-items: center; gap: 8px; }
+.dynasty-heading svg { flex: 0 0 auto; color: var(--facility-accent); }
+.dynasty-family { padding-top: 16px; border-top: 1px solid var(--facility-line); }
+.dynasty-child-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(105px, .75fr) auto;
+  align-items: end;
+  gap: 8px;
+  max-width: 650px;
+}
+.dynasty-child-form .facility-button { min-height: 39px; }
+.dynasty-succession { margin-top: 15px; }
+.dynasty-succession h2 {
+  font: 650 22px var(--serif);
+  letter-spacing: .07em;
+}
+.dynasty-succession .facility-button svg { margin-left: 3px; }
+.dynasty-archive summary {
+  cursor: pointer;
+  color: var(--facility-paper);
+  font-weight: 600;
+}
+.dynasty-archive summary span + span { margin-left: 9px; color: var(--facility-accent); font-size: 12px; font-weight: 400; }
+.dynasty-archive[open] > .facility-stack { margin-top: 5px; }
+.dynasty-records { padding-inline: 0; }
+.dynasty-dialog .facility-button { min-height: 42px; }
+@media (max-width: 480px) {
+  .dynasty-child-form { grid-template-columns: minmax(0, 1fr) minmax(80px, .6fr); }
+  .dynasty-child-form .facility-button { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
+  .dynasty-succession .facility-button, .dynasty-dialog .facility-button { min-height: 44px; }
+}

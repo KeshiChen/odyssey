@@ -1,0 +1,18 @@
+[
+  {"id": "rat", "name": "洞鼠群", "hp": 26, "attack": 12, "defense": 4, "magicDefense": 3, "xp": 8, "gold": 4, "drop": {"itemId": "herb", "chance": 0.25}, "appearance": "在潮湿岩面间搜寻腐木的鼠群。", "agi": 12},
+  {"id": "wolf", "name": "野狼", "hp": 44, "attack": 18, "defense": 7, "magicDefense": 5, "xp": 14, "gold": 6, "drop": {"itemId": "wolf_hide", "chance": 0.4}, "appearance": "沿着苔石洞踱步的灰毛野狼。", "agi": 15},
+  {"id": "bandit", "name": "盗匪", "hp": 70, "attack": 25, "defense": 12, "magicDefense": 8, "xp": 20, "gold": 15, "drop": {"itemId": "sword", "chance": 0.15}, "appearance": "持旧短剑、披暗色斗篷的路匪。", "agi": 12},
+  {"id": "skeleton", "name": "骷髅", "hp": 85, "attack": 30, "defense": 17, "magicDefense": 9, "xp": 25, "gold": 12, "drop": {"itemId": "bone", "chance": 0.5}, "appearance": "披着碎裂甲片的古代骸骨。", "agi": 10},
+  {"id": "sentinel", "name": "古钟守卫", "hp": 170, "attack": 40, "defense": 22, "magicDefense": 16, "xp": 65, "gold": 50, "drop": {"itemId": "charm", "chance": 1}, "appearance": "高大的古代仪式甲胄，胸甲内传来钟音。", "agi": 11},
+  {"id": "guard", "name": "巡城卫士", "hp": 98, "attack": 30, "defense": 18, "magicDefense": 10, "agi": 12, "xp": 29, "gold": 0, "appearance": "执着城门印章、披挂厚皮甲的边境卫士。"},
+  {"id": "calamity", "name": "断脉灾厄", "hp": 210, "attack": 43, "defense": 25, "magicDefense": 17, "agi": 13, "xp": 110, "gold": 96, "appearance": "巨大的裂隙凝成有四足的影子，走过时石缝里仍有微光。"},
+  {"id": "ash_captain", "name": "灰烬会旗卫", "hp": 135, "attack": 36, "defense": 19, "magicDefense": 12, "agi": 16, "xp": 72, "gold": 54, "appearance": "靠熄灯厅的余光辨认方向，手持熏黑的会旗。"},
+  {"id": "forest_spirit", "name": "暮枝灵卫", "hp": 126, "attack": 32, "defense": 20, "magicDefense": 16, "agi": 10, "xp": 46, "gold": 22, "drop": {"itemId": "amber_resin", "chance": 0.8}, "appearance": "从折枝和石块之间醒来的林窟守卫。"},
+  {"id": "tide_spirit", "name": "潮誓守卫", "hp": 152, "attack": 37, "defense": 21, "magicDefense": 19, "agi": 12, "xp": 58, "gold": 30, "drop": {"itemId": "pearl_glass", "chance": 0.8}, "appearance": "周身有白色盐迹，闻见潮声便转过头。"},
+  {"id": "silt_keeper", "name": "泥滩石卫", "hp": 64, "attack": 20, "defense": 9, "magicDefense": 6, "agi": 9, "xp": 20, "gold": 12, "drop": {"itemId": "herb", "chance": 0.75}, "appearance": "披着碎芦叶的低矮石像，走动时每一脚都带起湿砂。"},
+  {"id": "stone_keeper", "name": "碑门守石", "hp": 106, "attack": 31, "defense": 18, "magicDefense": 13, "agi": 10, "xp": 37, "gold": 20, "drop": {"itemId": "etch_slate", "chance": 0.8}, "appearance": "底座上的绳纹从肩头绕到背面。它抬臂时，石缝里响起小石滚动的声音。"},
+  {"id": "iron_keeper", "name": "压井铜人", "hp": 119, "attack": 33, "defense": 19, "magicDefense": 12, "agi": 11, "xp": 43, "gold": 25, "drop": {"itemId": "blue_ore", "chance": 0.85}, "appearance": "压在旧矿井闸上的铜塑挪开了脚，锈痕下有刚磨亮的铜色。"},
+  {"id": "branch_keeper", "name": "冠碑枝灵", "hp": 138, "attack": 35, "defense": 20, "magicDefense": 18, "agi": 12, "xp": 51, "gold": 31, "drop": {"itemId": "amber_resin", "chance": 0.9}, "appearance": "从碑缝长出的枝杈在空中聚拢，叶片总朝着进来的那束光。"},
+  {"id": "brine_keeper", "name": "沫纹铜卫", "hp": 143, "attack": 36, "defense": 21, "magicDefense": 16, "agi": 12, "xp": 55, "gold": 34, "drop": {"itemId": "pearl_glass", "chance": 0.9}, "appearance": "海浪侵蚀过的铜甲覆盖着盐沫，鳞片上的青斑像一块块鱼眼。"},
+  {"id": "frost_keeper", "name": "镜雪霜灵", "hp": 202, "attack": 43, "defense": 24, "magicDefense": 20, "agi": 13, "xp": 91, "gold": 62, "drop": {"itemId": "rime_crystal", "chance": 1}, "appearance": "白霜随它的影子一起掠过黑冰，在更深处留下一道极细的裂纹。"}
+]

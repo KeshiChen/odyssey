@@ -1,0 +1,255 @@
+{
+  "families": {
+    "beast": ["rat", "wolf", "reed_frog", "mudshell", "river_jackal", "rime_hare", "ice_marten", "shale_ram", "resin_beetle", "bramble_boar", "dusklynx", "shore_gull", "salt_crab", "brine_eel", "dune_fox", "sand_scarab", "ember_scorpion", "bramble_wolf"],
+    "human": ["bandit", "guard", "millcut_rogue", "fog_reaver"],
+    "undead": ["skeleton", "hoarfrost_wraith", "drowned_bellman"],
+    "fiend": ["willow_troll", "moss_troll"],
+    "elemental": ["reed_wisp", "ember_sprite", "lantern_wisp"],
+    "construct": ["granite_golem", "stone_thrall"],
+    "fantasy": ["root_dryad", "cedar_mimic", "kelp_hydra", "basalt_drake"],
+    "otherworld": ["star_echo"],
+    "adventurer": ["ash_captain", "frost_sellsword", "dune_mercenary"],
+    "boss": ["sentinel", "calamity", "forest_spirit", "tide_spirit", "silt_keeper", "stone_keeper", "iron_keeper", "branch_keeper", "brine_keeper", "frost_keeper", "sand_keeper", "obsidian_keeper", "astral_keeper"]
+  },
+  "legacy": {
+    "rat": {"threatCost": 1, "habitatTags": ["river", "cave"], "factionId": "river_wilds", "movementProfile": "skittish"},
+    "wolf": {"threatCost": 2, "habitatTags": ["river", "north", "west", "woods"], "factionId": "ridge_wilds", "movementProfile": "pack"},
+    "bandit": {"threatCost": 3, "habitatTags": ["road", "ruin"], "factionId": "road_robbers", "movementProfile": "pack", "morale": 40},
+    "skeleton": {"threatCost": 3, "habitatTags": ["ruin", "crypt"], "factionId": "forgotten_dead", "movementProfile": "steady", "immunities": ["poison", "bleed"], "resistances": {"holy": -0.35}},
+    "sentinel": {"threatCost": 7, "habitatTags": ["north", "ruin"], "factionId": "ridge_wardens", "movementProfile": "sentinel", "immunities": ["poison", "bleed"], "morale": 100},
+    "guard": {"threatCost": 4, "habitatTags": ["town", "garrison"], "factionId": "town_watch", "movementProfile": "steady", "morale": 90},
+    "calamity": {"threatCost": 9, "habitatTags": ["north", "otherworld"], "factionId": "rift_voices", "movementProfile": "sentinel", "morale": 100},
+    "ash_captain": {"threatCost": 5, "habitatTags": ["north", "hall"], "factionId": "ash_circle", "movementProfile": "steady", "morale": 100},
+    "forest_spirit": {"threatCost": 6, "habitatTags": ["west", "grove"], "factionId": "old_root_court", "movementProfile": "sentinel", "resistances": {"nature": 0.35, "fire": -0.3}, "morale": 100},
+    "tide_spirit": {"threatCost": 7, "habitatTags": ["coast", "sanctuary"], "factionId": "tide_wardens", "movementProfile": "sentinel", "resistances": {"lightning": -0.26, "nature": 0.24}, "morale": 100},
+    "silt_keeper": {"threatCost": 3, "habitatTags": ["river", "cistern"], "factionId": "river_wardens", "movementProfile": "sentinel", "immunities": ["poison", "bleed"], "morale": 100},
+    "stone_keeper": {"threatCost": 5, "habitatTags": ["river", "quarry"], "factionId": "river_wardens", "movementProfile": "sentinel", "immunities": ["poison", "bleed"], "morale": 100},
+    "iron_keeper": {"threatCost": 5, "habitatTags": ["north", "mine"], "factionId": "ridge_wardens", "movementProfile": "sentinel", "immunities": ["poison", "bleed"], "morale": 100},
+    "branch_keeper": {"threatCost": 6, "habitatTags": ["west", "grove", "canopy"], "factionId": "old_root_court", "movementProfile": "sentinel", "resistances": {"nature": 0.4, "fire": -0.33}, "morale": 100},
+    "brine_keeper": {"threatCost": 6, "habitatTags": ["coast", "wreck"], "factionId": "tide_wardens", "movementProfile": "sentinel", "immunities": ["poison", "bleed"], "resistances": {"lightning": -0.25}, "morale": 100},
+    "frost_keeper": {"threatCost": 8, "habitatTags": ["north", "glacier"], "factionId": "frozen_dead", "movementProfile": "sentinel", "resistances": {"ice": 0.55, "fire": -0.3}, "immunities": ["freeze", "poison"], "morale": 100},
+    "sand_keeper": {"threatCost": 7, "habitatTags": ["south", "dune"], "factionId": "dune_wardens", "movementProfile": "sentinel", "resistances": {"fire": 0.35, "ice": -0.25}, "immunities": ["poison", "bleed"], "morale": 100},
+    "obsidian_keeper": {"threatCost": 8, "habitatTags": ["south", "volcanic"], "factionId": "dune_wardens", "movementProfile": "sentinel", "resistances": {"fire": 0.55, "ice": -0.25}, "immunities": ["burn", "poison", "bleed"], "morale": 100},
+    "astral_keeper": {"threatCost": 9, "habitatTags": ["south", "crater", "otherworld"], "factionId": "rift_voices", "movementProfile": "sentinel", "morale": 100, "mp": 52, "magicAttack": 36, "skills": ["thunderclap"], "behaviorProfile": {"attack": 6, "guard": 1, "skill": 4}, "resistances": {"shadow": 0.4, "holy": -0.32}, "immunities": ["poison", "bleed"], "phase": {"threshold": 0.48, "attackMultiplier": 1.16, "skillIds": ["bone_rattle"]}}
+  },
+  "groups": {
+    "river-rats": ["rat"],
+    "river-frog": ["reed_frog"],
+    "river-shell": ["mudshell"],
+    "river-jackal": ["river_jackal"],
+    "river-wolf": ["wolf"],
+    "river-pair": ["rat", "reed_frog"],
+    "river-pack": ["river_jackal", "river_jackal"],
+    "river-hollow": ["reed_wisp", "mudshell"],
+    "river-scavengers": ["rat", "rat", "river_jackal"],
+    "river-cutter": ["millcut_rogue"],
+    "river-ambush": ["millcut_rogue", "bandit"],
+    "river-troll": ["willow_troll"],
+    "river-weir": ["reed_wisp", "mudshell", "reed_frog"],
+    "river-mire": ["willow_troll", "reed_wisp", "mudshell"],
+    "river-rush": ["reed_frog", "reed_frog", "river_jackal", "river_jackal"],
+    "river-sunken-arch": ["reed_wisp", "mudshell", "mudshell"],
+    "north-hare": ["rime_hare"],
+    "north-marten": ["ice_marten"],
+    "north-ram": ["shale_ram"],
+    "north-stray": ["wolf"],
+    "north-skeleton": ["skeleton"],
+    "north-bandit": ["bandit"],
+    "north-pair": ["rime_hare", "ice_marten"],
+    "north-pack": ["wolf", "ice_marten"],
+    "north-outpost": ["frost_sellsword"],
+    "north-ambush": ["frost_sellsword", "bandit"],
+    "north-spirits": ["hoarfrost_wraith", "skeleton"],
+    "north-wraith": ["hoarfrost_wraith"],
+    "north-golem": ["granite_golem"],
+    "north-stampede": ["shale_ram", "shale_ram", "ice_marten"],
+    "north-fog": ["hoarfrost_wraith", "hoarfrost_wraith", "skeleton"],
+    "north-ridge": ["granite_golem", "hoarfrost_wraith", "ice_marten"],
+    "north-deep-watch": ["granite_golem", "hoarfrost_wraith", "skeleton", "ice_marten"],
+    "north-deep-sentries": ["granite_golem", "granite_golem", "hoarfrost_wraith"],
+    "west-beetle": ["resin_beetle"],
+    "west-boar": ["bramble_boar"],
+    "west-pair": ["resin_beetle", "resin_beetle"],
+    "west-lynx": ["dusklynx"],
+    "west-briar": ["bramble_boar", "resin_beetle"],
+    "west-pack": ["dusklynx", "wolf"],
+    "west-dryad": ["root_dryad"],
+    "west-troll": ["moss_troll"],
+    "west-mimic": ["cedar_mimic"],
+    "west-hunters": ["dusklynx", "dusklynx", "resin_beetle"],
+    "west-shade": ["root_dryad", "cedar_mimic", "resin_beetle"],
+    "west-grove": ["moss_troll", "root_dryad", "bramble_boar"],
+    "west-canopy": ["moss_troll", "root_dryad", "cedar_mimic"],
+    "coast-gull": ["shore_gull"],
+    "coast-crab": ["salt_crab"],
+    "coast-pair": ["shore_gull", "salt_crab"],
+    "coast-eel": ["brine_eel"],
+    "coast-reaver": ["fog_reaver"],
+    "coast-reef": ["salt_crab", "brine_eel"],
+    "coast-drowned": ["drowned_bellman"],
+    "coast-gang": ["fog_reaver", "fog_reaver"],
+    "coast-hydra": ["kelp_hydra"],
+    "coast-ringers": ["drowned_bellman", "drowned_bellman", "salt_crab"],
+    "coast-tide": ["kelp_hydra", "brine_eel", "salt_crab"],
+    "coast-lanterns": ["drowned_bellman", "fog_reaver", "brine_eel", "shore_gull"],
+    "coast-clutch": ["salt_crab", "salt_crab", "kelp_hydra"],
+    "south-fox": ["dune_fox"],
+    "south-scarab": ["sand_scarab"],
+    "south-pair": ["dune_fox", "sand_scarab"],
+    "south-scorpion": ["ember_scorpion"],
+    "south-mercenary": ["dune_mercenary"],
+    "south-sprite": ["ember_sprite"],
+    "south-drake": ["basalt_drake"],
+    "south-echo": ["star_echo"],
+    "south-nest": ["ember_scorpion", "sand_scarab", "sand_scarab"],
+    "south-roadwatch": ["dune_mercenary", "ember_scorpion"],
+    "south-flame": ["ember_sprite", "ember_sprite", "sand_scarab"],
+    "south-mesas": ["basalt_drake", "ember_sprite", "ember_scorpion"],
+    "south-impact": ["star_echo", "ember_sprite", "dune_mercenary"],
+    "south-crater": ["star_echo", "star_echo", "ember_sprite"],
+    "south-deep-ward": ["star_echo", "basalt_drake", "ember_sprite"],
+    "south-deep-ring": ["basalt_drake", "star_echo", "star_echo", "ember_scorpion"],
+    "south-void-watch": ["star_echo", "star_echo", "star_echo", "ember_sprite"]
+  },
+  "roads": {
+    "river": {
+      "budgets": [2, 4, 7, 10, 13],
+      "entries": [
+        ["river-rats", 10], ["river-frog", 9], ["river-shell", 5], ["river-jackal", 5],
+        ["river-wolf", 6], ["river-pair", 7], ["river-pack", 8, 2], ["river-cutter", 7, 2],
+        ["river-hollow", 7, 3], ["river-scavengers", 6, 2], ["river-ambush", 8, 3], ["river-troll", 5, 3],
+        ["river-weir", 6, 3], ["river-mire", 7, 4], ["river-rush", 5, 3]
+      ]
+    },
+    "north": {
+      "budgets": [2, 5, 8, 12, 16],
+      "entries": [
+        ["north-hare", 9], ["north-marten", 8], ["north-stray", 7], ["north-ram", 6, 2],
+        ["north-skeleton", 6, 2], ["north-bandit", 5, 2], ["north-pair", 7, 2], ["north-pack", 8, 2],
+        ["north-outpost", 8, 2], ["north-ambush", 8, 3], ["north-spirits", 8, 3], ["north-wraith", 7, 2],
+        ["north-golem", 5, 3], ["north-stampede", 5, 3], ["north-fog", 8, 4], ["north-ridge", 8, 4]
+      ]
+    },
+    "west": {
+      "budgets": [2, 5, 8, 11, 15],
+      "entries": [
+        ["west-beetle", 8], ["west-boar", 8], ["west-pair", 7], ["west-lynx", 7, 2],
+        ["west-briar", 8, 2], ["west-pack", 8, 2], ["west-dryad", 7, 2], ["west-troll", 6, 3],
+        ["west-mimic", 6, 3], ["west-hunters", 7, 3], ["west-shade", 8, 4], ["west-grove", 9, 4],
+        ["west-canopy", 8, 5]
+      ]
+    },
+    "coast": {
+      "budgets": [2, 5, 8, 12, 16],
+      "entries": [
+        ["coast-gull", 8], ["coast-crab", 7], ["coast-pair", 7, 2], ["coast-eel", 7, 2],
+        ["coast-reaver", 8, 2], ["coast-reef", 8, 2], ["coast-drowned", 6, 2], ["coast-gang", 8, 3],
+        ["coast-hydra", 6, 3], ["coast-clutch", 7, 4], ["coast-ringers", 7, 4], ["coast-tide", 8, 4],
+        ["coast-lanterns", 8, 4]
+      ]
+    },
+    "south": {
+      "budgets": [2, 5, 9, 13, 17],
+      "entries": [
+        ["south-fox", 8], ["south-scarab", 8], ["south-pair", 7], ["south-scorpion", 7, 2],
+        ["south-mercenary", 8, 2], ["south-sprite", 7, 2], ["south-drake", 7, 3], ["south-echo", 5, 3],
+        ["south-nest", 8, 2], ["south-roadwatch", 8, 3], ["south-flame", 8, 3], ["south-mesas", 9, 4],
+        ["south-impact", 7, 5], ["south-crater", 6, 5]
+      ]
+    }
+  },
+  "dungeons": {
+    "cave": [
+      {"budget": 2, "entries": [["river-rats", 9], ["river-frog", 5], ["river-pair", 3]]},
+      {"budget": 4, "entries": [["river-rats", 3], ["river-wolf", 9], ["river-jackal", 5], ["river-scavengers", 4]]},
+      {"budget": 5, "entries": [["river-hollow", 7], ["river-pack", 6], ["river-scavengers", 5]]},
+      {"budget": 7, "entries": [["river-weir", 7], ["river-sunken-arch", 6], ["river-hollow", 4]]}
+    ],
+    "mill": [
+      {"budget": 3, "entries": [["river-rats", 8], ["river-frog", 5], ["river-pair", 6], ["river-shell", 3]]},
+      {"budget": 5, "entries": [["river-shell", 6], ["river-scavengers", 7], ["river-hollow", 4], ["river-cutter", 4]]}
+    ],
+    "barrow": [
+      {"budget": 4, "entries": [["north-skeleton", 9], ["river-shell", 5], ["river-cutter", 5]]},
+      {"budget": 6, "entries": [["north-skeleton", 5], ["river-hollow", 8], ["river-ambush", 6]]},
+      {"budget": 8, "entries": [["coast-drowned", 5], ["north-spirits", 7], ["river-weir", 5], ["river-troll", 4]]}
+    ],
+    "ruin": [
+      {"budget": 4, "entries": [["north-skeleton", 9], ["north-bandit", 5], ["north-outpost", 4]]},
+      {"budget": 7, "entries": [["north-skeleton", 7], ["north-ambush", 5], ["north-wraith", 5]]},
+      {"budget": 8, "entries": [["north-wraith", 6], ["north-spirits", 8], ["north-golem", 4]]}
+    ],
+    "mine": [
+      {"budget": 4, "entries": [["north-ram", 6], ["north-bandit", 5], ["north-pack", 5]]},
+      {"budget": 7, "entries": [["north-ram", 5], ["north-ambush", 4], ["north-golem", 6]]},
+      {"budget": 8, "entries": [["north-golem", 7], ["north-stampede", 6], ["north-wraith", 4]]},
+      {"budget": 14, "entries": [["north-ridge", 7], ["north-fog", 6]]},
+      {"budget": 18, "entries": [["north-deep-watch", 6], ["north-deep-sentries", 7]]}
+    ],
+    "glacier": [
+      {"budget": 7, "entries": [["north-pack", 5], ["north-wraith", 7], ["north-spirits", 8]]},
+      {"budget": 10, "entries": [["north-golem", 5], ["north-spirits", 8], ["north-stampede", 7]]},
+      {"budget": 12, "entries": [["north-fog", 8], ["north-ridge", 8], ["north-golem", 4]]}
+    ],
+    "grove": [
+      {"budget": 4, "entries": [["west-beetle", 7], ["west-briar", 8], ["west-lynx", 5]]},
+      {"budget": 6, "entries": [["west-dryad", 7], ["west-lynx", 6], ["west-pack", 7]]},
+      {"budget": 9, "entries": [["west-troll", 6], ["west-mimic", 5], ["west-hunters", 8]]}
+    ],
+    "hollow": [
+      {"budget": 5, "entries": [["west-dryad", 7], ["west-briar", 5], ["west-mimic", 5]]},
+      {"budget": 10, "entries": [["west-shade", 8], ["west-mimic", 6], ["west-hunters", 5]]}
+    ],
+    "canopy": [
+      {"budget": 5, "entries": [["west-lynx", 6], ["west-dryad", 9], ["west-pack", 5]]},
+      {"budget": 9, "entries": [["west-mimic", 8], ["west-hunters", 8], ["west-troll", 5]]},
+      {"budget": 14, "entries": [["west-canopy", 9], ["west-grove", 6], ["west-shade", 5]]}
+    ],
+    "tide": [
+      {"budget": 5, "entries": [["coast-crab", 5], ["coast-reef", 8], ["coast-eel", 5]]},
+      {"budget": 7, "entries": [["coast-drowned", 7], ["coast-hydra", 6], ["coast-gang", 4]]},
+      {"budget": 12, "entries": [["coast-tide", 8], ["coast-ringers", 7], ["coast-clutch", 6]]}
+    ],
+    "wreck": [
+      {"budget": 5, "entries": [["coast-reef", 7], ["coast-reaver", 6], ["coast-drowned", 5]]},
+      {"budget": 10, "entries": [["coast-gang", 7], ["coast-ringers", 8], ["coast-clutch", 5]]}
+    ],
+    "beacon": [
+      {"budget": 6, "entries": [["coast-drowned", 8], ["coast-gang", 5], ["coast-eel", 5]]},
+      {"budget": 11, "entries": [["coast-clutch", 7], ["coast-lanterns", 8], ["coast-hydra", 5]]},
+      {"budget": 12, "entries": [["coast-ringers", 6], ["coast-tide", 8], ["coast-lanterns", 7]]}
+    ],
+    "cistern": [
+      {"budget": 3, "entries": [["south-scarab", 8], ["south-pair", 5], ["river-shell", 6]]},
+      {"budget": 5, "entries": [["south-nest", 7], ["south-scorpion", 6], ["river-hollow", 5]]}
+    ],
+    "quarry": [
+      {"budget": 4, "entries": [["south-pair", 5], ["south-mercenary", 5], ["north-ram", 8]]},
+      {"budget": 7, "entries": [["south-roadwatch", 8], ["north-golem", 7], ["south-nest", 5]]},
+      {"budget": 9, "entries": [["south-flame", 6], ["south-roadwatch", 8], ["south-drake", 5]]}
+    ],
+    "dunes": [
+      {"budget": 5, "entries": [["south-scorpion", 6], ["south-nest", 8], ["south-mercenary", 7]]},
+      {"budget": 8, "entries": [["south-roadwatch", 8], ["south-drake", 5], ["south-sprite", 6]]},
+      {"budget": 10, "entries": [["south-flame", 8], ["south-echo", 6], ["south-drake", 5]]}
+    ],
+    "vault": [
+      {"budget": 5, "entries": [["south-sprite", 8], ["south-nest", 6], ["south-mercenary", 5]]},
+      {"budget": 9, "entries": [["south-flame", 7], ["south-drake", 6], ["south-echo", 4]]},
+      {"budget": 13, "entries": [["south-mesas", 8], ["south-flame", 7], ["south-echo", 5]]}
+    ],
+    "obsidian": [
+      {"budget": 8, "entries": [["south-drake", 8], ["south-sprite", 6], ["south-roadwatch", 5]]},
+      {"budget": 13, "entries": [["south-mesas", 9], ["south-flame", 6], ["south-drake", 5]]},
+      {"budget": 14, "entries": [["south-impact", 8], ["south-mesas", 8], ["south-echo", 6]]}
+    ],
+    "crater": [
+      {"budget": 9, "entries": [["south-echo", 9], ["south-flame", 7], ["south-drake", 4]]},
+      {"budget": 14, "entries": [["south-impact", 8], ["south-echo", 9], ["south-mesas", 6]]},
+      {"budget": 17, "entries": [["south-crater", 9], ["south-impact", 7], ["south-echo", 6]]},
+      {"budget": 18, "entries": [["south-deep-ward", 8], ["south-crater", 5]]},
+      {"budget": 21, "entries": [["south-deep-ring", 8], ["south-deep-ward", 5]]},
+      {"budget": 22, "entries": [["south-void-watch", 8], ["south-deep-ring", 5]]}
+    ]
+  }
+}
