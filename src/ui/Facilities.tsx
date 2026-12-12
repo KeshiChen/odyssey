@@ -1,15 +1,19 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUpRight, MapPin } from 'lucide-react';
-import type { Actor, Dispatch, Element, Facility, GameState, ID, Item, NPC, Quest, Rarity, SkillDef, Slot, Stats } from '../core/types';
-import { activeQuest, bagLoad, dateText, deadlineConflicts, derived, durationText as duration, hasBagSpace, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trainQuote, trapTrainingQuote } from '../core/shared';
+import type { Actor, Dispatch, Element, Facility, GameState, ID, Item, NPC, PropertyAsset, Quest, Rarity, SkillDef, Slot, Stat, Stats } from '../core/types';
+import { activeQuest, bagLoad, dateText, deadlineConflicts, derived, durationText as duration, hasBagSpace, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
 import { itemPrice } from '../core/economy';
 import { EQUIPMENT_SLOTS as SLOT_NAMES, equipmentError, fieldItemError, fieldItemGains, itemSlot, unequipError } from '../core/equipment';
 import { canHelpStranger } from '../core/game';
+import { personalBagLoad, personalGold, personalInventory, propertyTransferQuote } from '../core/party-property';
 import { questGuests } from '../core/quest-guests';
 import { skillLearningError, teachableSkills } from '../core/skill-learning';
+import { preferredTrainingStat, trainingPlan } from '../core/training';
 import { BALANCE, ITEMS, NODES, ORIGINS, SKILLS } from '../content/catalog';
 import { canUseBlackMarket, crimeCooldown, fineCost } from '../systems/law';
 import { LIFE_RULES } from '../systems/life';
+import { fallenCompanionEstates } from '../systems/party-estates';
+import { rewardParticipants } from '../systems/party-rewards';
 import { canDeliverQuest, offeredQuests, questDestination, questDurationHours, questObjectiveAction, questReservesNpc, questTypeLabel } from '../systems/quests';
 import { getLifeRumor } from '../systems/stories';
 import { Housing } from './Housing';
@@ -63,6 +67,7 @@ function Action({ children, onClick, tone, reason }: ActionProps) {
 interface Confirmation {
   title: string;
   text: string;
+  details?: string[];
   warning?: string;
   label: string;
   run: () => void;
@@ -78,6 +83,7 @@ function ConfirmDialog({ prompt, close }: { prompt: Confirmation; close: () => v
     <dialog ref={dialog} className="facility-confirm" onCancel={close} aria-labelledby="facility-confirm-title">
       <h3 id="facility-confirm-title">{prompt.title}</h3>
       <p>{prompt.text}</p>
+      {prompt.details && prompt.details.length > 0 && <ul className="facility-confirm-list">{prompt.details.map(detail => <li key={detail}>{detail}</li>)}</ul>}
       {prompt.warning && <p className="facility-danger">{prompt.warning}</p>}
       <div className="facility-actions">
         <button className="facility-button" data-tone="quiet" type="button" onClick={close} autoFocus>取消</button>
@@ -185,8 +191,8 @@ function deadlineDescription(quests: Quest[]) {
     : undefined;
 }
 
-function bagEntries(state: GameState) {
-  return Object.entries(state.inventory).flatMap(([itemId, count]) =>
+function bagEntries(state: GameState, ownerId = state.player.id) {
+  return Object.entries(personalInventory(state, ownerId)).flatMap(([itemId, count]) =>
     count > 0 && ITEMS[itemId] ? [{ item: ITEMS[itemId], count }] : [],
   );
 }
@@ -328,7 +334,7 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
           else run();
         }}>{objective.label}</Action>}
         {captureLoot.length > 0 && (inTown && localNode === targetNode.id
-          ? <Action tone="primary" reason={hasBagSpace(state) ? undefined : '请先腾出背包空间'} onClick={() => send({ type: 'CLAIM_CAPTURE_LOOT', questId: quest.id })}>领取缴获装备</Action>
+          ? <Action tone="primary" reason={rewardParticipants(state).some(actor => personalBagLoad(state, actor.id) < BALANCE.economy.capacity) ? undefined : '请先腾出一位队员的背包空间'} onClick={() => send({ type: 'CLAIM_CAPTURE_LOOT', questId: quest.id })}>领取缴获装备</Action>
           : <Action tone="quiet" onClick={() => onLocate(targetNode.id)}>定位代管装备 <ArrowUpRight size={12} aria-hidden="true" /></Action>)}
         {(isActive || quest.status === 'offered') && destination && (
           <Action tone="quiet" onClick={() => onLocate(destination)}>定位目标 <ArrowUpRight size={12} aria-hidden="true" /></Action>
@@ -480,6 +486,9 @@ function Inn({ state, send, confirm }: PanelProps) {
   const restConflicts = deadlineConflicts(state, restHours);
   const waitConflicts = deadlineConflicts(state, waitHours);
   const cost = restCost(state);
+  const travelers = party(state);
+  const share = cost / travelers.length;
+  const short = travelers.filter(actor => personalGold(state, actor.id) < share);
   const here = NODES[state.location.nodeId];
   const aidAvailable = here.id === 'home' && !state.eventFlags.homeAid && state.gold < 5 && !(state.inventory.potion > 0);
   return (
@@ -487,7 +496,7 @@ function Inn({ state, send, confirm }: PanelProps) {
       <article className="facility-card">
         <div className="facility-card-head">
           <h3>住宿</h3>
-          <span className="facility-gold">{cost} G / 全队</span>
+          <span className="facility-gold">{share} G / 人</span>
         </div>
         <p className="facility-copy">休息 {duration(restHours)}，恢复全队的生命、灵力{state.settings.expandedArsenal !== false ? '和体力' : ''}，消除疲劳。</p>
         <p className="facility-meta">预计结束 {dateText(state.worldHour + restHours, true)}</p>
@@ -495,10 +504,10 @@ function Inn({ state, send, confirm }: PanelProps) {
         <div className="facility-actions">
           <Action
             tone="primary"
-            reason={state.gold < cost ? '旅费不足' : undefined}
+            reason={short.length > 0 ? `${short.map(actor => actor.name).join('、')}的住宿费不足` : undefined}
             onClick={() => confirm({
               title: '留宿一晚',
-              text: `为 ${party(state).length} 位旅人支付 ${cost} G，休息至${dateText(state.worldHour + restHours, true)}。`,
+              text: `每人从自己的钱袋支付 ${share} G，休息至${dateText(state.worldHour + restHours, true)}。`,
               warning: deadlineDescription(restConflicts),
               label: '确认留宿',
               run: () => send({ type: 'REST' }),
@@ -562,9 +571,9 @@ function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'se
       (!item.rarity || state.settings.expandedArsenal !== false) ? [item] : [];
   });
   const sellable = bagEntries(state).filter(({ item }) => item.type !== 'quest' && item.sellable !== false && item.price > 0);
-  const equipped = [...new Set(party(state).flatMap(actor => Object.values(actor.equipment)
+  const equipped = [...new Set(Object.values(state.player.equipment)
     .filter(id => id && !state.inventory[id])
-    .map(id => ITEMS[id].name)))];
+    .map(id => ITEMS[id].name))];
   const items = mode === 'buy'
     ? stock.map(item => ({ item, count: itemStock(state, item.id, stall) }))
     : sellable;
@@ -691,11 +700,12 @@ function Training({ state, send, confirm, onLocate }: PanelProps) {
   const [mode, setMode] = useState<'ordinary' | 'specialist'>('ordinary');
   const residents = party(state);
   const hero = residents.find(actor => actor.id === member) ?? state.player;
+  const companion = state.npcs[hero.id];
   const hasSpecialist = NODES[state.location.nodeId].highTraining;
   const specialist = Boolean(hasSpecialist && mode === 'specialist');
   const { cap: ordinaryCap, specialistCap } = BALANCE.training;
   const specialistTowns = Object.values(NODES).filter(node => node.highTraining).map(node => node.name).join('、');
-  const courses = STATS.map(stat => ({ stat, quote: trainQuote(hero, stat, specialist) }));
+  const courses = STATS.map(stat => trainingPlan(state, hero.id, stat, specialist));
   const trapCourse = trapTrainingQuote(state, hero);
   const conflicts = deadlineConflicts(state, specialist ? BALANCE.time.specialistTrain : BALANCE.time.train);
   return (
@@ -712,13 +722,24 @@ function Training({ state, send, confirm, onLocate }: PanelProps) {
       <p className="facility-meta">
         <strong>{hero.name}</strong>
         <span>可用潜能 {hero.potential}</span>
-        <span>余额 {state.gold} G</span>
+        <span>个人余额 {personalGold(state, hero.id)} G</span>
       </p>
-      {courses.some(({ quote }) => !quote.reason) && <DeadlineWarning quests={conflicts} />}
+      {companion ? <label className="facility-meta">
+        随队训练偏好
+        <select className="facility-select" value={companion.trainingPreference ?? ''} onChange={event => {
+          const preference = (event.target.value || null) as Stat | null;
+          send({ type: 'SET_TRAINING_PREFERENCE', npcId: companion.id, stat: preference });
+        }}>
+          <option value="">按出身决定</option>
+          {STATS.map(stat => <option key={stat} value={stat}>{STAT_NAMES[stat]}</option>)}
+        </select>
+        <span>当前偏好 {STAT_NAMES[preferredTrainingStat(companion)]}</span>
+      </label> : residents.length > 1 && <p className="facility-meta">主角训练时，符合要求的旅伴按各自的偏好同时训练，费用从自己的钱袋支付。</p>}
+      {courses.some(({ primary }) => !primary.reason) && <DeadlineWarning quests={conflicts} />}
       <div className="facility-grid">
-        {courses.map(({ stat, quote }) => {
+        {courses.map(({ primary: quote, companions }) => {
+          const { stat } = quote;
           const value = hero.stats[stat];
-          const reason = quote.reason ?? (hero.potential < quote.potential ? '潜能不足' : state.gold < quote.gold ? '资金不足' : undefined);
           return (
             <article className="facility-card" key={stat}>
               <div className="facility-card-head">
@@ -732,10 +753,14 @@ function Training({ state, send, confirm, onLocate }: PanelProps) {
               <div className="facility-actions">
                 <Action
                   tone="primary"
-                  reason={reason}
+                  reason={quote.reason}
                   onClick={() => confirm({
                     title: `${specialist ? '专业训练' : '普通训练'} · ${STAT_NAMES[stat]}`,
-                    text: `使用 ${quote.gold} G 与 ${quote.potential} 潜能，花 ${duration(quote.hours)} 将${STAT_NAMES[stat]}从 ${value} 提升至 ${value + 1}。`,
+                    text: `${hero.name}支付 ${quote.gold} G 与 ${quote.potential} 潜能，花 ${duration(quote.hours)} 将${STAT_NAMES[stat]}从 ${value} 提升至 ${value + 1}。`,
+                    details: companions.map(entry => {
+                      const lesson = `${entry.actor.name} · ${STAT_NAMES[entry.stat]}`;
+                      return entry.reason ? `${lesson} · ${entry.reason}` : `${lesson} +1 · 自付 ${entry.gold} G、${entry.potential} 潜能`;
+                    }),
                     warning: deadlineDescription(conflicts),
                     label: '确认训练',
                     run: () => send({ type: 'TRAIN_STAT', stat, actorId: hero.id, specialist }),
@@ -994,11 +1019,12 @@ function ActorSheet({ actor, state, send, temporary }: Pick<PanelProps, 'state' 
           <span>疲劳 {actor.fatigue} / 100</span>
           <span>经验 {actor.lifetimeXP}</span>
           <span>可用潜能 {actor.potential}</span>
+          {!temporary && <span>个人金币 <strong>{personalGold(state, actor.id)} G</strong></span>}
           {state.npcs[actor.id] && <span>好感 {state.npcs[actor.id].affinity}</span>}
         </p>
         {temporary && <p className="facility-meta">委托期间随队行动。请留意此人的生命值。</p>}
-        {actor.id !== state.player.id && !temporary && <label className="battle-setting">
-          <input type="checkbox" checked={state.settings.autoBattleIds.includes(actor.id)} disabled={Boolean(busy)}
+        {!temporary && <label className="battle-setting">
+          <input type="checkbox" checked={state.settings.autoBattleIds.includes(actor.id)} disabled={Boolean(busy) || !actor.alive}
             onChange={event => send({ type: 'SET_AUTO_BATTLE', npcId: actor.id, enabled: event.target.checked })} />
           <span>战斗时自动行动</span>
         </label>}
@@ -1044,21 +1070,136 @@ function ActorSheet({ actor, state, send, temporary }: Pick<PanelProps, 'state' 
   );
 }
 
-function Party({ state, send }: PanelProps) {
+function propertyChoices(state: GameState, owner: Actor) {
+  const choices: { id: string; label: string; asset: PropertyAsset }[] = [];
+  const gold = personalGold(state, owner.id);
+  if (gold > 0) choices.push({ id: 'gold', label: `金币 · ${gold} G`, asset: { kind: 'gold', quantity: gold } });
+  for (const { item, count } of bagEntries(state, owner.id)) {
+    choices.push({ id: `bag:${item.id}`, label: `${item.name} · 背包 ×${count}`, asset: { kind: 'item', itemId: item.id, quantity: count } });
+  }
+  for (const slot of SLOTS) {
+    const item = ITEMS[owner.equipment[slot] ?? ''];
+    if (item) choices.push({ id: `gear:${slot}`, label: `${item.name} · 装备中的${SLOT_NAMES[slot]}`, asset: { kind: 'item', itemId: item.id, slot, quantity: 1 } });
+  }
+  return choices;
+}
+
+function PropertyExchange({ state, send, confirm, npc }: Pick<PanelProps, 'state' | 'send' | 'confirm'> & { npc: NPC }) {
+  const [direction, setDirection] = useState<'gift' | 'request'>('gift');
+  const [choiceId, choose] = useState('');
+  const [amount, setAmount] = useState('1');
+  const asking = direction === 'request';
+  const choices = propertyChoices(state, asking ? npc : state.player);
+  const current = choices.find(choice => choice.id === choiceId) ?? choices[0];
+  const quantity = current?.asset.kind === 'item' && current.asset.slot ? 1 : Number(amount);
+  const asset = current && { ...current.asset, quantity };
+  const quote = asset && propertyTransferQuote(state, npc.id, asset, direction);
+  const assetName = asset?.kind === 'gold' ? `${quantity} G` : asset ? `${ITEMS[asset.itemId].name} ×${quantity}` : '';
+
+  return <details className="facility-card facility-property">
+    <summary>赠送或请求财物</summary>
+    <div className="facility-stack">
+      <Tabs label="财物往来" options={[{ id: 'gift', label: '赠送' }, { id: 'request', label: '请求' }]} selected={direction}
+        select={next => {
+          if (next !== direction) { choose(''); setAmount('1'); }
+          setDirection(next);
+        }} />
+      {choices.length === 0 ? <Empty>{asking ? `${npc.name}暂时没有可请求的财物。` : '你的钱袋和背包里没有可赠送的财物。'}</Empty> : <>
+        <div className="facility-exchange-fields">
+          <label className="facility-meta">选择财物
+            <select className="facility-select" value={current.id} onChange={event => { choose(event.target.value); setAmount('1'); }}>
+              {choices.map(entry => <option value={entry.id} key={entry.id}>{entry.label}</option>)}
+            </select>
+          </label>
+          {!(asset?.kind === 'item' && asset.slot) && <label className="facility-meta">数量
+            <input className="facility-select facility-number" type="number" min={1} max={current.asset.quantity} step={1} value={amount}
+              onChange={event => setAmount(event.target.value)} />
+          </label>}
+        </div>
+        {asking && quote?.chance !== undefined && <p className="facility-meta">预计同意概率 <strong>{Math.round(quote.chance * 100)}%</strong> · 好感 {npc.affinity}</p>}
+        <Action tone="quiet" reason={quote?.reason} onClick={() => {
+          if (!asset) return;
+          confirm({
+            title: asking ? `向${npc.name}请求财物` : `赠送财物给${npc.name}`,
+            text: asking ? `请求${npc.name}交给你 ${assetName}。每天可向同一位旅伴提出一次请求。` : `将你的 ${assetName} 交给${npc.name}。`,
+            warning: asking && quote?.chance !== undefined ? `预计同意概率 ${Math.round(quote.chance * 100)}%。` : undefined,
+            label: asking ? '确认请求' : '确认赠送',
+            run: () => send({ type: asking ? 'REQUEST_PARTY_PROPERTY' : 'GIVE_PARTY_PROPERTY', npcId: npc.id, asset }),
+          });
+        }}>{asking ? `向${npc.name}请求` : `赠送给${npc.name}`}</Action>
+      </>}
+    </div>
+  </details>;
+}
+
+function estateConsequences(moral: number, affinity: number) {
+  const effects = [moral > 0 && `善恶 −${moral}`, affinity > 0 && `正直、重情或善良旅伴好感 −${affinity}`].filter(Boolean);
+  return effects.length > 0 ? `${effects.join('、')}。` : undefined;
+}
+
+function FallenCompanions({ state, send, confirm }: Pick<PanelProps, 'state' | 'send' | 'confirm'>) {
+  const estates = fallenCompanionEstates(state);
+  if (estates.length === 0) return null;
+  return <section className="facility-stack" aria-label="故去的旅伴">
+    <h3 className="facility-section-title">故去的旅伴</h3>
+    <div className="facility-grid">
+      {estates.map(estate => {
+        const hasAssets = estate.gold > 0 || estate.assets.length > 0;
+        const recoveryWarning = estateConsequences(estate.recoveryMoralCost, estate.recoveryAffinityCost);
+        const burialWarning = estateConsequences(estate.burialMoralCost, estate.burialAffinityCost);
+        return <article className="facility-card" key={estate.npcId}>
+          <div className="facility-card-head">
+            <h4>{estate.name}</h4>
+            <span className="facility-badge">{estate.buried ? '已安葬' : estate.carried ? '随队安置' : '等待安葬'}</span>
+          </div>
+          <p className="facility-meta">{estate.site}</p>
+          {hasAssets && <p className="facility-copy">遗有 {[estate.gold > 0 && `${estate.gold} G`, ...estate.assets.map(asset => `${asset.name} ×${asset.quantity}`)].filter(Boolean).join('、')}。</p>}
+          <div className="facility-actions">
+            {hasAssets && <Action tone="quiet" reason={estate.recoveryReason} onClick={() => confirm({
+              title: `领取${estate.name}的遗留财物`,
+              text: '领回金币及能放入背包的物品，余下财物会留在原处。',
+              warning: recoveryWarning,
+              label: '确认领取',
+              run: () => send({ type: 'RECOVER_FALLEN_ESTATE', npcId: estate.npcId }),
+            })}>领取财物</Action>}
+            {!estate.buried && !estate.carried && <Action tone="quiet" reason={estate.carryReason} onClick={() => confirm({
+              title: `带走${estate.name}的遗体`,
+              text: '把遗体和随身财物带在队伍中，可以前往城镇安葬。',
+              label: '确认带走',
+              run: () => send({ type: 'CARRY_FALLEN', npcId: estate.npcId }),
+            })}>带走遗体</Action>}
+            {!estate.buried && <Action tone="quiet" reason={estate.burialReason} onClick={() => confirm({
+              title: `安葬${estate.name}`,
+              text: `在${NODES[state.location.nodeId].name}安葬旅伴，未领取的财物会留在墓旁。`,
+              warning: burialWarning,
+              label: '确认安葬',
+              run: () => send({ type: 'BURY_FALLEN', npcId: estate.npcId }),
+            })}>就地安葬</Action>}
+          </div>
+        </article>;
+      })}
+    </div>
+  </section>;
+}
+
+function Party({ state, send, confirm }: PanelProps) {
   const guests = questGuests(state);
   const guestIds = new Set(guests.map(guest => guest.id));
   const members = [...party(state), ...guests];
   const [chosen, setChosen] = useState(state.player.id);
   const actor = members.find(member => member.id === chosen) ?? state.player;
   const temporary = guestIds.has(actor.id);
-  const items = bagEntries(state);
-  const bound = Object.values(state.questItems);
+  const companion = !temporary && state.npcs[actor.id];
+  const items = temporary ? [] : bagEntries(state, actor.id);
+  const bound = actor.id === state.player.id ? Object.values(state.questItems) : [];
   const busy = state.combat || travelBusy(state) || state.guard || state.ending ? '当前不能使用背包物品' : undefined;
   return (
     <>
       <Tabs label="队伍成员" options={members.map(member => ({ id: member.id, label: guestIds.has(member.id) ? `${member.name} · 临时` : member.name }))} selected={actor.id} select={setChosen} />
+      <FallenCompanions state={state} send={send} confirm={confirm} />
       <ActorSheet actor={actor} state={state} send={send} temporary={temporary} />
-      <h3 className="facility-section-title">队伍背包 · {bagLoad(state)} / {BALANCE.economy.capacity}</h3>
+      {companion && <PropertyExchange key={companion.id} state={state} send={send} confirm={confirm} npc={companion} />}
+      {!temporary && <h3 className="facility-section-title">{actor.name}的背包 · {personalBagLoad(state, actor.id)} / {BALANCE.economy.capacity}</h3>}
       {items.length > 0 ? (
         <div className="facility-card facility-item-list">
           {items.map(({ item, count }) => {
@@ -1091,7 +1232,7 @@ function Party({ state, send }: PanelProps) {
             );
           })}
         </div>
-      ) : <Empty>背包里没有普通物品。</Empty>}
+      ) : !temporary && <Empty>背包里没有普通物品。</Empty>}
       {bound.length > 0 && (
         <article className="facility-card">
           <h3 className="facility-section-title">委托物品</h3>

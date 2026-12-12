@@ -1,5 +1,6 @@
 import { NODES, SKILLS, SPELLS } from '../content/catalog'
 import { statRequirementError } from './equipment'
+import { personalGold } from './party-property'
 import type { Actor, GameState, ID, Region, SkillDef } from './types'
 
 const TEMPLE_SPELLS: Record<Region, ID[]> = {
@@ -27,5 +28,5 @@ export function skillLearningError(state: GameState, actor: Actor, skill: SkillD
   if (learned?.includes(skill.id)) return '已习得。'
   const requirement = statRequirementError(actor, skill.requiredStats)
   if (requirement) return requirement
-  if (state.gold < skill.learnCost) return `需要 ${skill.learnCost} G 学费。`
+  if (personalGold(state, actor.id) < skill.learnCost) return `个人钱包需要 ${skill.learnCost} G 学费。`
 }

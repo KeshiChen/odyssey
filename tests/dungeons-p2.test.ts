@@ -193,7 +193,8 @@ describe('P2 迷宫和遗物', () => {
     const home = travel(state, 'home')
     const rewarded = play(home, { type: 'REPORT_QUEST', questId: id })
     expect(rewarded.quests[id].status).toBe('reported')
-    expect(rewarded.gold).toBe(home.gold + quest.rewardGold)
+    expect(rewarded.gold).toBe(home.gold + quest.rewardGold / 3)
+    for (const npc of recruits) expect(rewarded.npcs[npc.id].gold).toBe(home.npcs[npc.id].gold + quest.rewardGold / 3)
     expect(rewarded.questItems[id]).toBeUndefined()
   })
 

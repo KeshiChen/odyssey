@@ -5,6 +5,7 @@ export type Stats = Record<Stat, number>
 export type Slot = 'mainHand' | 'offHand' | 'head' | 'body' | 'hands' | 'feet' | 'accessory'
 export type Rarity = 'common' | 'fine' | 'rare' | 'epic' | 'relic'
 export type Element = 'physical' | 'fire' | 'ice' | 'lightning' | 'nature' | 'holy' | 'shadow'
+export type PropertyAsset = { kind: 'gold'; quantity: number } | { kind: 'item'; itemId: ID; quantity: number; slot?: Slot }
 export type StatusId = 'poison' | 'burn' | 'freeze' | 'silence' | 'bleed' | 'sunder' | 'shield' | 'regeneration' | 'taunt' | 'disarm' | 'counter'
 export interface ActiveStatus { id: StatusId; power: number; remaining: number; stacks: number; fresh?: boolean; sourceId?: ID; shieldHP?: number }
 export interface EffectDef {
@@ -72,6 +73,9 @@ export interface NPC extends Actor {
   activity?: NpcActivity
   interactionDays?: number[]
   courtship?: { interested: boolean; nextProposalHour?: number }
+  inventory?: Record<ID, number>
+  trainingPreference?: Stat
+  lastPropertyRequestDay?: number
 }
 export interface NpcTemplate {
   id: ID; name: string; gender: string; homeNodeId: ID; origin: ID; role: string; recruitable: boolean
@@ -112,7 +116,7 @@ export interface Unit {
   wardHits?: number; sp?: number; maxSP?: number; block?: number; equipmentTags?: string[]
   skills?: ID[]; cooldowns?: Record<ID, number>; statuses?: ActiveStatus[]
   resistances?: Partial<Record<Element, number>>; immunities?: (StatusId | Element)[]
-  summoned?: boolean; summonTurns?: number; fled?: boolean; phaseTriggered?: boolean
+  summoned?: boolean; summonTurns?: number; fled?: boolean; phaseTriggered?: boolean; autoBattle?: boolean
 }
 export interface Combat {
   allies: Unit[]; enemies: Unit[]; readyQueue: ID[]; source: BattleSource; log: string[]
@@ -121,6 +125,7 @@ export interface Combat {
 export interface HistoryEvent { id: ID; hour: number; type: string; subjectIds: ID[]; locationId: ID; text: string; reputation?: number[] }
 export interface House { purchasedHour: number; storage: Record<ID, number> }
 export interface Partner { npcId: ID; sinceHour: number; nodeId: ID; lastContactDay: number; neglectedAtDay?: number }
+export interface FallenCompanion { place: Location; carried?: boolean; buriedAt?: ID }
 export type StoryEndingType = 'ennobled' | 'underworld' | 'guardian' | 'spirit_destroyed'
 export type EndingType = 'retirement' | 'death' | 'old_age' | StoryEndingType
 export interface LifeEnding { type: EndingType; hour: number; reason: string; title: string }
@@ -149,6 +154,7 @@ export interface GameState {
   houses: Record<ID, House>; partner?: Partner; settings: { permadeath: boolean; autoBattleIds: ID[]; expandedArsenal?: boolean }
   dynasty: Dynasty; ending?: LifeEnding
   relics?: Record<ID, { instanceId: ID; itemId: ID; sourceNodeId: ID }>
+  fallenCompanions?: Record<ID, FallenCompanion>
 }
 export type Command =
   | { type: 'TRAVEL_TO'; nodeId: ID }
@@ -163,10 +169,13 @@ export type Command =
   | { type: 'USE_ITEM'; itemId: ID; actorId?: ID }
   | { type: 'UNEQUIP_ITEM'; slot: Slot; actorId?: ID }
   | { type: 'TRAIN_STAT'; stat: Stat; actorId?: ID; specialist?: boolean }
+  | { type: 'SET_TRAINING_PREFERENCE'; npcId: ID; stat: Stat | null }
   | { type: 'LEARN_TRAP_DISARM'; actorId?: ID }
   | { type: 'TALK' | 'RECRUIT' | 'DISMISS'; npcId: ID }
   | { type: 'COURT' | 'PROPOSE'; npcId: ID }
   | { type: 'GIFT'; npcId: ID; itemId: ID }
+  | { type: 'GIVE_PARTY_PROPERTY' | 'REQUEST_PARTY_PROPERTY'; npcId: ID; asset: PropertyAsset }
+  | { type: 'RECOVER_FALLEN_ESTATE' | 'CARRY_FALLEN' | 'BURY_FALLEN'; npcId: ID }
   | { type: 'DEPOSIT' | 'WITHDRAW'; itemId: ID; quantity: number }
   | { type: 'SET_PERMADEATH'; enabled: boolean }
   | { type: 'SET_AUTO_BATTLE'; npcId: ID; enabled: boolean }

@@ -167,10 +167,11 @@ export function trainQuote(actor: Actor, stat: Stat, specialist = false) {
 
 export function trapTrainingQuote(state: GameState, actor: Actor) {
   const course = BALANCE.dungeon.trapTraining
+  const gold = actor.id === state.player.id ? state.gold : state.npcs[actor.id]?.gold ?? 0
   let reason: string | undefined
   if (actor.trapTraining) reason = '已习得机关拆解。'
   else if (!actor.alive || actor.hp <= 0 || actor.fatigue >= 100) reason = '队员需要休养。'
-  else if (state.gold < course.gold || actor.potential < course.potential) reason = '金币或潜能不足。'
+  else if (gold < course.gold || actor.potential < course.potential) reason = '个人金币或潜能不足。'
   return { ...course, reason }
 }
 

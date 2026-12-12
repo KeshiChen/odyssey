@@ -44,6 +44,57 @@
   background: #65513130;
 }
 
+.battle-automation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 4px 9px 8px;
+  border: 1px solid #4e5343;
+}
+
+.battle-automation legend {
+  padding: 0 5px;
+  color: #e3cd9f;
+  font-size: 11px;
+}
+
+.battle-automation-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid #6c6d57;
+  border-radius: 4px;
+  background: #232b22;
+  color: #e5ddc7;
+  font-size: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.battle-automation-control:has(input:checked) {
+  border-color: #ad8e5c;
+  background: #3d3424;
+}
+
+.battle-automation-control input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #d1ad6f;
+}
+
+.battle-automation-control small {
+  color: #b6c8ad;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .battle-field {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -349,6 +400,7 @@
   .battle-meter strong { display: none; }
   .battle-mode { font-size: 9px; }
   .battle-action-row button, .battle-action-tabs button, .battle-target-prompt button { min-height: 44px; }
+  .battle-automation-control { min-height: 42px; }
 }
 
 @media (max-width: 390px) {

@@ -1,11 +1,12 @@
 import { BALANCE, DUNGEON_LAYOUTS, ENEMIES, ITEMS, NODES } from '../content/catalog'
 import { rollDungeonEncounter } from '../content/ecology'
 import { questGuests } from '../core/quest-guests'
-import { addItem, countItem, log, party, random, removeItem } from '../core/shared'
+import { countItem, log, party, random, removeItem } from '../core/shared'
 import type { BattleOutcome, BattleSource, DungeonProgress, GameState, Location, Quest } from '../core/types'
 import { startCombat } from './combat'
 import { changedDungeonTerrain, describeDungeon, recentDungeonNarration } from './dungeon-narrative'
 import { spendTrap, trapDisarmQuote, trapSign, triggerTrap } from './dungeon-traps'
+import { awardLoot, goldShareText, lootAwardText, shareGold } from './party-rewards'
 import { activeHuntQuest, activeRelicQuest, collectQuestRelic } from './quests'
 
 interface Point { x: number; y: number }
@@ -336,12 +337,14 @@ export function interactDungeon(state: GameState, advanceTime: AdvanceTime): str
       break
     case 'supply': {
       const reward = view.nodeId === 'cave' ? 4 * view.floor : 8 * view.floor
-      if (!addItem(state, view.floor === 1 ? 'potion' : 'ether')) return '背包已满，补给仍留在箱中。'
+      const itemId = view.floor === 1 ? 'potion' : 'ether'
+      const result = awardLoot(state, itemId)
+      if (result.unclaimed) return '队员的背包放不下补给，物品仍留在箱中。'
       view.progress.opened[interaction.entityId] = true
       const chestHours = view.progress.chestHours ??= {}
       chestHours[interaction.entityId] = state.worldHour
-      state.gold += reward
-      log(state, 'ItemAcquired', `掀开补给箱的盖子，在里面找到 ${reward} G 和一瓶${view.floor === 1 ? '治疗药' : '灵力药'}。`, [view.nodeId])
+      const shares = shareGold(state, reward)
+      log(state, 'ItemAcquired', `掀开补给箱的盖子，找到 ${reward} G（${goldShareText(shares)}）。${lootAwardText(itemId, result.awards)}。`, [view.nodeId])
       advanceTime(state, BALANCE.time.dungeonChest)
       break
     }
@@ -349,15 +352,23 @@ export function interactDungeon(state: GameState, advanceTime: AdvanceTime): str
       const bossLoot = view.progress.bossLoot!
       const remaining = bossLoot[interaction.entityId]
       const collected: string[] = []
+      const awardedIds: string[] = []
+      let cleared = false
       for (const [id, quantity] of Object.entries(remaining)) {
-        if (!addItem(state, id, quantity)) continue
-        delete remaining[id]
-        collected.push(id)
+        const result = awardLoot(state, id, quantity)
+        if (result.unclaimed === quantity) continue
+        if (result.unclaimed) remaining[id] = result.unclaimed
+        else delete remaining[id]
+        cleared = true
+        if (result.awards.length) {
+          collected.push(lootAwardText(id, result.awards))
+          awardedIds.push(id)
+        }
       }
-      if (!collected.length) return '背包空间或携带上限不足，战利品仍留在这里。'
+      if (!cleared) return '背包空间或携带上限不足，战利品仍留在这里。'
       if (!Object.keys(remaining).length) delete bossLoot[interaction.entityId]
       if (!Object.keys(bossLoot).length) delete view.progress.bossLoot
-      log(state, 'BossLootRecovered', `拾取了${collected.map(id => ITEMS[id].name).join('、')}。`, collected)
+      log(state, 'BossLootRecovered', collected.length ? `${collected.join('、')}。` : '队伍已经持有这里留下的遗物。', awardedIds)
       break
     }
     case 'door': {

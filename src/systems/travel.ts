@@ -1,36 +1,42 @@
 import { BALANCE, edgeBetween, NODES, shortestPath } from '../content/catalog'
 import { creatureProfile, rollEncounter } from '../content/ecology'
+import { personalGold, setPersonalGold } from '../core/party-property'
 import { moveQuestGuests } from '../core/quest-guests'
-import { clamp, countItem, log, party, random, REGION_NAME, removeItem, town } from '../core/shared'
+import { clamp, countItem, log, random, REGION_NAME, removeItem, town } from '../core/shared'
 import { advanceTime } from '../core/time'
 import type { GameState, ID, Segment } from '../core/types'
 import { startCombat } from './combat'
+import { canPayShared, payShared, rewardParticipants } from './party-rewards'
 import { finishEscort, nextEscortQuest, offerNightWatcher } from './quests'
 
 export function travelQuote(state: GameState, nodeId: ID) {
   const plan = shortestPath(state.location.nodeId, nodeId)
   if (!plan) return null
-  const gold = Math.floor((state.travelRemainder + plan.hours) / 24) * party(state).length * BALANCE.travel.goldPerPersonDay
-  return { ...plan, gold }
+  const perPersonGold = Math.floor((state.travelRemainder + plan.hours) / BALANCE.time.hoursPerDay) * BALANCE.travel.goldPerPersonDay
+  return { ...plan, gold: perPersonGold * rewardParticipants(state).length, perPersonGold }
 }
 
 function spendRoadHours(state: GameState, hours: number) {
   const { goldPerPersonDay, fatiguePerDay, fatigueIfPoor } = BALANCE.travel
+  const { hoursPerDay } = BALANCE.time
   let remaining = hours
   while (remaining > 0) {
-    const interval = Math.min(remaining, 24 - state.travelRemainder)
+    const interval = Math.min(remaining, hoursPerDay - state.travelRemainder)
     advanceTime(state, interval)
     if (state.ending) return
     state.travelRemainder += interval
     remaining -= interval
-    if (state.travelRemainder < 24) continue
+    if (state.travelRemainder < hoursPerDay) continue
     state.travelRemainder = 0
-    const travelers = party(state)
-    const fee = travelers.length * goldPerPersonDay
-    const enough = state.gold >= fee
-    if (enough) state.gold -= fee
-    else log(state, 'TravelFatigue', '旅费不足，队伍在路上变得更加疲惫。')
-    for (const actor of travelers) actor.fatigue = clamp(actor.fatigue + (enough ? fatiguePerDay : fatigueIfPoor), 0, 100)
+    const unpaid: string[] = []
+    for (const actor of rewardParticipants(state)) {
+      const wallet = personalGold(state, actor.id)
+      const enough = wallet >= goldPerPersonDay
+      if (enough) setPersonalGold(state, actor.id, wallet - goldPerPersonDay)
+      else unpaid.push(actor.name)
+      actor.fatigue = clamp(actor.fatigue + (enough ? fatiguePerDay : fatigueIfPoor), 0, 100)
+    }
+    if (unpaid.length) log(state, 'TravelFatigue', `${unpaid.join('、')}付不起当天的旅费，脚步变得沉重。`)
   }
 }
 
@@ -57,7 +63,9 @@ function createSegment(state: GameState, from: ID, to: ID): Segment {
 
 export function peacefulPassage(state: GameState, enemies: ID[]) {
   const wild = enemies.every(id => creatureProfile(id)?.family === 'beast')
-  return { grain: wild && countItem(state, 'grain') > 0, gold: wild ? 3 : 12 }
+  const gold = wild ? 3 : 12
+  const grain = wild && countItem(state, 'grain') > 0
+  return { grain, gold, affordable: grain || canPayShared(state, gold) }
 }
 
 export function startTravel(state: GameState, destination: ID) {
@@ -167,9 +175,8 @@ export function peaceTravel(state: GameState) {
     log(state, 'EncounterResolved', '队伍用谷物引开了野兽。')
   } else {
     const fee = passage.gold
-    if (state.gold < fee) return `和平通过需要 ${fee} G。`
-    state.gold -= fee
-    log(state, 'EncounterResolved', `花费 ${fee} G 后，队伍避开冲突并继续上路。`)
+    if (!payShared(state, fee)) return `和平通过需要共同支付 ${fee} G，有队员付不起分摊的金额。`
+    log(state, 'EncounterResolved', `队伍分摊 ${fee} G，避开冲突继续上路。`)
   }
   segment.resolved = true
   runSegment(state)

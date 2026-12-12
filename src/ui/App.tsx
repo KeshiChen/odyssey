@@ -429,7 +429,7 @@ export function App() {
         </div>
         <div className="world-hud">
           <span><CalendarDays size={18} strokeWidth={1.6} /><span><small>旅历</small><b>{game ? `${date.year} 年 ${date.month} 月 ${date.day} 日` : '尚未启程'}</b></span></span>
-          {game ? <><span><Hourglass size={17} strokeWidth={1.6} /><span><small>年龄</small><b>{age(game)} 岁</b></span></span><span><Coins size={18} strokeWidth={1.6} /><span><small>金币</small><b className="warm">{game.gold} G</b></span></span></> :
+          {game ? <><span><Hourglass size={17} strokeWidth={1.6} /><span><small>年龄</small><b>{age(game)} 岁</b></span></span><span><Coins size={18} strokeWidth={1.6} /><span><small>个人金币</small><b className="warm">{game.gold} G</b></span></span></> :
             <span><MapPin size={18} strokeWidth={1.6} /><span><small>起始地点</small><b>溪桥村</b></span></span>}
         </div>
       </div>
@@ -472,7 +472,7 @@ export function App() {
     {overlay === 'travel' && game && route && <Modal title={`前往${NODES[selected].name}`} onClose={() => setOverlay(null)}>
       <div className="confirm-body">
         <p>{route.path.map(id => NODES[id].name).join(' → ')}</p>
-        <p>预计 {durationText(route.hours)}，旅费 {route.gold} G，至少一次遭遇概率 {Math.round(route.risk * 100)}%。</p>
+        <p>预计 {durationText(route.hours)}，旅费每人 {route.perPersonGold} G（共 {route.gold} G），至少一次遭遇概率 {Math.round(route.risk * 100)}%。</p>
         <p>预计抵达 {dateText(game.worldHour + route.hours, true)}。</p>
         {deadlineConflicts(game, route.hours).map(quest => <p key={quest.id} className="danger">可能错过「{quest.title}」的截止时间。</p>)}
         <div className="card-actions"><button className="primary" onClick={() => { setOverlay(null); send({ type: 'TRAVEL_TO', nodeId: selected }) }}>确认出发 <ArrowRight size={16} /></button><button className="secondary" onClick={() => setOverlay(null)}>取消</button></div>

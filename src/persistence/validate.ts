@@ -194,7 +194,10 @@ function npc(value: unknown, key: string, rules: SaveRules): boolean {
       npcActivity(value.activity, rules, value.status === 'travel' ? value.nodeId : undefined)) &&
     (value.interactionDays === undefined || (Array.isArray(value.interactionDays) &&
       value.interactionDays.every(day => integer(day)) && new Set(value.interactionDays).size === value.interactionDays.length)) &&
-    (value.courtship === undefined || courtship(value.courtship));
+    (value.courtship === undefined || courtship(value.courtship)) &&
+    (value.inventory === undefined || inventory(value.inventory)) &&
+    (value.trainingPreference === undefined || (id(value.trainingPreference) && statKeys.includes(value.trainingPreference))) &&
+    (value.lastPropertyRequestDay === undefined || integer(value.lastPropertyRequestDay));
 }
 
 function quest(value: unknown, key: string, rules: SaveRules): boolean {
@@ -356,7 +359,7 @@ function validateLifeState(value: unknown, rules: SaveRules): value is Fields {
     (value.partner === undefined || partner(value.partner, value.houses, npcs)) &&
     flag(value.settings.permadeath) && idList(value.settings.autoBattleIds) &&
     new Set(value.settings.autoBattleIds).size === value.settings.autoBattleIds.length &&
-    value.settings.autoBattleIds.every(id => Object.hasOwn(npcs, id)) &&
+    value.settings.autoBattleIds.every(id => (rules.version >= 3 && id === 'player') || Object.hasOwn(npcs, id)) &&
     (value.settings.expandedArsenal === undefined || flag(value.settings.expandedArsenal));
 }
 
@@ -418,6 +421,17 @@ function relics(value: unknown): boolean {
   });
 }
 
+function fallenCompanions(value: unknown, state: GameState): boolean {
+  if (value === undefined) return true;
+  return dictionary(value, (record, npcId) => {
+    const npc = state.npcs[npcId];
+    if (!npc || npc.alive || npc.status !== 'dead' || npc.hp !== 0 || state.partyIds.includes(npcId)) return false;
+    return fields(record) && fields(record.place) && location(record.place, state.seed, currentRules) &&
+      (record.carried === undefined || flag(record.carried)) &&
+      (record.buriedAt === undefined || (record.carried !== true && record.buriedAt === record.place.nodeId));
+  });
+}
+
 function uniqueRelicOwnership(state: GameState): boolean {
   const quantities = new Map<string, number>();
   const count = (itemId: string, quantity: number) => {
@@ -427,15 +441,18 @@ function uniqueRelicOwnership(state: GameState): boolean {
   for (const stock of [state.inventory, ...Object.values(state.houses).map(house => house.storage), ...heldGear]) {
     for (const [itemId, quantity] of Object.entries(stock)) count(itemId, quantity);
   }
-  for (const actor of [state.player, ...Object.values(state.npcs)]) {
-    for (const itemId of Object.values(actor.equipment)) if (itemId) count(itemId, 1);
+  for (const itemId of Object.values(state.player.equipment)) if (itemId) count(itemId, 1);
+  for (const npc of Object.values(state.npcs)) {
+    for (const itemId of Object.values(npc.equipment)) if (itemId) count(itemId, 1);
+    for (const [itemId, quantity] of Object.entries(npc.inventory ?? {})) count(itemId, quantity);
   }
   return [...quantities.values()].every(quantity => quantity <= 1);
 }
 
 export function validateGameState(value: unknown): value is GameState {
-  return validateLifeState(value, currentRules) && integer(value.worldHour) &&
-    Array.isArray(value.history) && fields(value.npcs) &&
-    dynasty(value.dynasty, value.worldHour, value.history.length, value.npcs) && relics(value.relics) &&
-    uniqueRelicOwnership(value as unknown as GameState);
+  if (!validateLifeState(value, currentRules) || !integer(value.worldHour) ||
+      !Array.isArray(value.history) || !fields(value.npcs) ||
+      !dynasty(value.dynasty, value.worldHour, value.history.length, value.npcs) || !relics(value.relics)) return false;
+  const state = value as unknown as GameState;
+  return fallenCompanions(value.fallenCompanions, state) && uniqueRelicOwnership(state);
 }

@@ -200,6 +200,28 @@ describe('P0 与 P1 存档迁移', () => {
     expect(loaded(storage.getItem(slotTwo)!).state).toEqual(migrated);
   });
 
+  it('旧版随身资金与散装物品归原玩家，同行者仍保有自己的资产', () => {
+    const source = legacySave();
+    const original = source.state.npcs.oak_loran;
+    original.nodeId = 'cave';
+    original.status = 'dead';
+    original.alive = false;
+    original.hp = 0;
+    source.state.partyIds = [];
+    source.state.history.push({
+      id: 'event-2', hour: source.state.worldHour, type: 'NpcDied', subjectIds: [original.id],
+      locationId: 'cave', text: '洛岚已经身故。', reputation: [8, -2],
+    });
+    const migrated = loaded(JSON.stringify(source)).state;
+    expect(migrated.gold).toBe(source.state.gold);
+    expect(migrated.inventory).toEqual(source.state.inventory);
+    expect(migrated.npcs[original.id]).toMatchObject({
+      gold: original.gold, status: 'dead', equipment: { mainHand: 'sword', body: 'cloth' },
+    });
+    expect(Object.keys(migrated.npcs[original.id].inventory ?? {})).toHaveLength(0);
+    expect(migrated.fallenCompanions).toBeUndefined();
+  });
+
   it('旧版只接受当时存在的地点与地区，版本不匹配时拒绝迁移', () => {
     const rawP0 = legacySave();
     rawP0.state.discovered.push('cedar');
@@ -260,6 +282,65 @@ describe('人生存档', () => {
     const saved = saveGame('1', state, false, storage);
     if (!saved.ok) throw new Error(saved.error);
     expect(loaded(storage.getItem(slotOne)!).state).toEqual(state);
+  });
+
+  it('主角自动行动、同行者物品、训练偏好与请领日期可以另存和读取', () => {
+    const state = currentState();
+    const npc = state.npcs.home_aran;
+    npc.status = 'party';
+    state.partyIds = [npc.id];
+    npc.inventory = { potion: 2, leather: 1 };
+    npc.trainingPreference = 'AGI';
+    npc.lastPropertyRequestDay = 0;
+    state.settings.autoBattleIds = [state.player.id, npc.id];
+    const storage = new MemoryStorage();
+    expect(saveGame('1', state, false, storage).ok).toBe(true);
+    expect(loaded(storage.getItem(slotOne)!).state).toEqual(state);
+
+    const damaged = JSON.parse(currentSave(state));
+    damaged.state.npcs[npc.id].inventory = { relic: 1 };
+    expect(decodeSave(JSON.stringify(damaged)).ok).toBe(false);
+    damaged.state.npcs[npc.id].inventory = npc.inventory;
+    damaged.state.npcs[npc.id].trainingPreference = 'XP';
+    expect(decodeSave(JSON.stringify(damaged)).ok).toBe(false);
+    damaged.state.npcs[npc.id].trainingPreference = npc.trainingPreference;
+    damaged.state.npcs[npc.id].lastPropertyRequestDay = -1;
+    expect(decodeSave(JSON.stringify(damaged)).ok).toBe(false);
+  });
+
+  it('倒下同伴与随身资产读档后仍只存在一份', () => {
+    const state = currentState();
+    const npc = state.npcs.home_aran;
+    npc.status = 'dead';
+    npc.alive = false;
+    npc.hp = 0;
+    npc.nodeId = 'cave';
+    const relic = Object.values(ITEMS).find(item => item.unique && item.slot === 'accessory')!;
+    npc.inventory = { [relic.id]: 1 };
+    state.relics = { [relic.id]: { itemId: relic.id, instanceId: 'retained-relic', sourceNodeId: 'cave' } };
+    state.fallenCompanions = {
+      [npc.id]: { place: { kind: 'dungeon', nodeId: 'cave', floor: 1, x: 5, y: 10 }, carried: true },
+    };
+    const restored = loaded(currentSave(state)).state;
+    expect(restored.fallenCompanions).toEqual(state.fallenCompanions);
+    expect(restored.npcs[npc.id].inventory).toEqual(npc.inventory);
+    expect(restored.npcs[npc.id].equipment).toEqual(npc.equipment);
+    expect(restored.npcs[npc.id].gold).toBe(npc.gold);
+
+    const buried = structuredClone(restored);
+    buried.fallenCompanions![npc.id] = { place: { kind: 'town', nodeId: 'oak' }, buriedAt: 'oak' };
+    expect(loaded(currentSave(buried)).state.fallenCompanions).toEqual(buried.fallenCompanions);
+    buried.fallenCompanions![npc.id].carried = true;
+    expect(decodeSave(currentSave(buried)).ok).toBe(false);
+
+    const duplicate = { ...restored, inventory: { ...restored.inventory, [relic.id]: 1 } };
+    expect(decodeSave(currentSave(duplicate)).ok).toBe(false);
+    const damaged = JSON.parse(currentSave(restored));
+    damaged.state.fallenCompanions[npc.id].place.x = -1;
+    expect(decodeSave(JSON.stringify(damaged)).ok).toBe(false);
+    damaged.state.fallenCompanions[npc.id].place.x = 5;
+    damaged.state.npcs[npc.id].alive = true;
+    expect(decodeSave(JSON.stringify(damaged)).ok).toBe(false);
   });
 
   it('接受八项进行中委托并验证超过上限和新字段的非法引用', () => {

@@ -1,10 +1,12 @@
 import { BALANCE, ENEMIES, ITEMS, NODES, NPC_TEMPLATES, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog'
-import { actCombat, startCombat, tickCombat } from '../systems/combat'
+import { actCombat, setCombatAutoBattle, startCombat, tickCombat } from '../systems/combat'
 import { disarmTrap, enterDungeon, interactDungeon, isDungeonBoss, moveDungeon, observeDungeon, resolveDungeonCombat } from '../systems/dungeon'
 import { dungeonEnemyProfile } from '../systems/dungeon-depth'
 import { addChild, inherit, newDynasty } from '../systems/dynasty'
 import { abstractCrime, adjustAlignment, adjustReputation, canUseBlackMarket, changeWanted, payFine } from '../systems/law'
 import { houseCommand, initializeLifespans, loseCompanion, registerInteraction } from '../systems/life'
+import { buryFallenCompanion, carryFallenCompanion, recoverFallenEstate } from '../systems/party-estates'
+import { awardLoot, goldShareText, lootAwardText, shareGold } from '../systems/party-rewards'
 import { claimCaptureLoot, takeCaptureAssets } from '../systems/quest-capture'
 import {
   abandonQuest, acceptQuest, actQuestObjective, completeRescuesAtExit, declineChain, declineNightWatcher, deliverQuest,
@@ -14,14 +16,16 @@ import { chooseStory, getLifeRumor, resolveStoryBattle } from '../systems/storie
 import { afterEscortBattle, afterFine, afterTravelBattle, continueTravel, peaceTravel, retreatTravel, startTravel } from '../systems/travel'
 import {
   actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, itemStock,
-  log, npcIsLocal, party, random, removeItem, restCost, STAT_NAME, town, trainQuote, trapTrainingQuote,
+  log, npcIsLocal, party, random, removeItem, restCost, STATS, STAT_NAME, town, trapTrainingQuote,
 } from './shared'
 import { itemPrice } from './economy'
 import { endLife } from './ending'
 import { changeEquipment, fieldItemError, fieldItemGains, itemSlot } from './equipment'
+import { personalGold, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
 import { questGuests } from './quest-guests'
 import { skillLearningError } from './skill-learning'
 import { advanceTime, refillMarkets } from './time'
+import { trainingPlan } from './training'
 import type { Actor, Command, Facility, GameState, HistoryEvent, ID, NPC, Region } from './types'
 
 export { advanceTime }
@@ -144,7 +148,7 @@ function useItem(state: GameState, itemId: ID, actorId?: ID) {
   if (error) return error
   const { maxHP, maxMP, maxSP } = derived(target)
   const gain = fieldItemGains(item)
-  if (!removeItem(state, itemId)) return '背包中没有这种药品。'
+  if (!removePersonalItem(state, target.id, itemId)) return '此人的背包里没有这种药品。'
   target.hp = Math.min(maxHP, target.hp + gain.hp)
   target.mp = Math.min(maxMP, target.mp + gain.mp)
   target.sp = Math.min(maxSP, (target.sp ?? maxSP) + gain.sp)
@@ -154,20 +158,30 @@ function useItem(state: GameState, itemId: ID, actorId?: ID) {
 function train(state: GameState, { stat, actorId, specialist = false }: Extract<Command, { type: 'TRAIN_STAT' }>) {
   const error = requireFacility(state, 'training')
   if (error) return error
-  if (!STAT_NAME[stat]) return '请选择有效的训练属性。'
+  if (!STATS.includes(stat)) return '请选择有效的训练属性。'
   if (specialist && !town(state).highTraining) return '需要前往专业训练所。'
   const trainee = actorById(state, actorId)
   if (!trainee) return '需要选择一名能够参加训练的队员。'
-  const quote = trainQuote(trainee, stat, specialist)
-  if (quote.reason) return quote.reason
-  if (state.gold < quote.gold || trainee.potential < quote.potential) return '金币或潜能不足。'
-  state.gold -= quote.gold
-  trainee.potential -= quote.potential
-  advanceTime(state, quote.hours)
-  if (state.ending || !trainee.alive) return
-  trainee.stats[stat]++
-  const course = specialist ? '专业训练' : '普通训练'
-  log(state, 'StatTrained', `${trainee.name}经过 ${durationText(quote.hours)}${course}，${STAT_NAME[stat]}提升到 ${trainee.stats[stat]}。`, [trainee.id])
+  const { primary, companions } = trainingPlan(state, trainee.id, stat, specialist)
+  if (primary.reason) return primary.reason
+  const courses = [primary, ...companions.filter(entry => !entry.reason)].sort((a, b) => a.hours - b.hours)
+  for (const entry of courses) {
+    setPersonalGold(state, entry.actor.id, personalGold(state, entry.actor.id) - entry.gold)
+    entry.actor.potential -= entry.potential
+  }
+  for (const entry of companions) {
+    if (entry.reason) log(state, 'CompanionTrainingSkipped', `${entry.actor.name}跳过${STAT_NAME[entry.stat]}训练。${entry.reason}`, [entry.actor.id])
+  }
+  let elapsed = 0
+  for (const { actor, stat, hours, specialist } of courses) {
+    if (hours > elapsed) advanceTime(state, hours - elapsed)
+    elapsed = hours
+    if (state.ending) break
+    if (!actor.alive) continue
+    actor.stats[stat]++
+    const course = specialist ? '专业训练' : '普通训练'
+    log(state, 'StatTrained', `${actor.name}经过 ${durationText(hours)}${course}，${STAT_NAME[stat]}提升到 ${actor.stats[stat]}。`, [actor.id])
+  }
 }
 
 function learnTrapDisarm(state: GameState, actorId?: ID) {
@@ -177,7 +191,7 @@ function learnTrapDisarm(state: GameState, actorId?: ID) {
   if (!trainee) return '需要选择一名能够参加训练的队员。'
   const course = trapTrainingQuote(state, trainee)
   if (course.reason) return course.reason
-  state.gold -= course.gold
+  setPersonalGold(state, trainee.id, personalGold(state, trainee.id) - course.gold)
   trainee.potential -= course.potential
   advanceTime(state, course.hours)
   if (state.ending || !trainee.alive) return
@@ -188,9 +202,11 @@ function learnTrapDisarm(state: GameState, actorId?: ID) {
 function rest(state: GameState) {
   const error = requireFacility(state, 'inn')
   if (error) return error
-  const cost = restCost(state)
-  if (state.gold < cost) return `全队休息需要 ${cost} G。`
-  state.gold -= cost
+  const members = party(state)
+  const cost = restCost(state) / members.length
+  const unpaid = members.find(actor => personalGold(state, actor.id) < cost)
+  if (unpaid) return `${unpaid.name}付不起每人 ${cost} G 的住宿费。`
+  for (const actor of members) setPersonalGold(state, actor.id, personalGold(state, actor.id) - cost)
   advanceTime(state, BALANCE.time.rest)
   if (state.ending) return
   for (const actor of [...party(state), ...questGuests(state)]) {
@@ -225,6 +241,13 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
     onNpcInteraction(state, npcId)
   } else if (type === 'GIFT') {
     if (npc.lastGiftDay === day) return '今天已经赠过礼了。'
+    if (state.partyIds.includes(npc.id)) {
+      const error = transferPartyProperty(state, npc.id, { kind: 'item', itemId: command.itemId, quantity: 1 }, 'gift')
+      if (error) return error
+      advanceTime(state, BALANCE.time.talk)
+      if (!state.ending && npc.alive) registerInteraction(state, npcId, day)
+      return
+    }
     const item = ITEMS[command.itemId]
     if (!item || item.type === 'quest' || item.unique || !removeItem(state, item.id)) return '背包中没有可赠送的这件物品。'
     npc.lastGiftDay = day
@@ -265,7 +288,7 @@ function learn(state: GameState, skillId: ID, actorId?: ID) {
   if (!actor || !skill) return '需要选择队员与有效的技能。'
   const error = skillLearningError(state, actor, skill)
   if (error) return error
-  state.gold -= skill.learnCost
+  setPersonalGold(state, actor.id, personalGold(state, actor.id) - skill.learnCost)
   const learned = skill.kind === 'spell' ? actor.spells : (actor.skills ??= [])
   learned.push(skill.id)
   log(state, skill.kind === 'spell' ? 'SpellLearned' : 'SkillLearned', `${actor.name}学会了「${skill.name}」。`, [skill.id, actor.id])
@@ -332,6 +355,7 @@ function finishBattle(state: GameState) {
     actor.alive = actor.hp > 0
     actor.fatigue = clamp(actor.fatigue + BALANCE.combat.fatigue, 0, 100)
   }
+  const rewardIds = allies.filter(unit => !unit.questGuest && !unit.summoned && actorById(state, unit.id)?.alive).map(unit => unit.id)
   const capture = source.type === 'quest' ? state.quests[source.questId] : undefined
   const captured: string[] = []
   for (const unit of enemies) {
@@ -344,7 +368,7 @@ function finishBattle(state: GameState) {
     npc.fatigue = clamp(npc.fatigue + BALANCE.combat.fatigue, 0, 100)
     if (outcome === 'victory' && unit.hp === 0 && !unit.fled &&
         capture?.templateId === 'capture' && capture.status === 'accepted' && capture.targetNpcId === npc.id) {
-      takeCaptureAssets(state, capture, npc)
+      takeCaptureAssets(state, capture, npc, rewardIds)
       captured.push(npc.name)
     }
   }
@@ -375,23 +399,24 @@ function finishBattle(state: GameState) {
         if (item.unique && state.relics?.[item.id]) continue
         if (random(state) >= drop.chance) continue
         const quantity = drop.quantity ?? 1
-        if (addItem(state, item.id, quantity)) {
-          drops.push(quantity === 1 ? item.name : `${item.name} ×${quantity}`)
-        } else if (bossProgress && source.type === 'dungeon' && drop.chance === 1) {
+        const { awards, unclaimed } = awardLoot(state, item.id, quantity, rewardIds)
+        if (awards.length) drops.push(lootAwardText(item.id, awards))
+        if (!unclaimed) continue
+        if (bossProgress && source.type === 'dungeon' && drop.chance === 1) {
           const roomLoot = ((bossProgress.bossLoot ??= {})[source.entityId] ??= {})
-          roomLoot[item.id] = (roomLoot[item.id] ?? 0) + quantity
+          roomLoot[item.id] = (roomLoot[item.id] ?? 0) + unclaimed
           log(state, 'BossLootWaiting', `背包空间不足，${item.name}留在首领所在位置，可腾出空间后拾取。`, [item.id])
         } else {
           log(state, 'LootLeft', `背包空间或携带上限不足，留下了${item.name}。`, [item.id])
         }
       }
     }
-    state.gold += earnedGold
+    const shares = shareGold(state, earnedGold, rewardIds)
     grantXP(state, earnedXP)
     const names = defeated.map(enemy => enemy.name).join('、')
     const victoryText = captured.length ? `制服了${captured.join('、')}。`
       : '敌人退去，队伍安全通过。'
-    log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${earnedXP} 潜能${drops.length ? `与${drops.join('、')}` : ''}。` : victoryText,
+    log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${earnedXP} 潜能。${shares.length ? `分账 ${goldShareText(shares)}。` : ''}${drops.length ? `战利品 ${drops.join('、')}。` : ''}` : victoryText,
       [...defeated.map(enemy => enemy.id), ...enemies.flatMap(unit => unit.npcId && unit.hp === 0 && !unit.fled ? [unit.npcId] : [])])
     if (names && bossProgress && source.type === 'dungeon') {
       log(state, 'BossDefeated', `在${NODES[source.nodeId].name}击败首领${defeated.map(enemy => enemy.name).join('、')}。`, defeated.map(enemy => enemy.id))
@@ -454,6 +479,7 @@ function finishBattle(state: GameState) {
 
 function execute(state: GameState, command: Command): string | undefined {
   const { type } = command
+  if (type === 'SET_AUTO_BATTLE') return setCombatAutoBattle(state, command.npcId, command.enabled)
   if (state.combat) {
     if (type === 'COMBAT_TICK') tickCombat(state)
     else if (type === 'COMBAT_ACTION') {
@@ -499,12 +525,26 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'UNEQUIP_ITEM': return equip(state, command)
     case 'USE_ITEM': return useItem(state, command.itemId, command.actorId)
     case 'TRAIN_STAT': return train(state, command)
+    case 'SET_TRAINING_PREFERENCE': {
+      const npc = state.partyIds.includes(command.npcId) ? state.npcs[command.npcId] : undefined
+      if (!npc?.alive) return '请选择仍在队伍中的旅伴。'
+      if (command.stat === null) delete npc.trainingPreference
+      else if (STATS.includes(command.stat)) npc.trainingPreference = command.stat
+      else return '请选择有效的训练属性。'
+      return
+    }
     case 'LEARN_TRAP_DISARM': return learnTrapDisarm(state, command.actorId)
     case 'REST': return rest(state)
     case 'TALK':
     case 'GIFT':
     case 'RECRUIT':
     case 'DISMISS': return social(state, command)
+    case 'GIVE_PARTY_PROPERTY':
+    case 'REQUEST_PARTY_PROPERTY':
+      return transferPartyProperty(state, command.npcId, command.asset, type === 'GIVE_PARTY_PROPERTY' ? 'gift' : 'request')
+    case 'RECOVER_FALLEN_ESTATE': return recoverFallenEstate(state, command.npcId)
+    case 'CARRY_FALLEN': return carryFallenCompanion(state, command.npcId)
+    case 'BURY_FALLEN': return buryFallenCompanion(state, command.npcId)
     case 'LEARN_SPELL': return SPELLS[command.spellId] ? learn(state, command.spellId) : '请选择有效的法术。'
     case 'LEARN_SKILL': return learn(state, command.skillId, command.actorId)
     case 'BUY_HOUSE':
@@ -528,11 +568,6 @@ function execute(state: GameState, command: Command): string | undefined {
       state.settings.expandedArsenal = true
       refillMarkets(state)
       log(state, 'ArsenalEnabled', '启用了扩展装备、技能与敌人生态。')
-      return
-    case 'SET_AUTO_BATTLE':
-      if (!state.partyIds.includes(command.npcId)) return '这位旅人尚未加入队伍。'
-      state.settings.autoBattleIds = state.settings.autoBattleIds.filter(id => id !== command.npcId)
-      if (command.enabled) state.settings.autoBattleIds.push(command.npcId)
       return
     case 'GUARD_DETENTION': return serveDetention(state)
     case 'GUARD_BATTLE':
@@ -577,7 +612,9 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
   const events = state.history.slice(previous.history.length)
   const safe = !state.travel && !state.combat && !state.guard
   const autosave = safe && (Boolean(previous.travel || previous.combat || state.ending) ||
-    ['REPORT_QUEST', 'TRAIN_STAT', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP', 'CLAIM_CAPTURE_LOOT', 'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
+    ['REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
+      'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN',
+      'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
     events.some(event => event.type === 'Arrived' || event.type === 'BattleWon' || event.type === 'BattleEscaped' || event.type === 'BossLootRecovered'))
   return { ok: true, state, events, autosave }
 }

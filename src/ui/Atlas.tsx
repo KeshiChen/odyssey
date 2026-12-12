@@ -132,7 +132,9 @@ function TravelCard({ state, send }: { state: GameState; send: Dispatch }) {
       <h2>{origin.name} → {place.name}</h2>
       <p>路过半程时遇到{next.encounter.map(id => ENEMIES[id].name).join('、')}。走完此段还需 {durationText(next.hours - next.elapsed)}。</p>
       <button className="primary wide" onClick={() => send({ type: 'CONTINUE_TRAVEL' })}>迎战 <ArrowRight size={16} /></button>
-      <button className="secondary wide" onClick={() => send({ type: 'PEACE_TRAVEL' })}>和平通行 · {fee}</button>
+      <button className="secondary wide" disabled={!passage.affordable} title={passage.affordable ? undefined : '有人付不起自己的份额'}
+        onClick={() => send({ type: 'PEACE_TRAVEL' })}>和平通行 · {fee}</button>
+      {!passage.grain && <p>通行费由正式队员分担。{!passage.affordable && '有人付不起自己的份额。'}</p>}
       <button className="text-button" onClick={() => send({ type: 'RETREAT_TRAVEL' })}><ArrowDownLeft size={15} /> 折返{origin.name} · {durationText(next.elapsed)}</button>
     </div>
   }
@@ -287,7 +289,8 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
   const mapNodes = region === 'all' ? MAP_NODES : MAP_NODES.filter(place => place.region === region)
   const frame = region === 'all' ? CONTINENT : regionFrame(mapNodes)
   const currentSelected = node.id === current.id
-  const plan = state ? travelQuote(state, node.id) : shortestPath(current.id, node.id)
+  const travelPlan = state ? travelQuote(state, node.id) : null
+  const plan = state ? travelPlan : shortestPath(current.id, node.id)
   const routePath = state?.travel ? state.travel.path.slice(state.travel.edgeIndex) : plan?.path ?? []
   const onRoad = state?.location.kind === 'travel' || Boolean(state?.guard)
   const insideDungeon = state?.location.kind === 'dungeon' && Boolean(state.location.floor)
@@ -332,9 +335,9 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
             {node.kind === 'dungeon' && <div><dt><Mountain size={14} /> 迷宫深度</dt><dd>{node.floors} 层</dd></div>}
             {!currentSelected && plan && <div><dt><Timer size={14} /> 路程耗时</dt><dd>{durationText(plan.hours)}</dd></div>}
           </dl>
-          {state && !currentSelected && plan && 'gold' in plan && <div className="route-summary">
-            <div>{plan.path.map(id => NODES[id].name).join(' → ')}</div>
-            <div>预计 {dateText(state.worldHour + plan.hours, true)}抵达 · 旅费 {String(plan.gold)} G · 遭遇 {Math.round(plan.risk * 100)}%</div>
+          {state && !currentSelected && travelPlan && <div className="route-summary">
+            <div>{travelPlan.path.map(id => NODES[id].name).join(' → ')}</div>
+            <div>预计 {dateText(state.worldHour + travelPlan.hours, true)}抵达 · 每人旅费 {travelPlan.perPersonGold} G · 遭遇 {Math.round(travelPlan.risk * 100)}%</div>
             {conflicts.length > 0 && <p className="danger">可能错过 {conflicts.length} 项委托的截止时间。</p>}
           </div>}
           {!state ? <>

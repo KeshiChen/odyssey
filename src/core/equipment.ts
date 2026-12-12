@@ -1,5 +1,6 @@
-import { ITEMS } from '../content/catalog'
-import { addItem, countItem, derived, hasBagSpace, log, removeItem, STAT_NAME } from './shared'
+import { BALANCE, ITEMS } from '../content/catalog'
+import { addPersonalItem, clampEquipmentResources, personalBagLoad, personalInventory, removePersonalItem } from './party-property'
+import { derived, log, STAT_NAME } from './shared'
 import type { Actor, GameState, Item, Slot, Stats } from './types'
 
 export const EQUIPMENT_SLOTS: Record<Slot, string> = {
@@ -21,11 +22,14 @@ function returningGear(actor: Actor, slot: Slot, item?: Item) {
   return slots.flatMap(entry => actor.equipment[entry] ? [{ slot: entry, id: actor.equipment[entry]! }] : [])
 }
 
-function returnError(state: GameState, toReturn: { id: string }[], taking?: Item) {
-  if (toReturn.length > Number(Boolean(taking)) && !hasBagSpace(state, toReturn.length - Number(Boolean(taking)))) return '背包空间不足，请先腾出位置。'
+function returnError(state: GameState, actor: Actor, toReturn: { id: string }[], taking?: Item) {
+  if (personalBagLoad(state, actor.id) + toReturn.length - Number(Boolean(taking)) > BALANCE.economy.capacity) {
+    return '背包空间不足，请先腾出位置。'
+  }
+  const bag = personalInventory(state, actor.id)
   const counts: Record<string, number> = {}
   for (const { id } of toReturn) {
-    const next = (counts[id] ?? countItem(state, id) - Number(taking?.id === id)) + 1
+    const next = (counts[id] ?? (bag[id] ?? 0) - Number(taking?.id === id)) + 1
     const limit = ITEMS[id].unique ? 1 : ITEMS[id].stackLimit
     if (limit && next > limit) return `背包已达到${ITEMS[id].name}的数量上限。`
     counts[id] = next
@@ -35,34 +39,33 @@ function returnError(state: GameState, toReturn: { id: string }[], taking?: Item
 export function equipmentError(state: GameState, actor: Actor, item: Item) {
   const slot = itemSlot(item)
   if (!slot) return '这件物品无法装备。'
-  if (!countItem(state, item.id)) return '背包中没有这件装备。'
+  if (!actor.alive || actor.hp <= 0) return '队员需要休养。'
+  if (!personalInventory(state, actor.id)[item.id]) return '此队员的背包中没有这件装备。'
   if (state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
   const requirement = statRequirementError(actor, item.requirements)
   if (requirement) return requirement
   if (slot === 'offHand' && ITEMS[actor.equipment.mainHand ?? '']?.twoHanded) return '双手武器正在占用副手，请先卸下主手武器。'
-  return returnError(state, returningGear(actor, slot, item), item)
+  return returnError(state, actor, returningGear(actor, slot, item), item)
 }
 
 export function unequipError(state: GameState, actor: Actor, slot: Slot) {
+  if (!actor.alive || actor.hp <= 0) return '队员需要休养。'
   const previous = actor.equipment[slot]
   if (!previous) return '这个部位没有已装备的物品。'
-  return returnError(state, [{ id: previous }])
+  return returnError(state, actor, [{ id: previous }])
 }
 
 export function changeEquipment(state: GameState, actor: Actor, slot: Slot, item?: Item) {
   const error = item ? equipmentError(state, actor, item) : unequipError(state, actor, slot)
   if (error) return error
   const old = returningGear(actor, slot, item)
-  if (item) removeItem(state, item.id)
+  if (item) removePersonalItem(state, actor.id, item.id)
   for (const entry of old) {
     delete actor.equipment[entry.slot]
-    if (!addItem(state, entry.id, 1, true)) return '背包无法收纳卸下的装备。'
+    if (!addPersonalItem(state, actor.id, entry.id, 1, true)) return '背包无法收纳卸下的装备。'
   }
   if (item) actor.equipment[slot] = item.id
-  const { maxHP, maxMP, maxSP } = derived(actor)
-  actor.hp = Math.min(actor.hp, maxHP)
-  actor.mp = Math.min(actor.mp, maxMP)
-  actor.sp = Math.min(actor.sp ?? maxSP, maxSP)
+  clampEquipmentResources(actor)
   const removed = old.map(entry => ITEMS[entry.id].name).join('、')
   const text = item ? `装备了${item.name}${removed ? `，卸下${removed}` : ''}` : `卸下了${removed}`
   log(state, 'EquipmentChanged', `${actor.name}${text}。`, [actor.id])

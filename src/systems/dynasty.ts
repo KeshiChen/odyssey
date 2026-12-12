@@ -2,6 +2,7 @@ import { BALANCE, NODES, ORIGINS } from '../content/catalog'
 import { activeQuest, derived, isNpcDetained, log, npcIsLocal } from '../core/shared'
 import type { Actor, Descendant, Dynasty, DynastyArchive, GameState, ID, NPC, Region } from '../core/types'
 import { actorAge, initializeLifespans, LIFE_RULES } from './life'
+import { settleCarriedRemains } from './party-estates'
 import { refreshOffers } from './quests'
 
 const DAY = BALANCE.time.hoursPerDay
@@ -151,6 +152,7 @@ function archiveLife(state: GameState, gold: number) {
 }
 
 function clearPriorJourney(state: GameState, archived: DynastyArchive) {
+  settleCarriedRemains(state)
   for (const id of state.partyIds) {
     const npc = state.npcs[id]
     if (npc.status !== 'party') continue

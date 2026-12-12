@@ -61,6 +61,7 @@ describe('大陆、交易与训练', () => {
     const npc = Object.values(state.npcs).find(candidate => candidate.nodeId === 'iron' && candidate.recruitable)!
     const joined = play(state, { type: 'RECRUIT', npcId: npc.id })
     joined.gold = 500
+    joined.npcs[npc.id].gold = 500
     joined.npcs[npc.id].potential = 500
     joined.npcs[npc.id].stats.STR = 40
     expect(dispatch(joined, { type: 'TRAIN_STAT', stat: 'STR', actorId: npc.id }).ok).toBe(false)
@@ -72,7 +73,8 @@ describe('大陆、交易与训练', () => {
     expect(trained.npcs[npc.id].stats.STR).toBe(41)
     expect(trained.player.stats.STR).toBe(state.player.stats.STR)
     expect(trained.worldHour).toBe(240)
-    expect(trained.gold).toBe(joined.gold - quote.gold)
+    expect(trained.gold).toBe(joined.gold)
+    expect(trained.npcs[npc.id].gold).toBe(joined.npcs[npc.id].gold - quote.gold)
     expect(trained.npcs[npc.id].potential).toBe(500 - quote.potential)
   })
 

@@ -132,6 +132,7 @@ describe('P1 委托与人物依赖', () => {
     target.hp = 1;
     target.gold = 41;
     target.equipment = { mainHand: 'iron_sword', body: 'leather' };
+    target.inventory = { sword: 1, grain: 2 };
     state.inventory = { grain: BALANCE.economy.capacity - 1 };
     const goldBefore = state.gold;
     state = apply(state, { type: 'QUEST_OBJECTIVE', questId: quest.id });
@@ -144,8 +145,9 @@ describe('P1 委托与人物依赖', () => {
     state = winBattle(state);
     expect(state.eventFlags[`custody:${targetId}`]).toBe(true);
     expect(state.npcs[targetId]).toMatchObject({ hp: 1, alive: true, gold: 0, equipment: {} });
+    expect(state.npcs[targetId].inventory).toEqual({ grain: 2 });
     expect(state.gold).toBe(goldBefore + 41);
-    expect(state.quests[quest.id]).toMatchObject({ status: 'objectiveComplete', captureLoot: { leather: 1 } });
+    expect(state.quests[quest.id]).toMatchObject({ status: 'objectiveComplete', captureLoot: { leather: 1, sword: 1 } });
     expect(state.inventory.iron_sword).toBe(1);
     expect(dispatch(state, { type: 'CLAIM_CAPTURE_LOOT', questId: quest.id }).ok).toBe(false);
     for (const type of ['TALK', 'RECRUIT', 'COURT'] as const) {
@@ -161,6 +163,10 @@ describe('P1 委托与人物依赖', () => {
     state = apply(state, { type: 'SELL_ITEM', itemId: 'grain' });
     state = apply(state, { type: 'CLAIM_CAPTURE_LOOT', questId: quest.id });
     expect(state.inventory.leather).toBe(1);
+    expect(state.quests[quest.id].captureLoot).toEqual({ sword: 1 });
+    state = apply(state, { type: 'SELL_ITEM', itemId: 'grain' });
+    state = apply(state, { type: 'CLAIM_CAPTURE_LOOT', questId: quest.id });
+    expect(state.inventory.sword).toBe(1);
     expect(state.quests[quest.id].captureLoot).toBeUndefined();
     expect(dispatch(state, { type: 'CLAIM_CAPTURE_LOOT', questId: quest.id }).ok).toBe(false);
     expect(state.history.filter(event => event.type === 'CaptureLootTaken')).toHaveLength(1);

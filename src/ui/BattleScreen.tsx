@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { BALANCE, ITEMS, SKILLS } from '../content/catalog'
 import { EQUIPMENT_SLOTS } from '../core/equipment'
+import { personalInventory } from '../core/party-property'
 import type { Actor, CombatAction, Dispatch, Element, GameState, Item, SkillDef, Slot, StatusId, Unit } from '../core/types'
-import { canSurrender, combatAbilityError, combatActionError, combatItemTargetMode, escapeChance, negotiationChance } from '../systems/combat'
+import {
+  canSurrender, combatAbilityError, combatActionError, combatItemTargetMode, combatUnitAutomatic, escapeChance, negotiationChance,
+} from '../systems/combat'
 import { STATUS_NAMES } from '../systems/effects'
 import { BattleSprite } from './BattleSprite'
 import './BattleScreen.css'
@@ -99,12 +102,18 @@ export function BattleScreen({ state, send }: Props) {
   if (!combat) return null
 
   const arsenal = state.settings.expandedArsenal !== false
+  const controllable = combat.allies.filter(unit => !unit.summoned)
+  const allAutomatic = controllable.filter(unit => unit.hp > 0).every(unit => combatUnitAutomatic(state, unit))
   const ready = combat.allies.filter(unit => combat.readyQueue.includes(unit.id))
   const actor = ready.find(unit => unit.id === preferred) ?? combat.allies.find(unit => unit.id === combat.readyQueue[0])
   const selection = pending?.actorId === actor?.id ? pending : undefined
   const physical = (actor?.skills ?? []).flatMap(id => SKILLS[id]?.kind === 'physical' ? [SKILLS[id]] : [])
   const spells = (actor?.spells ?? []).flatMap(id => SKILLS[id]?.kind === 'spell' ? [SKILLS[id]] : [])
-  const items = Object.values(ITEMS).filter(item => item.type === 'consumable' && state.inventory[item.id] > 0)
+  const inventory = actor ? personalInventory(state, actor.id) : undefined
+  const items = Object.keys(inventory ?? {}).flatMap(id => {
+    const item = ITEMS[id]
+    return item?.type === 'consumable' ? [item] : []
+  })
   const selectedAbility = selection ? SKILLS[selection.spellId ?? selection.skillId ?? ''] : undefined
   const selectedItem = selection?.itemId ? ITEMS[selection.itemId] : undefined
   const selectedMode = selectedAbility?.targetMode ?? (selectedItem ? combatItemTargetMode(selectedItem) : 'enemy')
@@ -113,7 +122,7 @@ export function BattleScreen({ state, send }: Props) {
     { id: 'spell', label: '法术', count: spells.length },
     { id: 'item', label: '物品', count: items.length },
   ]
-  const availableGroups = groups.filter(option => option.count > 0)
+  const availableGroups = groups.filter(option => option.id === 'item' || option.count > 0)
   const selectedGroup = availableGroups.find(option => option.id === group)?.id ?? availableGroups[0]?.id
   const chance = Math.round(escapeChance(combat) * 100)
   const negotiate = negotiationChance(state)
@@ -134,7 +143,11 @@ export function BattleScreen({ state, send }: Props) {
       : canSelectActor ? () => setPreferred(unit.id) : undefined
     return <UnitCard key={unit.id} unit={unit} active={actor?.id === unit.id} target={target} onChoose={onChoose}
       equipment={!ally && unit.npcId ? state.npcs[unit.npcId]?.equipment : undefined}
-      showStamina={arsenal} automatic={ally && (unit.summoned || state.settings.autoBattleIds.includes(unit.id))} />
+      showStamina={arsenal} automatic={ally && combatUnitAutomatic(state, unit)} />
+  }
+
+  function toggleAutomatic(unit: Unit, enabled: boolean) {
+    if (send({ type: 'SET_AUTO_BATTLE', npcId: unit.id, enabled }).ok) setPending(undefined)
   }
 
   function issue(action: 'guard' | 'escape' | 'negotiate' | 'surrender') {
@@ -181,7 +194,7 @@ export function BattleScreen({ state, send }: Props) {
     const mode = combatItemTargetMode(item)
     const blocker = actionBlocker({ actorId: actor.id, action: 'item', itemId: item.id }, mode)
     return <button type="button" key={item.id} disabled={Boolean(blocker)} onClick={() => prepare('item', mode, { itemId: item.id })}>
-      <strong>{item.name} ×{state.inventory[item.id]}</strong>
+      <strong>{item.name} ×{inventory?.[item.id]}</strong>
       <small>{TARGET_TEXT[mode]} · {item.description}</small>
       {blocker && <small className="battle-blocker">{blocker}</small>}
     </button>
@@ -194,8 +207,21 @@ export function BattleScreen({ state, send }: Props) {
           <span className="battle-kicker">{source}</span>
           <h2>{combat.enemies.map(unit => unit.name).join(' · ')}</h2>
         </div>
-        <span className={`battle-mode ${actor ? 'is-paused' : ''}`}>{actor ? '已暂停 · 等候指令' : '行动条蓄力中'}</span>
+        <span className={`battle-mode ${actor ? 'is-paused' : ''}`}>
+          {actor ? '已暂停 · 等候指令' : allAutomatic ? '自动行动中' : '行动条蓄力中'}
+        </span>
       </header>
+      <fieldset className="battle-automation">
+        <legend>自动行动</legend>
+        {controllable.map(unit => (
+          <label key={unit.id} className="battle-automation-control">
+            <input type="checkbox" aria-label={`自动行动 ${unit.name}`} checked={combatUnitAutomatic(state, unit)}
+              onChange={event => toggleAutomatic(unit, event.target.checked)} />
+            <span>{unit.name}</span>
+            {unit.questGuest && <small>本场</small>}
+          </label>
+        ))}
+      </fieldset>
       <div className={`battle-field battle-field--${combat.source.type}`}>
         <section className="battle-side" aria-label="我方队伍">
           <span className="battle-side-label">我方队伍</span>
@@ -239,12 +265,14 @@ export function BattleScreen({ state, send }: Props) {
                 <div className="battle-action-row battle-action-row--choices">
                   {selectedGroup === 'physical' && physical.map(abilityButton)}
                   {selectedGroup === 'spell' && spells.map(abilityButton)}
-                  {selectedGroup === 'item' && items.map(itemButton)}
+                  {selectedGroup === 'item' && (items.length
+                    ? items.map(itemButton)
+                    : <p className="battle-waiting">{actor.name}随身没有战斗消耗品。</p>)}
                 </div>
               </>}
             </>
           )}
-          {!actor && <p className="battle-waiting">行动条充满后，队员即可行动。</p>}
+          {!actor && <p className="battle-waiting">{allAutomatic ? '取消勾选队员即可接管。' : '行动条充满后，队员即可行动。'}</p>}
         </section>
         <section className="battle-notes" aria-label="战斗记录">
           <h3>战斗记录</h3>

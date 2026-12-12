@@ -1,7 +1,8 @@
 import { BALANCE, ENEMIES, ITEMS, SKILLS } from '../content/catalog'
 import { creatureProfile } from '../content/ecology'
+import { personalInventory, removePersonalItem } from '../core/party-property'
 import { questGuests } from '../core/quest-guests'
-import { clamp, derived, party, random, removeItem } from '../core/shared'
+import { clamp, derived, party, random } from '../core/shared'
 import type { Actor, BattleSource, Combat, CombatAction, EffectDef, GameState, ID, Item, SkillDef, Unit } from '../core/types'
 import { dungeonEnemyProfile } from './dungeon-depth'
 import { applyEffects, battleSides, combatNote, finishStatusTurn, getStatus, hasApplicableEffects, living } from './effects'
@@ -87,6 +88,33 @@ function checkOutcome(state: GameState, combat: Combat) {
   if (!protagonist?.hp) combat.outcome = 'defeat'
   else if (!living(combat.enemies).some(unit => !unit.summoned)) combat.outcome ??= 'victory'
   if (combat.outcome) combat.readyQueue = []
+}
+
+export function combatUnitAutomatic(state: GameState, unit: Unit) {
+  return Boolean(unit.summoned || (unit.questGuest ? unit.autoBattle : state.settings.autoBattleIds.includes(unit.id)))
+}
+
+export function setCombatAutoBattle(state: GameState, actorId: ID, enabled: boolean): string | undefined {
+  const combat = state.combat
+  const unit = combat?.allies.find(candidate => candidate.id === actorId && !candidate.summoned)
+  if (combat ? combat.outcome || !unit : actorId !== state.player.id && !state.partyIds.includes(actorId)) {
+    return '只能为主角或可控制的同行成员设置自动行动。'
+  }
+
+  if (unit?.questGuest) {
+    unit.autoBattle = enabled
+  } else {
+    const choices = state.settings.autoBattleIds
+    state.settings.autoBattleIds = enabled ? [...new Set([...choices, actorId])] : choices.filter(id => id !== actorId)
+  }
+
+  if (combat && unit) {
+    const ready = combat.readyQueue.filter(id => id !== actorId)
+    if (!enabled && unit.hp > 0 && !unit.fled && unit.atb >= READY && !getStatus(unit, 'freeze')) {
+      ready.push(unit.id)
+    }
+    combat.readyQueue = ready.sort((a, b) => a.localeCompare(b, 'en'))
+  }
 }
 
 function triggerPhases(combat: Combat) {
@@ -325,7 +353,7 @@ function enemyAction(state: GameState, combat: Combat, actor: Unit) {
   fallback()
 }
 
-function companionAction(state: GameState, combat: Combat, actor: Unit) {
+function automaticAction(state: GameState, combat: Combat, actor: Unit) {
   const choices = eligibleSkills(state, combat, actor)
   const choice = choices.find(({ skill }) => healingSkill(skill)) ??
     choices.find(({ skill }) => skill.effects.some(effect => effect.kind === 'summon')) ??
@@ -362,8 +390,8 @@ export function tickCombat(state: GameState) {
     .filter(unit => unit.atb >= READY)
     .sort((a, b) => a.id.localeCompare(b.id, 'en'))
   for (const unit of ready) {
-    if (getStatus(unit, 'freeze') || unit.summoned || unit.id !== state.player.id && state.settings.autoBattleIds.includes(unit.id)) {
-      resolveTurn(state, combat, unit, () => companionAction(state, combat, unit))
+    if (getStatus(unit, 'freeze') || combatUnitAutomatic(state, unit)) {
+      resolveTurn(state, combat, unit, () => automaticAction(state, combat, unit))
       if (combat.outcome) return
     } else {
       combat.readyQueue.push(unit.id)
@@ -388,6 +416,7 @@ export function combatActionError(state: GameState, action: CombatAction): strin
   if (!combat || combat.outcome) return '当前没有进行中的战斗。'
   if (!['attack', 'guard', 'spell', 'skill', 'item', 'escape', 'negotiate', 'surrender'].includes(action.action)) return '未知的战斗指令。'
   const actor = combat.allies.find(unit => unit.id === action.actorId)
+  if (actor && combatUnitAutomatic(state, actor)) return '请先关闭该角色的自动行动。'
   if (!actor?.hp || !combat.readyQueue.includes(actor.id)) return '该角色尚未就绪。'
   if (getStatus(actor, 'freeze')) return '被冻结，无法行动。'
   if (action.action === 'guard' || action.action === 'escape') return
@@ -399,7 +428,9 @@ export function combatActionError(state: GameState, action: CombatAction): strin
   let skill: SkillDef | undefined
   if (action.action === 'item') {
     const item = action.itemId ? ITEMS[action.itemId] : undefined
-    if (!item || item.type !== 'consumable' || !state.inventory[item.id]) return '没有可用的该消耗品。'
+    if (!item || item.type !== 'consumable' || !personalInventory(state, actor.id)[item.id]) {
+      return `${actor.name}的随身物品中没有这种消耗品。`
+    }
     itemEffects = combatItemEffects(item)
     if (!itemEffects.length) return '此消耗品无法在战斗中使用。'
     if (!expanded(state) && item.effects) return '请先启用扩展装备与技能。'
@@ -488,7 +519,7 @@ export function actCombat(state: GameState, action: CombatAction): string | unde
       case 'item': {
         const item = ITEMS[action.itemId!]
         const selected = selectTargets(combat, actor, combatItemTargetMode(item), action.targetId)
-        removeItem(state, item.id)
+        removePersonalItem(state, actor.id, item.id)
         applyEffects({
           state, combat, actor, selected, kind: 'item', name: item.name,
           summon: effect => summon(combat, actor, effect),

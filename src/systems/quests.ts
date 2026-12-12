@@ -1,11 +1,12 @@
 import { BALANCE, DUNGEON_LAYOUTS, ENEMIES, ITEMS, NODES, NPC_TEMPLATES, shortestPath } from '../content/catalog';
 import templates from '../content/quest-templates.json';
 import { itemPrice } from '../core/economy';
-import { activeQuest, addItem, changeAffinity, clamp, grantXP, isNpcDetained, log, npcIsLocal, random, removeItem } from '../core/shared';
+import { activeQuest, changeAffinity, clamp, grantXP, isNpcDetained, log, npcIsLocal, random, removeItem } from '../core/shared';
 import type { BattleOutcome, GameState, ID, NPC, Quest, QuestType } from '../core/types';
 import { startCombat, startNpcCombat } from './combat';
 import { loseCompanion, startNpcRoute } from './life';
 import { adjustAlignment, adjustReputation, canUseBlackMarket, recordViolation, updateLaw } from './law';
+import { awardLoot, goldShareText, lootAwardText, shareGold } from './party-rewards';
 
 const { offerHours, p1MaxActive: maxActive, publicCount, blackMarketCount, intelGold } = BALANCE.quests;
 const { hoursPerDay } = BALANCE.time;
@@ -454,12 +455,14 @@ export function reportQuest(state: GameState, id: ID): string | undefined {
   if (!quest.illegal && state.wanted[region] >= 80) return '当地通缉达到 80，需先清缴罚款。';
   if (['retrieve', 'collect_debt', 'theft'].includes(quest.templateId) && !state.questItems[id]) return '未携带这份委托应交回的物品。';
   const clockmakerRescued = quest.chainId?.startsWith('clockmaker:') && quest.chainStep === 3;
-  if (clockmakerRescued && !addItem(state, 'clock_charm')) return '背包已满，请先为定针护符腾出空间。';
+  const gift = clockmakerRescued ? awardLoot(state, 'clock_charm') : undefined;
+  if (gift?.unclaimed) return '队伍需要为定针护符腾出背包空间。';
 
   quest.status = 'reported';
   quest.settled = true;
   delete state.questItems[id];
-  state.gold += quest.rewardGold + quest.reimbursement;
+  const shares = shareGold(state, quest.rewardGold);
+  state.gold += quest.reimbursement;
   grantXP(state, quest.rewardXP);
   if (quest.illegal) {
     adjustAlignment(state, -5);
@@ -474,9 +477,12 @@ export function reportQuest(state: GameState, id: ID): string | undefined {
     state.eventFlags.nightWatcherCompleted = true;
     log(state, 'LifeEvent', '守夜人授予你「青石守望者」的称号。', [quest.id]);
   }
-  const reimbursement = quest.reimbursement ? `、进货补偿 ${quest.reimbursement}G` : '';
-  log(state, 'QuestReported', `「${quest.title}」顺利结案，获得 ${quest.rewardGold}G${reimbursement}及 ${quest.rewardXP} 潜能。`, [quest.id]);
-  if (clockmakerRescued) log(state, 'LifeEvent', '制钟师索伦送给你亲手制成的定针护符。', [CLOCKMAKER_ID, id]);
+  const reimbursement = quest.reimbursement ? `你收到进货补偿 ${quest.reimbursement} G。` : '';
+  const payment = shares.length ? `分配报酬 ${quest.rewardGold} G（${goldShareText(shares)}）。` : '';
+  log(state, 'QuestReported', `「${quest.title}」顺利结案，获得 ${quest.rewardXP} 潜能。${payment}${reimbursement}`, [quest.id]);
+  if (gift?.awards.length) {
+    log(state, 'LifeEvent', `制钟师索伦拿出亲手制成的礼物。${lootAwardText('clock_charm', gift.awards)}。`, [CLOCKMAKER_ID, id]);
+  }
   offerFollowUp(state, quest);
   offerNightWatcher(state);
 }

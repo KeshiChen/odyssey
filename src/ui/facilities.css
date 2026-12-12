@@ -283,6 +283,12 @@
 .facility-school-guide ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .facility-school-guide li { display: grid; gap: 4px; border-top: 1px solid var(--facility-line); padding-top: 5px; }
 .facility-school-guide button { justify-self: start; }
+.facility-property summary { display: list-item; cursor: pointer; }
+.facility-property[open] > .facility-stack { margin-top: 8px; }
+.facility-exchange-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.facility-exchange-fields label { display: grid; min-width: 0; }
+.facility-exchange-fields select { max-width: 100%; }
+.facility-confirm-list { margin: 0; padding-inline-start: 20px; font-size: 13px; line-height: 1.5; }
 .facility-catalog-card .facility-meta { gap: 4px 8px; }
 .facility-proficiency { color: var(--facility-accent); }
 

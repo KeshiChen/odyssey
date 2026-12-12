@@ -181,7 +181,8 @@ describe('迷宫与 ATB', () => {
       type: 'COMBAT_ACTION', action: 'attack', actorId: state.combat!.readyQueue[0], targetId: 'missing',
     }).ok).toBe(false);
     const victory = fight(state);
-    expect(victory.gold).toBe(state.gold + 4);
+    expect(victory.gold).toBe(state.gold + 2);
+    expect(victory.npcs[hire.id].gold).toBe(state.npcs[hire.id].gold + 2);
     expect(victory.worldHour).toBe(state.worldHour + 1);
     expect(victory.player.potential).toBe(8);
     expect(victory.dungeonState.cave.defeated['1:5,9']).toBe(victory.worldHour);

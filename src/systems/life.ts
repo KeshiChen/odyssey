@@ -4,6 +4,7 @@ import { questGuests } from '../core/quest-guests'
 import type { Actor, Command, GameState, ID, NPC } from '../core/types'
 import { questReservesNpc } from './quests'
 import { isCloseRelative } from './dynasty'
+import { recordFallenCompanion } from './party-estates'
 
 const DAY = BALANCE.time.hoursPerDay
 const YEAR = DAY * BALANCE.time.daysPerYear
@@ -120,6 +121,7 @@ export function loseCompanion(state: GameState, npcId: ID, reason: string) {
   const npc = state.npcs[npcId]
   if (!npc || npc.status === 'dead') return
   const place = npc.status === 'party' ? state.location.nodeId : npc.nodeId
+  recordFallenCompanion(state, npc)
   npc.status = 'dead'
   npc.nodeId = place
   npc.alive = false
