@@ -1,4 +1,6 @@
-import { BALANCE, NODES, ORIGINS } from '../content/catalog'
+import { BALANCE, ORIGINS } from '../content/catalog'
+import { worldNode } from '../world/access'
+import { inheritPoliticalIdentity } from './politics'
 import { activeQuest, derived, isNpcDetained, log, npcIsLocal } from '../core/shared'
 import type { Actor, Descendant, Dynasty, DynastyArchive, GameState, ID, NPC, Region } from '../core/types'
 import { actorAge, initializeLifespans, LIFE_RULES } from './life'
@@ -56,7 +58,7 @@ export function addChild(state: GameState, name: string, origin: ID): string | u
     homeNodeId: bond.nodeId,
   }
   state.dynasty.children.push(child)
-  log(state, 'ChildWelcomed', `你与${state.npcs[bond.npcId].name}在${NODES[bond.nodeId].name}迎接了孩子${trimmed}。`, [child.id, bond.npcId])
+  log(state, 'ChildWelcomed', `你与${state.npcs[bond.npcId].name}在${worldNode(state, bond.nodeId).name}迎接了孩子${trimmed}。`, [child.id, bond.npcId])
 }
 
 function ascendants(state: GameState, id: ID) {
@@ -105,7 +107,7 @@ export function advanceDescendants(state: GameState) {
   for (const child of state.dynasty.children) {
     if (state.dynasty.lineageId === child.id || state.npcs[child.id] || adulthoodHour(child) > state.worldHour) continue
     state.npcs[child.id] = memberNPC(newActor(child), child.homeNodeId, '家族成员', true)
-    log(state, 'ChildAdult', `${child.name}已经成年，从${NODES[child.homeNodeId].name}开始自己的生活。`, [child.id]).locationId = child.homeNodeId
+    log(state, 'ChildAdult', `${child.name}已经成年，从${worldNode(state, child.homeNodeId).name}开始自己的生活。`, [child.id]).locationId = child.homeNodeId
     appeared = true
   }
   if (appeared) initializeLifespans(state)
@@ -168,7 +170,7 @@ function clearPriorJourney(state: GameState, archived: DynastyArchive) {
     if (npc?.alive && npc.nodeId === quest.targetNodeId) {
       npc.nodeId = npc.homeNodeId
       npc.activity = { kind: 'rest' }
-      log(state, 'QuestAlternate', `${npc.name}后来由别的旅人护送回了${NODES[npc.homeNodeId].name}。`, [npc.id, quest.id])
+      log(state, 'QuestAlternate', `${npc.name}后来由别的旅人护送回了${worldNode(state, npc.homeNodeId).name}。`, [npc.id, quest.id])
     }
   }
   for (const npc of Object.values(state.npcs)) {
@@ -232,11 +234,12 @@ export function inherit(
   state.ending = undefined
   state.location = { kind: 'town', nodeId: child.homeNodeId }
   state.recentTown = child.homeNodeId
+  inheritPoliticalIdentity(state, former.id, child.id)
   if (!state.discovered.includes(child.homeNodeId)) state.discovered.push(child.homeNodeId)
 
   if (waitingHours > 0) advanceTime(state, waitingHours, true)
   refreshOffers(state)
   state.dynasty.startedHour = state.worldHour
   state.dynasty.historyStart = state.history.length
-  log(state, 'Inherited', `${child.name}从${NODES[child.homeNodeId].name}开始第 ${state.dynasty.generation} 代旅途，承接了家族住宅、储藏和 ${gold} G。`, [child.id, archived.lineageId])
+  log(state, 'Inherited', `${child.name}从${worldNode(state, child.homeNodeId).name}开始第 ${state.dynasty.generation} 代旅途，承接了家族住宅、储藏和 ${gold} G。`, [child.id, archived.lineageId])
 }

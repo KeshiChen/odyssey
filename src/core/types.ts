@@ -1,3 +1,7 @@
+import type { PoliticalState } from '../systems/politics'
+import type { WorldSimulationState } from '../systems/world-events'
+import type { WorldSnapshot } from '../world/world-types'
+
 export type ID = string
 export type Region = 'river' | 'north' | 'west' | 'coast' | 'south'
 export type Stat = 'STR' | 'AGI' | 'INT' | 'SPI'
@@ -91,13 +95,13 @@ export interface Quest {
   rewardGold: number; rewardXP: number; reimbursement: number; discovered: boolean; settled: boolean; special?: boolean; intel?: boolean
   chainId?: ID; chainStep?: number; parentQuestId?: ID; escorting?: boolean; captureLoot?: Record<ID, number>
 }
-export interface Debt { regionId: Region; amount: number; createdHour: number; escalated: boolean }
+export interface Debt { regionId: Region; amount: number; createdHour: number; escalated: boolean; countryId?: ID }
 export interface Segment { from: ID; to: ID; hours: number; elapsed: number; encounter: ID[]; resolved: boolean }
 export interface Travel {
   path: ID[]; edgeIndex: number; segments: Segment[]; paused: 'road' | 'town' | 'encounter' | 'guard' | 'escort'
   returning?: boolean; escortIds?: ID[]; bypassGuard?: boolean
 }
-export interface Guard { region: Region; from?: ID; to: ID; hours: number }
+export interface Guard { region: Region; from?: ID; to: ID; hours: number; countryId?: ID }
 export interface DungeonProgress {
   explored: Record<ID, string[]>; opened: Record<ID, boolean>; defeated: Record<ID, number>
   leftHour?: number; immuneSteps: number
@@ -142,7 +146,7 @@ export interface Dynasty {
   children: Descendant[]; archives: DynastyArchive[]
 }
 export interface GameState {
-  schemaVersion: 3; seed: number; rngState: number; worldHour: number; player: Actor
+  schemaVersion: 4; seed: number; rngState: number; worldHour: number; player: Actor
   npcs: Record<ID, NPC>; partyIds: ID[]; gold: number; inventory: Record<ID, number>
   questItems: Record<ID, { questId: ID; itemId: ID; count: number }>
   alignment: number; regionalReputation: Record<Region, number>; wanted: Record<Region, number>
@@ -151,13 +155,18 @@ export interface GameState {
   location: Location; travel?: Travel; combat?: Combat; guard?: Guard
   eventFlags: Record<ID, boolean>; history: HistoryEvent[]; discovered: ID[]
   travelRemainder: number; recentTown: ID; lastCrime: Record<ID, number>; lastWanted: Partial<Record<Region, number>>
-  houses: Record<ID, House>; partner?: Partner; settings: { permadeath: boolean; autoBattleIds: ID[]; expandedArsenal?: boolean }
+  houses: Record<ID, House>; partner?: Partner; settings: { permadeath: boolean; autoBattleIds: ID[]; expandedArsenal?: boolean; worldFallback?: boolean; dynamicWorld?: boolean }
   dynasty: Dynasty; ending?: LifeEnding
   relics?: Record<ID, { instanceId: ID; itemId: ID; sourceNodeId: ID }>
   fallenCompanions?: Record<ID, FallenCompanion>
+  world?: WorldSnapshot
+  politics?: PoliticalState
+  worldSimulation?: WorldSimulationState
 }
 export type Command =
   | { type: 'TRAVEL_TO'; nodeId: ID }
+  | { type: 'FACTION_ACTION'; factionId: ID; action: 'join' | 'leave' | 'work' | 'learn' }
+  | { type: 'TOWN_RELIEF'; mode: 'gold' | 'grain' | 'patrol' | 'agitation' }
   | { type: 'ADD_CHILD'; name: string; origin: ID }
   | { type: 'SUCCEED'; childId: ID }
   | { type: 'CONTINUE_TRAVEL' | 'RETREAT_TRAVEL' | 'ENTER_DUNGEON' | 'INTERACT' | 'REST' | 'PAY_FINE' | 'ABSTRACT_CRIME' | 'AID' | 'RETIRE' | 'COMBAT_TICK' | 'PEACE_TRAVEL' | 'DECLINE_EVENT' }

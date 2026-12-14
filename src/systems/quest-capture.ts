@@ -1,8 +1,9 @@
-import { ITEMS, NODES } from '../content/catalog'
+import { ITEMS } from '../content/catalog'
 import { itemSlot } from '../core/equipment'
 import { clampEquipmentResources } from '../core/party-property'
 import { log } from '../core/shared'
 import type { GameState, ID, NPC, Quest } from '../core/types'
+import { worldNode } from '../world/access'
 import { awardLoot, goldShareText, lootAwardText, shareGold } from './party-rewards'
 
 export function takeCaptureAssets(state: GameState, quest: Quest, npc: NPC, eligibleIds?: readonly ID[]) {
@@ -34,7 +35,7 @@ export function takeCaptureAssets(state: GameState, quest: Quest, npc: NPC, elig
   const distribution = [shares.length ? `队伍分配了金币（${goldShareText(shares)}）。` : '', collected.length ? `${collected.join('、')}。` : ''].join('')
   log(state, 'CaptureLootTaken', `清点了${npc.name}的随身财物。${distribution}`, [quest.id, npc.id])
   if (held.length) {
-    log(state, 'CaptureLootStored', `背包空间不足，${held.join('、')}已交${NODES[quest.targetNodeId].name}卫兵代管，可在委托日志领取。`, [quest.id])
+    log(state, 'CaptureLootStored', `背包空间不足，${held.join('、')}已交${worldNode(state, quest.targetNodeId)?.name ?? '当地'}卫兵代管，可在委托日志领取。`, [quest.id])
   }
 }
 

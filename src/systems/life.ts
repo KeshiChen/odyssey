@@ -1,8 +1,8 @@
-import { BALANCE, edgeBetween, ITEMS, NODES, shortestPath } from '../content/catalog'
-import { addItem, derived, isNpcDetained, log, npcIsLocal, party, removeItem } from '../core/shared'
+import { BALANCE, ITEMS } from '../content/catalog'
+import { worldEdge, worldNode, worldNodes, worldShortestPath } from '../world/access'
+import { addItem, derived, log, npcIsLocal, npcQuestLocks, party, removeItem } from '../core/shared'
 import { questGuests } from '../core/quest-guests'
 import type { Actor, Command, GameState, ID, NPC } from '../core/types'
-import { questReservesNpc } from './quests'
 import { isCloseRelative } from './dynasty'
 import { recordFallenCompanion } from './party-estates'
 
@@ -36,7 +36,8 @@ export function initializeLifespans(state: GameState) {
   const { minYears, maxYears } = LIFE_RULES.lifespan
   for (const actor of [state.player, ...Object.values(state.npcs)]) {
     if (actor.lifespanHour !== undefined) continue
-    const lifeDays = Math.floor(stableSample(state.seed, `寿命/${actor.id}`) * (maxYears + 1 - minYears) * BALANCE.time.daysPerYear)
+    const seed = actor.id === state.player.id ? state.seed : state.world?.streamSeeds.residents ?? state.seed
+    const lifeDays = Math.floor(stableSample(seed, `寿命/${actor.id}`) * (maxYears + 1 - minYears) * BALANCE.time.daysPerYear)
     actor.lifespanHour = Math.ceil((actor.birthHour + minYears * YEAR) / DAY) * DAY + lifeDays * DAY
   }
 }
@@ -55,7 +56,7 @@ function arriveNpc(state: GameState, npc: NPC) {
   if (!route?.path || route.edgeIndex === undefined || route.arrivalHour === undefined || route.arrivalHour > state.worldHour) return
   const nextIndex = route.edgeIndex + 1
   npc.nodeId = route.path[nextIndex]
-  const nextEdge = edgeBetween(npc.nodeId, route.path[nextIndex + 1])
+  const nextEdge = worldEdge(state, npc.nodeId, route.path[nextIndex + 1])
   if (nextEdge) {
     route.edgeIndex = nextIndex
     route.arrivalHour += nextEdge.hours
@@ -68,8 +69,8 @@ function arriveNpc(state: GameState, npc: NPC) {
 }
 
 export function startNpcRoute(state: GameState, npc: NPC, destination: ID, kind: 'travel' | 'quest') {
-  const path = shortestPath(npc.nodeId, destination)?.path
-  const first = path && edgeBetween(path[0], path[1])
+  const path = worldShortestPath(state, npc.nodeId, destination)?.path
+  const first = path && worldEdge(state, path[0], path[1])
   if (!path || !first) return false
   npc.status = 'travel'
   npc.activity = { kind, path, edgeIndex: 0, arrivalHour: state.worldHour + first.hours }
@@ -88,17 +89,18 @@ function settleRest(actor: Actor) {
 export function advanceNpcSchedules(state: GameState) {
   const day = Math.floor(state.worldHour / DAY)
   const weekly = day > 0 && state.worldHour % DAY === 0 && day % LIFE_RULES.scheduleDays === 0
-  const towns = weekly ? Object.values(NODES).filter(node => node.kind === 'town') : []
+  const towns = weekly ? Object.values(worldNodes(state)).filter(node => node.kind === 'town') : []
+  const locks = weekly ? npcQuestLocks(state) : undefined
   for (const npc of Object.values(state.npcs)) {
     if (npc.status === 'travel') {
       arriveNpc(state, npc)
       continue
     }
-    if (!weekly || npc.status !== 'alive' || !npc.alive || isNpcDetained(state, npc.id)) continue
+    if (!locks || npc.status !== 'alive' || !npc.alive || state.eventFlags[`custody:${npc.id}`] || locks.detained.has(npc.id)) continue
     if (npc.lifespanHour !== undefined && npc.lifespanHour <= state.worldHour) continue
 
     const home = state.partner?.npcId === npc.id ? state.partner.nodeId : undefined
-    const canMove = npc.recruitable && !questReservesNpc(state, npc.id)
+    const canMove = npc.recruitable && !locks.reserved.has(npc.id)
     if (canMove && home && npc.nodeId !== home && startNpcRoute(state, npc, home, 'travel')) continue
 
     const decision = stableSample(state.seed, `日程/${npc.id}/${day}`)
@@ -205,7 +207,7 @@ export function advanceAging(state: GameState, onDeath: (id: ID) => void, onOldA
 }
 
 export function housePrice(state: GameState) {
-  const node = NODES[state.location.nodeId]
+  const node = worldNode(state, state.location.nodeId)
   return state.location.kind === 'town' && node.housingTier && node.facilities.includes('housing')
     ? LIFE_RULES.housingPrices[node.housingTier]
     : undefined
@@ -263,7 +265,7 @@ function respondToCourtship(state: GameState, npcId: ID, proposing: boolean) {
     const current = state.location.nodeId
     const home = state.houses[current] ? current : Object.keys(state.houses)[0]
     state.partner = { npcId, sinceHour: state.worldHour, nodeId: home, lastContactDay: Math.floor(state.worldHour / DAY) }
-    const event = log(state, 'Marriage', `你与${npc.name}结为伴侣，约定在${NODES[home].name}安家。`, [npcId, home])
+    const event = log(state, 'Marriage', `你与${npc.name}结为伴侣，约定在${worldNode(state, home).name}安家。`, [npcId, home])
     npc.memory.push(event.id)
   } else {
     npc.memory.push(log(state, 'CourtshipAccepted', `${npc.name}也愿意与你走得更近。`, [npcId]).id)
@@ -291,7 +293,7 @@ function storeItem(state: GameState, itemId: ID, quantity: number, depositing: b
 }
 
 function divine(state: GameState) {
-  if (state.location.kind !== 'town' || !NODES[state.location.nodeId].facilities.includes('temple')) return '请到灵体神殿占卜。'
+  if (state.location.kind !== 'town' || !worldNode(state, state.location.nodeId).facilities.includes('temple')) return '请到灵体神殿占卜。'
   if (state.gold < LIFE_RULES.divinationGold) return `占卜需要 ${LIFE_RULES.divinationGold} G。`
   const years = Math.floor(((state.player.lifespanHour ?? state.worldHour) - state.worldHour) / YEAR)
   const message = years < 3 ? '河流已接近入海的位置。请珍惜眼前的岁月。'
@@ -312,7 +314,7 @@ export function houseCommand(state: GameState, command: Command, advanceTime: (s
       if (state.gold < price) return `购买此处住宅需要 ${price} G。`
       state.gold -= price
       state.houses[place] = { purchasedHour: state.worldHour, storage: {} }
-      log(state, 'HouseBought', `你在${NODES[place].name}置办了一处住宅。`, [place])
+      log(state, 'HouseBought', `你在${worldNode(state, place).name}置办了一处住宅。`, [place])
       return
     }
     case 'REST_HOUSE':
@@ -321,7 +323,7 @@ export function houseCommand(state: GameState, command: Command, advanceTime: (s
       if (state.ending) return
       for (const actor of [...party(state), ...questGuests(state)]) settleRest(actor)
       if (state.partner?.nodeId === place && localAdult(state, state.partner.npcId)) registerInteraction(state, state.partner.npcId)
-      log(state, 'HouseRested', `你和旅伴在${NODES[place].name}的住宅里休息了一天。`)
+      log(state, 'HouseRested', `你和旅伴在${worldNode(state, place).name}的住宅里休息了一天。`)
       return
     case 'DEPOSIT':
     case 'WITHDRAW':

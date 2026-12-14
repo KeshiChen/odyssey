@@ -1,4 +1,7 @@
 import { NODES, SKILLS, SPELLS } from '../content/catalog'
+import { worldNode, worldNodes } from '../world/access'
+import { isFactionSkill } from '../world/politics-content'
+import { facilityUnavailable } from '../systems/world-events'
 import { statRequirementError } from './equipment'
 import { personalGold } from './party-property'
 import type { Actor, GameState, ID, Region, SkillDef } from './types'
@@ -9,12 +12,17 @@ const TEMPLE_SPELLS: Record<Region, ID[]> = {
 }
 
 function localTeaching(state: GameState, skill: SkillDef) {
-  const place = NODES[state.location.nodeId]
+  const place = worldNode(state, state.location.nodeId)
   if (state.location.kind !== 'town' || state.guard || state.combat || state.ending) return false
   const facility = skill.kind === 'spell' ? 'temple' : 'training'
-  if (!place.facilities.includes(facility)) return false
+  if (isFactionSkill(skill.id) || !place.facilities.includes(facility)) return false
   if (SPELLS[skill.id]) return TEMPLE_SPELLS[place.region]?.includes(skill.id) ?? false
-  return state.settings.expandedArsenal !== false && (!skill.availableAt?.length || skill.availableAt.includes(place.id))
+  if (state.settings.expandedArsenal === false) return false
+  if (!skill.availableAt?.length) return true
+  if (!state.world) return skill.availableAt.includes(place.id)
+  const sourceRegions = new Set(skill.availableAt.map(id => NODES[id]?.region))
+  if (sourceRegions.has(place.region)) return true
+  return !Object.values(worldNodes(state)).some(node => node.facilities.includes(facility) && sourceRegions.has(node.region))
 }
 
 export function teachableSkills(state: GameState) {
@@ -22,6 +30,8 @@ export function teachableSkills(state: GameState) {
 }
 
 export function skillLearningError(state: GameState, actor: Actor, skill: SkillDef) {
+  const closure = facilityUnavailable(state, state.location.nodeId, skill.kind === 'spell' ? 'temple' : 'training')
+  if (closure) return closure
   if (!localTeaching(state, skill)) return '这里目前无法教授这项能力。'
   if (!actor.alive) return '需要选择能够训练的队员。'
   const learned = skill.kind === 'spell' ? actor.spells : actor.skills

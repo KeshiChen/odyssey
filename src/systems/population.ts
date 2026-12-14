@@ -1,4 +1,5 @@
-import { BALANCE, NODES, NPC_TEMPLATES, ORIGINS } from '../content/catalog'
+import { BALANCE, ORIGINS } from '../content/catalog'
+import { worldNode, worldResidents } from '../world/access'
 import { calendar, derived, initializeActorArsenal, log } from '../core/shared'
 import type { GameState, ID, NPC, NpcTemplate } from '../core/types'
 import { LIFE_RULES } from './life'
@@ -37,7 +38,7 @@ function makeSettler(state: GameState, id: ID, template: NpcTemplate, takenNames
     sample(state.seed, `${id}/生辰`, daysPerYear) * hoursPerDay
   const { minYears, maxYears } = LIFE_RULES.lifespan
   const lifetimeDays = minYears * daysPerYear + sample(state.seed, `${id}/寿命`, (maxYears - minYears + 1) * daysPerYear)
-  const home = NODES[template.homeNodeId]
+  const home = worldNode(state, template.homeNodeId)
   const npc: NPC = {
     ...template, id, name: chooseName(state.seed, id, template, takenNames), appearance: '旅人', birthHour,
     lifespanHour: birthHour + lifetimeDays * hoursPerDay, stats: { ...origin.stats }, hp: 0, mp: 0,
@@ -70,7 +71,7 @@ export function replenishPopulation(state: GameState): number {
   }
 
   const arrivals: ID[] = []
-  for (const template of Object.values(NPC_TEMPLATES)) {
+  for (const template of Object.values(worldResidents(state))) {
     if (occupied.has(template.id)) continue
     const id = `settler/${year}/${template.id}`
     if (Object.hasOwn(state.npcs, id)) continue

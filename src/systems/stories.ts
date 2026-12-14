@@ -1,7 +1,8 @@
-import { BALANCE, NODES } from '../content/catalog'
+import { BALANCE } from '../content/catalog'
 import { changeAffinity, clamp, log } from '../core/shared'
 import { advanceTime } from '../core/time'
 import type { BattleOutcome, GameState, ID, NPC, StoryEndingType } from '../core/types'
+import { worldNode, worldNodes } from '../world/access'
 import { startCombat } from './combat'
 
 type Story = 'mentor' | 'spirit' | 'royal' | 'underground' | 'friendship'
@@ -59,6 +60,23 @@ export const SPIRIT_SHRINES = [
   { nodeId: 'cedar', name: '杉影神殿', task: '拾回被风吹落的铃坠，徒步走完林中的巡礼道。', message: '杉叶背面的光露出一条门缝，门的另一侧也有树林。' },
   { nodeId: 'harbor', name: '潮灯神殿', task: '把潮灯送上栈桥，在下一次满潮前守在那里。', message: '海面映出另一片星空，四道灵脉汇向杉影神殿。' },
 ] as const
+
+function shrineSites(state: GameState): readonly { nodeId: ID; name: string; task: string; message: string }[] {
+  if (!state.world) return SPIRIT_SHRINES
+  const temples = Object.values(worldNodes(state)).filter(node => node.facilities.includes('temple'))
+  const regional = temples.filter((node, index) => temples.findIndex(candidate => candidate.region === node.region) === index)
+  const sites = [...regional, ...temples.filter(node => !regional.includes(node))].slice(0, SPIRIT_SHRINES.length)
+  const findings = [
+    '水纹与其他神殿的灵脉相接。',
+    '炉灰中显出一条与古老界门相连的纹路。',
+    '铃坠上留有开启界门的印记。',
+    '灯火照亮了其余灵脉汇聚的方位。',
+  ]
+  return sites.map((node, index) => ({
+    nodeId: node.id, name: `${node.name}神殿`,
+    task: SPIRIT_SHRINES[index].task, message: findings[index],
+  }))
+}
 
 const shrineFlag = (nodeId: ID) => `story:spirit:shrine:${nodeId}`
 const reunionFlag = (id: ID) => `story:friendship:reunion:${id}`
@@ -138,7 +156,8 @@ function mentorEvent(state: GameState): StoryEncounter | undefined {
 
 function spiritEvent(state: GameState): StoryEncounter | undefined {
   const nodeId = state.location.nodeId
-  const shrine = SPIRIT_SHRINES.find(entry => entry.nodeId === nodeId)
+  const sites = shrineSites(state)
+  const shrine = sites.find(entry => entry.nodeId === nodeId)
   if (!shrine) return
   const flags = state.eventFlags
   if (flags[SPIRIT.protect] || flags[SPIRIT.destroy]) return
@@ -151,35 +170,44 @@ function spiritEvent(state: GameState): StoryEncounter | undefined {
       }],
     }
   }
-  if (nodeId !== 'cedar' || !SPIRIT_SHRINES.every(entry => flags[shrineFlag(entry.nodeId)])) return
+  const gate = sites[2] ?? sites[0]
+  if (nodeId !== gate.nodeId || !sites.every(entry => flags[shrineFlag(entry.nodeId)])) return
+  const gateName = state.world ? shrine.name : '杉影神殿'
+  const oath = sites.length === 4 ? '四脉守约' : '灵脉守约'
+  const guardian = sites.length === 4 ? '四脉守望者' : '灵脉守望者'
   if (!flags[SPIRIT.threshold]) {
     return {
       id: 'spirit:threshold', story: 'spirit', title: '四脉交汇之处',
-      text: '四座神殿留下的记号拼成一张图。图上，杉影神殿地砖最后一格的纹路可以推开。',
+      text: state.world ? `神殿们留下的记号拼成一张图。图上，${gateName}地砖最后一格的纹路可以推开。` : '四座神殿留下的记号拼成一张图。图上，杉影神殿地砖最后一格的纹路可以推开。',
       choices: [{
         id: 'enter', label: '打开界门', hours: 1,
-        apply: game => progress(game, SPIRIT.threshold, '依照四方神殿的记号打开杉影界门，发现与艾尔岚相连的灵界。', ['cedar']),
+        apply: game => progress(game, SPIRIT.threshold, state.world
+          ? `依照神殿的记号打开${gateName}的界门，发现与艾尔岚相连的灵界。`
+          : '依照四方神殿的记号打开杉影界门，发现与艾尔岚相连的灵界。', [gate.nodeId]),
       }],
     }
   }
   return {
     id: 'spirit:fate', story: 'spirit', title: '界门另一侧',
-    text: '老树下，四道灵脉穿过你的倒影。若立约守护，往后要留在界门巡守。若截断灵脉，人间免于灵潮再扰，依存于此的灵界也将消散。',
+    text: state.world ? '老树下，道道灵脉穿过你的倒影。若立约守护，往后要留在界门巡守。若截断灵脉，人间免于灵潮再扰，依存于此的灵界也将消散。'
+      : '老树下，四道灵脉穿过你的倒影。若立约守护，往后要留在界门巡守。若截断灵脉，人间免于灵潮再扰，依存于此的灵界也将消散。',
     choices: [
       {
-        id: 'protect', label: '立约守护灵界', confirm: '立下四脉守约会结束本次冒险，写下守护灵界的结局。',
+        id: 'protect', label: '立约守护灵界', confirm: `立下${oath}会结束本次冒险，写下守护灵界的结局。`,
         apply: (game, end) => {
           game.alignment = clamp(game.alignment + 15, -100, 100)
-          progress(game, SPIRIT.protect, '立约守护四道灵脉，留下看守人间与灵界的界门。')
-          end('guardian', '在杉影神殿立下四脉守约，留在界门守护两界。', '四脉守望者')
+          progress(game, SPIRIT.protect, state.world
+            ? '立约守护灵脉，留下看守人间与灵界的界门。' : '立约守护四道灵脉，留下看守人间与灵界的界门。')
+          end('guardian', `在${gateName}立下${oath}，留在界门守护两界。`, guardian)
         },
       },
       {
         id: 'destroy', label: '截断四道灵脉', confirm: '截断灵脉会毁灭灵界，并结束本次冒险。',
         apply: (game, end) => {
           game.alignment = clamp(game.alignment - 30, -100, 100)
-          progress(game, SPIRIT.destroy, '截断四道灵脉，界门后依存于灵脉的森林渐渐消散。')
-          end('spirit_destroyed', '在杉影神殿截断四道灵脉，亲眼见证灵界消散。', '灵界的最后一夜')
+          progress(game, SPIRIT.destroy, state.world
+            ? '截断灵脉，界门后依存于灵脉的森林渐渐消散。' : '截断四道灵脉，界门后依存于灵脉的森林渐渐消散。')
+          end('spirit_destroyed', `在${gateName}截断${state.world ? '' : '四道'}灵脉，亲眼见证灵界消散。`, '灵界的最后一夜')
         },
       },
     ],
@@ -303,7 +331,8 @@ function friendshipEvents(state: GameState): StoryEncounter[] {
   return Object.values(state.npcs).flatMap(npc => {
     const opportunity = friendshipOpportunity(state, npc)
     if (!opportunity || opportunity.nodeId !== state.location.nodeId) return []
-    const place = NODES[opportunity.nodeId].name
+    const place = worldNode(state, opportunity.nodeId)?.name
+    if (!place) return []
     if (opportunity.memorial) return [{
       id: `friendship:memorial:${npc.id}`, story: 'friendship', title: `悼念${npc.name}`,
       text: `${npc.name}已离世。回到这位旧友的故乡时，你经过旅伴们为${npc.name}留下的纪念处。`,
@@ -326,8 +355,9 @@ function friendshipEvents(state: GameState): StoryEncounter[] {
 
 function encounters(state: GameState): StoryEncounter[] {
   if (state.combat || state.guard || state.ending || state.location.kind !== 'town') return []
-  return [mentorEvent(state), spiritEvent(state), royalEvent(state), undergroundEvent(state), ...friendshipEvents(state)]
-    .filter((event): event is StoryEncounter => event !== undefined)
+  const classic = !state.world
+  return [classic && mentorEvent(state), spiritEvent(state), classic && royalEvent(state), classic && undergroundEvent(state), ...friendshipEvents(state)]
+    .filter((event): event is StoryEncounter => Boolean(event))
 }
 
 export function storyEvents(state: GameState): StoryEvent[] {
@@ -354,9 +384,10 @@ export function resolveStoryBattle(state: GameState, storyId: ID, outcome: Battl
 
 export function storyTrails(state: GameState): StoryTrail[] {
   if (state.ending) return []
+  const classic = !state.world
   const flags = state.eventFlags
   const trails: StoryTrail[] = []
-  if (!flags[MENTOR.complete] && !flags[MENTOR.decline]) {
+  if (classic && !flags[MENTOR.complete] && !flags[MENTOR.decline]) {
     const lead = flags[MENTOR.friend] ? (flags.bellEcho
       ? { nodeId: 'iron', text: '在铁岭旧档拼合古钟守卫铜甲上的铭文。' }
       : { nodeId: 'ruin', text: '前往古钟遗迹，确认守卫铜甲上的钟铭。' })
@@ -365,27 +396,31 @@ export function storyTrails(state: GameState): StoryTrail[] {
       : { nodeId: 'home', text: '溪桥村寄存着导师留下的一封路信。' }
     trails.push({ id: 'mentor', story: 'mentor', title: '失踪的导师', ...lead })
   }
-  const remaining = SPIRIT_SHRINES.filter(shrine => !flags[shrineFlag(shrine.nodeId)] && NODES[shrine.nodeId])
+  const sites = shrineSites(state)
+  const remaining = sites.filter(shrine => !flags[shrineFlag(shrine.nodeId)])
   for (const shrine of remaining) {
     trails.push({
       id: `shrine:${shrine.nodeId}`, story: 'spirit', title: shrine.name,
-      nodeId: shrine.nodeId, text: shrine.task, progress: `已完成 ${SPIRIT_SHRINES.length - remaining.length}/${SPIRIT_SHRINES.length} 座神殿`,
+      nodeId: shrine.nodeId, text: shrine.task, progress: `已完成 ${sites.length - remaining.length}/${sites.length} 座神殿`,
     })
   }
-  if (!remaining.length && !flags[SPIRIT.protect] && !flags[SPIRIT.destroy]) {
+  const gate = sites[2] ?? sites[0]
+  if (gate && !remaining.length && !flags[SPIRIT.protect] && !flags[SPIRIT.destroy]) {
     trails.push({
-      id: 'spirit', story: 'spirit', title: '四方守护灵', nodeId: 'cedar',
-      text: flags[SPIRIT.threshold] ? '杉影界门通往灵界，可以在那里决定两界的命运。' : '四脉记号已集齐，回到杉影神殿寻找界门。',
+      id: 'spirit', story: 'spirit', title: '四方守护灵', nodeId: gate.nodeId,
+      text: classic
+        ? flags[SPIRIT.threshold] ? '杉影界门通往灵界，可以在那里决定两界的命运。' : '四脉记号已集齐，回到杉影神殿寻找界门。'
+        : flags[SPIRIT.threshold] ? '界门已经开启，可以在那里决定两界的命运。' : `巡礼记号已集齐，回到${gate.name}寻找界门。`,
     })
   }
-  if (!flags[ROYAL.decline] && !flags[ROYAL.refusal] && (flags[ROYAL.accept] || royalEligible(state))) {
+  if (classic && !flags[ROYAL.decline] && !flags[ROYAL.refusal] && (flags[ROYAL.accept] || royalEligible(state))) {
     trails.push({
       id: 'royal', story: 'royal', title: '王室的请柬', nodeId: 'iron',
       text: flags[ROYAL.victory] ? '灾厄已除，铁岭城使者等候你对封册作出答复。'
         : flags[ROYAL.accept] ? '铁岭北门仍等候你前去迎战断脉灾厄。' : '铁岭有王室的救援邀请，可以接下或婉拒。',
     })
   }
-  if (!flags[UNDERGROUND.exposed] && !flags[UNDERGROUND.refused] &&
+  if (classic && !flags[UNDERGROUND.exposed] && !flags[UNDERGROUND.refused] &&
       (flags[UNDERGROUND.betray] || flags[UNDERGROUND.trial] || state.underworldReputation >= BALANCE.stories.underworldReputation)) {
     trails.push({
       id: 'underground', story: 'underground', title: '灰烬会',
@@ -398,7 +433,8 @@ export function storyTrails(state: GameState): StoryTrail[] {
   for (const npc of Object.values(state.npcs)) {
     const opportunity = friendshipOpportunity(state, npc)
     if (!opportunity) continue
-    const place = NODES[opportunity.nodeId].name
+    const place = worldNode(state, opportunity.nodeId)?.name
+    if (!place) continue
     trails.push({
       id: `friendship:${npc.id}`, story: 'friendship', title: npc.name, nodeId: opportunity.nodeId,
       text: opportunity.memorial ? `可以前往${place}悼念旧友${npc.name}。` : `昔日旅伴${npc.name}正在${place}停留。`,

@@ -1,8 +1,10 @@
-import { BALANCE, DUNGEON_LAYOUTS, ENEMIES, ITEMS, NODES } from '../content/catalog'
+import { BALANCE, DUNGEON_LAYOUTS, ENEMIES, ITEMS } from '../content/catalog'
+import type { DungeonFloorDefinition as Floor } from '../content/content-packs'
 import { rollDungeonEncounter } from '../content/ecology'
 import { questGuests } from '../core/quest-guests'
 import { countItem, log, party, random, removeItem } from '../core/shared'
 import type { BattleOutcome, BattleSource, DungeonProgress, GameState, Location, Quest } from '../core/types'
+import { worldNode } from '../world/access'
 import { startCombat } from './combat'
 import { changedDungeonTerrain, describeDungeon, recentDungeonNarration } from './dungeon-narrative'
 import { spendTrap, trapDisarmQuote, trapSign, triggerTrap } from './dungeon-traps'
@@ -10,12 +12,16 @@ import { awardLoot, goldShareText, lootAwardText, shareGold } from './party-rewa
 import { activeHuntQuest, activeRelicQuest, collectQuestRelic } from './quests'
 
 interface Point { x: number; y: number }
-interface Floor { name: string; rows: string[]; boss?: string }
 type AdvanceTime = (state: GameState, hours: number) => void
 type DungeonBattle = Extract<BattleSource, { type: 'dungeon' }>
 export type DungeonMarker = 'key' | 'door' | 'unlocked' | 'trap' | 'spent'
 
 export const DUNGEONS: Record<string, Floor[]> = DUNGEON_LAYOUTS
+
+export function dungeonLayouts(world?: GameState['world']) {
+  return world ? world.dungeons : DUNGEONS
+}
+
 const ENEMY_TILES: Record<string, string> = {
   r: 'rat', w: 'wolf', b: 'bandit', s: 'skeleton', S: 'sentinel', g: 'forest_spirit', t: 'tide_spirit',
 }
@@ -36,9 +42,9 @@ function entityKey(floor: number, point: Point) {
   return `${floor}:${coordKey(point)}`
 }
 
-function findTile(floor: Floor, tile: string): Point {
+function findTile(floor: Floor, tile: string): Point | undefined {
   const y = floor.rows.findIndex(row => row.includes(tile))
-  return { x: floor.rows[y].indexOf(tile), y }
+  if (y >= 0) return { x: floor.rows[y].indexOf(tile), y }
 }
 
 function tileAt(floor: Floor, { x, y }: Point) {
@@ -55,10 +61,11 @@ function idHash(id: string) {
   return [...id].reduce((hash, letter) => Math.imul(hash, 31) + letter.charCodeAt(0), 0)
 }
 
-export function dungeonFloor(nodeId: string, floor: number, seed = 0): Floor | undefined {
-  if (!Object.hasOwn(DUNGEONS, nodeId) || !Number.isInteger(floor)) return
-  const map = DUNGEONS[nodeId][floor - 1]
-  if (!map?.rows.some(row => row.includes('?'))) return map
+export function dungeonFloor(nodeId: string, floor: number, seed = 0, world?: GameState['world']): Floor | undefined {
+  const layouts = dungeonLayouts(world)
+  if (!Object.hasOwn(layouts, nodeId) || !Number.isInteger(floor) || floor < 1) return
+  const map = layouts[nodeId][floor - 1]
+  if (world || !map?.rows.some(row => row.includes('?'))) return map
   const salt = DUNGEON_SALTS[nodeId] ?? idHash(nodeId)
   const variation = layoutHash(seed ^ Math.imul(floor, 0x9e3779b9) ^ salt)
   const rows = map.rows.map((row, y) => {
@@ -68,10 +75,10 @@ export function dungeonFloor(nodeId: string, floor: number, seed = 0): Floor | u
   return { ...map, rows }
 }
 
-export function validateDungeonPosition(location: Location, seed = 0) {
-  if (location.kind !== 'dungeon' || !Object.hasOwn(DUNGEONS, location.nodeId)) return false
+export function validateDungeonPosition(location: Location, seed = 0, world?: GameState['world']) {
+  if (location.kind !== 'dungeon' || !Object.hasOwn(dungeonLayouts(world), location.nodeId)) return false
   if (location.floor === undefined) return location.x === undefined && location.y === undefined
-  const floor = dungeonFloor(location.nodeId, location.floor, seed)
+  const floor = dungeonFloor(location.nodeId, location.floor, seed, world)
   if (!floor || !Number.isInteger(location.floor) || location.x === undefined || location.y === undefined || !Number.isInteger(location.x) || !Number.isInteger(location.y)) return false
   return tileAt(floor, { x: location.x, y: location.y }) !== '#'
 }
@@ -79,9 +86,10 @@ export function validateDungeonPosition(location: Location, seed = 0) {
 function interior(state: GameState) {
   const { kind, nodeId, floor, x, y } = state.location
   if (kind !== 'dungeon' || floor === undefined || x === undefined || y === undefined) return
-  const map = dungeonFloor(nodeId, floor, state.seed)
+  const node = worldNode(state, nodeId)
+  const map = dungeonFloor(nodeId, floor, state.seed, state.world)
   const progress = state.dungeonState[nodeId]
-  if (map && progress) return { nodeId, floor, x, y, map, progress }
+  if (node?.kind === 'dungeon' && map && progress) return { nodeId, node, floor, x, y, map, progress }
 }
 
 type Interior = NonNullable<ReturnType<typeof interior>>
@@ -171,31 +179,36 @@ export function observeDungeon(state: GameState): string | undefined {
 }
 
 function setFloor(state: GameState, nodeId: string, floor: number, arrival: '<' | '>') {
-  const point = findTile(dungeonFloor(nodeId, floor, state.seed)!, arrival)
+  const map = dungeonFloor(nodeId, floor, state.seed, state.world)
+  const point = map && findTile(map, arrival)
+  if (!point) return
   state.location = { kind: 'dungeon', nodeId, floor, ...point }
   reveal(state)
+  return map
 }
 
 export function enterDungeon(state: GameState): string | undefined {
   const { nodeId, kind, floor } = state.location
-  if (kind !== 'dungeon' || floor !== undefined || !DUNGEONS[nodeId] || state.travel || state.combat || state.ending) return '当前无法进入地下城。'
+  if (kind !== 'dungeon' || floor !== undefined || worldNode(state, nodeId)?.kind !== 'dungeon' ||
+      !Object.hasOwn(dungeonLayouts(state.world), nodeId) || state.travel || state.combat || state.ending) return '当前无法进入地下城。'
   const progress = state.dungeonState[nodeId] ??= { explored: {}, opened: {}, defeated: {}, immuneSteps: 0 }
   const leftHour = progress.leftHour
   if (leftHour !== undefined && state.worldHour - leftHour >= RESPAWN_HOURS) {
     for (const [id, hour] of Object.entries(progress.defeated)) {
-      if (!id.startsWith('quest:') && hour <= leftHour && !isDungeonBoss(nodeId, id, state.seed)) delete progress.defeated[id]
+      if (!id.startsWith('quest:') && hour <= leftHour && !isDungeonBoss(nodeId, id, state.seed, state.world)) delete progress.defeated[id]
     }
   }
   progress.immuneSteps = 0
-  setFloor(state, nodeId, 1, '<')
-  log(state, 'DungeonEntered', `走进${DUNGEONS[nodeId][0].name}，入口处的天光逐渐隐去。`, [nodeId])
+  const firstFloor = setFloor(state, nodeId, 1, '<')
+  if (!firstFloor) return '找不到通往地下城的入口。'
+  log(state, 'DungeonEntered', `走进${firstFloor.name}，入口处的天光逐渐隐去。`, [nodeId])
 }
 
-export function isDungeonBoss(nodeId: string, entityId: string, seed: number) {
+export function isDungeonBoss(nodeId: string, entityId: string, seed: number, world?: GameState['world']) {
   const [floorText, coords] = entityId.split(':')
   if (!coords) return false
   const [x, y] = coords.split(',').map(Number)
-  const tile = dungeonFloor(nodeId, Number(floorText), seed)?.rows[y]?.[x]
+  const tile = dungeonFloor(nodeId, Number(floorText), seed, world)?.rows[y]?.[x]
   return !!tile && BOSS_TILES.includes(tile)
 }
 
@@ -262,7 +275,7 @@ export function moveDungeon(state: GameState, dx: number, dy: number, advanceTim
 
   if (tile === 'E' && ecologyEnabled(state) && view.progress.defeated[entityId] === undefined) {
     // A room keeps its formation on revisits and saves without consuming the world RNG.
-    const roomSeed = layoutHash(state.seed ^ idHash(`${view.nodeId}:${entityId}`))
+    const roomSeed = layoutHash((state.world?.streamSeeds.dungeons ?? state.seed) ^ idHash(`${view.nodeId}:${entityId}`))
     const enemies = rollDungeonEncounter({ ...state, rngState: roomSeed }, view.nodeId, view.floor)
     if (enemies.length) return meetDungeonEnemies(state, enemies, { type: 'dungeon', nodeId: view.nodeId, entityId, from })
   }
@@ -301,7 +314,8 @@ function getInteraction(state: GameState, view: Interior): Interaction | undefin
     if (tile === 'C' && supplyReady(state, view.progress, entityId)) return { type: 'supply', label: '打开补给箱', entityId }
     if (tile === 'D' && !view.progress.doors?.[entityId]) {
       const key = hasKey(view.progress, view.floor)
-      const prism = !key && view.nodeId === 'crater' && ecologyEnabled(state) && countItem(state, GATE_PRISM) > 0
+      const starGate = state.world ? view.node.region === 'south' && view.node.danger >= 4 : view.nodeId === 'crater'
+      const prism = !key && starGate && ecologyEnabled(state) && countItem(state, GATE_PRISM) > 0
       return {
         type: 'door', entityId, blocked: !key && !prism, prism,
         label: prism ? `消耗${ITEMS[GATE_PRISM].name}开门` : key ? '解锁石门' : '需要本层钥匙',
@@ -328,15 +342,16 @@ export function interactDungeon(state: GameState, advanceTime: AdvanceTime): str
       log(state, 'DungeonExited', '沿原路登上最后一级台阶，入口处重新有了天光。', [view.nodeId])
       break
     case 'up':
-      setFloor(state, view.nodeId, view.floor - 1, '>')
-      log(state, 'DungeonStairs', `沿台阶上行，回到${DUNGEONS[view.nodeId][view.floor - 2].name}。`, [view.nodeId])
+    case 'down': {
+      const ascending = interaction.type === 'up'
+      const map = setFloor(state, view.nodeId, view.floor + (ascending ? -1 : 1), ascending ? '>' : '<')
+      if (!map) return '这道台阶无法通行。'
+      const journey = ascending ? '沿台阶上行，回到' : '循着下行台阶，来到'
+      log(state, 'DungeonStairs', `${journey}${map.name}。`, [view.nodeId])
       break
-    case 'down':
-      setFloor(state, view.nodeId, view.floor + 1, '<')
-      log(state, 'DungeonStairs', `循着下行台阶，来到${DUNGEONS[view.nodeId][view.floor].name}。`, [view.nodeId])
-      break
+    }
     case 'supply': {
-      const reward = view.nodeId === 'cave' ? 4 * view.floor : 8 * view.floor
+      const reward = !state.world && view.nodeId === 'cave' ? 4 * view.floor : 8 * view.floor
       const itemId = view.floor === 1 ? 'potion' : 'ether'
       const result = awardLoot(state, itemId)
       if (result.unclaimed) return '队员的背包放不下补给，物品仍留在箱中。'
@@ -407,7 +422,7 @@ export function resolveDungeonCombat(state: GameState, source: DungeonBattle, ou
 export function dungeonView(state: GameState) {
   const data = interior(state)
   if (!data) return
-  const { nodeId, floor, x, y, map, progress } = data
+  const { nodeId, node, floor, x, y, map, progress } = data
   const visible = visibleAt(data)
   const explored = new Set(progress.explored[floor] ?? [])
   const enemies = new Map<string, string>()
@@ -442,17 +457,17 @@ export function dungeonView(state: GameState) {
     }
   }
   const interaction = getInteraction(state, data)
-  const region = NODES[nodeId].region
+  const region = node.region
   const trap = adjacentTrap(data, visible)
   const quote = trap && trapDisarmQuote(state, nodeId)
   return {
     nodeId, region, floor, x, y, name: map.name, rows: map.rows,
-    floorCount: DUNGEONS[nodeId].length,
+    floorCount: dungeonLayouts(state.world)[nodeId].length,
     percent: Math.round(100 * knownCount / floorCount),
     visible, explored, enemies, chests, markers,
     prompt: interaction?.label,
     blocked: interaction?.type === 'door' && interaction.blocked,
-    observation: describeDungeon({ region, floor, x, y, rows: map.rows, visible, chests, bossLoot, enemies, markers, sign: trapSign(nodeId) }),
+    observation: describeDungeon({ region, floor, x, y, rows: map.rows, visible, chests, bossLoot, enemies, markers, sign: trapSign(region) }),
     narration: recentDungeonNarration(state.history, nodeId),
     trapNearby: Boolean(trap),
     disarm: trap && quote && { ...quote, direction: trap.direction },

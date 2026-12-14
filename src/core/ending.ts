@@ -1,4 +1,4 @@
-import { NODES } from '../content/catalog'
+import { worldNode } from '../world/access'
 import { log, town } from './shared'
 import type { EndingType, GameState } from './types'
 
@@ -29,6 +29,6 @@ export function endLife(state: GameState, type: EndingType, reason?: string, tit
     state.player.hp = 0
     state.player.alive = false
   }
-  if (state.location.kind === 'travel') state.location = { kind: NODES[state.location.nodeId].kind, nodeId: state.location.nodeId }
+  if (state.location.kind === 'travel') state.location = { kind: worldNode(state, state.location.nodeId).kind, nodeId: state.location.nodeId }
   log(state, 'EndingReached', finalReason, ['player'])
 }

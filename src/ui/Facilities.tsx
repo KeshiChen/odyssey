@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUpRight, MapPin } from 'lucide-react';
+import { worldNode, worldNodes } from '../world/access'
 import type { Actor, Dispatch, Element, Facility, GameState, ID, Item, NPC, PropertyAsset, Quest, Rarity, SkillDef, Slot, Stat, Stats } from '../core/types';
 import { activeQuest, bagLoad, dateText, deadlineConflicts, derived, durationText as duration, hasBagSpace, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
 import { itemPrice } from '../core/economy';
@@ -9,8 +10,9 @@ import { personalBagLoad, personalGold, personalInventory, propertyTransferQuote
 import { questGuests } from '../core/quest-guests';
 import { skillLearningError, teachableSkills } from '../core/skill-learning';
 import { preferredTrainingStat, trainingPlan } from '../core/training';
-import { BALANCE, ITEMS, NODES, ORIGINS, SKILLS } from '../content/catalog';
-import { canUseBlackMarket, crimeCooldown, fineCost } from '../systems/law';
+import { BALANCE, ITEMS, ORIGINS, SKILLS } from '../content/catalog';
+import { canUseBlackMarket, crimeCooldown, fineCost, wantedAt } from '../systems/law';
+import { actorIdentity, countryAt } from '../systems/politics';
 import { LIFE_RULES } from '../systems/life';
 import { fallenCompanionEstates } from '../systems/party-estates';
 import { rewardParticipants } from '../systems/party-rewards';
@@ -64,7 +66,7 @@ function Action({ children, onClick, tone, reason }: ActionProps) {
   );
 }
 
-interface Confirmation {
+export interface Confirmation {
   title: string;
   text: string;
   details?: string[];
@@ -73,7 +75,7 @@ interface Confirmation {
   run: () => void;
 }
 
-function ConfirmDialog({ prompt, close }: { prompt: Confirmation; close: () => void }) {
+export function ConfirmDialog({ prompt, close }: { prompt: Confirmation; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -253,8 +255,8 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
   const inTown = state.location.kind === 'town' && !state.combat && !state.guard && !travelBusy(state) && !state.ending;
   const here = quest.originNodeId === localNode;
   const destination = questDestination(state, quest);
-  const reportNode = NODES[quest.originNodeId];
-  const targetNode = NODES[quest.targetNodeId];
+  const reportNode = worldNode(state, quest.originNodeId);
+  const targetNode = worldNode(state, quest.targetNodeId);
   const targetNpc = (quest.templateId === 'purchase' ? state.npcs[quest.issuerId] : quest.targetNpcId && state.npcs[quest.targetNpcId]) || undefined;
   const deliver = ['delivery', 'purchase', 'contraband'].includes(quest.templateId);
   const handoverHere = (quest.templateId === 'purchase' ? quest.originNodeId : quest.targetNodeId) === localNode;
@@ -265,7 +267,7 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
   const acceptReason = commitments.length >= BALANCE.quests.p1MaxActive
     ? `进行中的委托已达 ${BALANCE.quests.p1MaxActive} 项`
     : relicReserved ? '此地已接有寻宝委托' : undefined;
-  const blockedReport = !quest.illegal && state.wanted[reportNode.region] >= 80 ? '须先结清通缉' : undefined;
+  const blockedReport = !quest.illegal && wantedAt(state, reportNode.id) >= 80 ? '须先结清通缉' : undefined;
   const completed = quest.status === 'objectiveComplete';
   const handoffItem = quest.itemId ? ITEMS[quest.itemId]?.name : undefined;
   const riskText = quest.risk <= 1 ? '低危' : quest.risk === 2 ? '中危' : '高危';
@@ -304,7 +306,7 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
       )}
       {quest.status === 'offered' && (
         <p className="facility-meta">
-          <span>接取后限时 {duration(questDurationHours(quest))}</span>
+          <span>接取后限时 {duration(questDurationHours(quest, state))}</span>
           {!quest.special && <span>公告保留至 {dateText(quest.offerExpiryHour, true)}</span>}
         </p>
       )}
@@ -396,6 +398,9 @@ function Persona({ npc, state, send, allowRecruit, allowGift }: Pick<PanelProps,
   const recruitReason = opposed ? '拒绝与你同行' : questReservesNpc(state, npc.id) ? '等候委托交接' :
     state.partyIds.length >= BALANCE.party.maxActors - 1 ? '队伍已满' : state.gold < recruitPrice ? '资金不足' : undefined;
   const inParty = npc.status === 'party';
+  const identity = actorIdentity(state, npc.id);
+  const citizenship = identity && state.politics?.countries[identity.citizenshipId];
+  const culture = identity && state.politics?.cultures[identity.cultureId];
   return (
     <article className="facility-card">
       <div className="facility-card-head">
@@ -403,6 +408,7 @@ function Persona({ npc, state, send, allowRecruit, allowGift }: Pick<PanelProps,
         <span className="facility-badge">好感 {npc.affinity}</span>
       </div>
       <p className="facility-meta">{npc.role} · {npc.personality.join(' / ')}</p>
+      {citizenship && culture && <p className="facility-meta">{culture.name} · {citizenship.name}公民</p>}
       {npc.lastTalkDay === day && npc.dialogue && <p className="facility-copy">「{npc.dialogue}」</p>}
       <div className="facility-actions">
         <Action
@@ -468,7 +474,7 @@ function Tavern(props: PanelProps) {
           {rumors.slice().reverse().map(event => (
             <article className="facility-card" key={event.id}>
               <p className="facility-copy">{event.text}</p>
-              <p className="facility-meta">{NODES[event.locationId]?.name} · {dateText(event.hour, true)}</p>
+              <p className="facility-meta">{worldNode(state, event.locationId)?.name} · {dateText(event.hour, true)}</p>
             </article>
           ))}
         </div>
@@ -489,7 +495,7 @@ function Inn({ state, send, confirm }: PanelProps) {
   const travelers = party(state);
   const share = cost / travelers.length;
   const short = travelers.filter(actor => personalGold(state, actor.id) < share);
-  const here = NODES[state.location.nodeId];
+  const here = worldNode(state, state.location.nodeId);
   const aidAvailable = here.id === 'home' && !state.eventFlags.homeAid && state.gold < 5 && !(state.inventory.potion > 0);
   return (
     <div className="facility-stack">
@@ -564,6 +570,7 @@ function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'se
   const [mode, setMode] = useState<'buy' | 'sell'>('buy');
   const [query, setQuery] = useState('');
   const nodeId = state.location.nodeId;
+  const tax = !illicit && countryAt(state, nodeId)?.lawProfile.tradeTax;
   const stall = illicit ? 'blackmarket' : nodeId;
   const stock = Object.keys(state.marketState[stall] ?? {}).flatMap(id => {
     const item = ITEMS[id];
@@ -587,6 +594,7 @@ function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'se
         }} />
         <span className="facility-meta">持有 <strong className="facility-gold">{state.gold} G</strong> · 背包 {bagLoad(state)} / {BALANCE.economy.capacity}</span>
       </div>
+      {tax && <p className="facility-meta">报价已计入当地 {Math.round(tax * 100)}% 的贸易税。</p>}
       {items.length > 0 && (
         <label className="facility-meta facility-market-search">
           {mode === 'buy' ? '搜索本地货品' : '搜索可卖物品'}
@@ -605,7 +613,7 @@ function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'se
             const category = itemCategory(item);
             const required = requirementsText(item.requirements);
             const bestPort = !illicit && (item.type === 'trade' || item.type === 'material') && mode === 'buy'
-              ? Object.values(NODES).filter(node => node.kind === 'town' && node.id !== nodeId && node.facilities.includes('shop'))
+              ? Object.values(worldNodes(state)).filter(node => node.kind === 'town' && node.id !== nodeId && node.facilities.includes('shop'))
                 .map(node => ({ name: node.name, price: itemPrice(state, item.id, 'sell', node.id) }))
                 .sort((a, b) => b.price - a.price)[0] : undefined;
             return (
@@ -648,7 +656,7 @@ function SkillLessons({ state, send, onLocate, actor, kind }: Pick<PanelProps, '
   const lessons = teachableSkills(state).filter(skill => skill.kind === kind);
   const localIds = new Set(lessons.map(skill => skill.id));
   const facility = kind === 'spell' ? 'temple' : 'training';
-  const otherSchools = Object.values(NODES).flatMap(node => {
+  const otherSchools = Object.values(worldNodes(state)).flatMap(node => {
     if (node.id === state.location.nodeId || !node.facilities.includes(facility)) return [];
     const remote = { ...state, location: { kind: 'town' as const, nodeId: node.id } };
     const names = teachableSkills(remote).filter(skill => skill.kind === kind && !localIds.has(skill.id)).map(skill => skill.name);
@@ -701,10 +709,10 @@ function Training({ state, send, confirm, onLocate }: PanelProps) {
   const residents = party(state);
   const hero = residents.find(actor => actor.id === member) ?? state.player;
   const companion = state.npcs[hero.id];
-  const hasSpecialist = NODES[state.location.nodeId].highTraining;
+  const hasSpecialist = worldNode(state, state.location.nodeId).highTraining;
   const specialist = Boolean(hasSpecialist && mode === 'specialist');
   const { cap: ordinaryCap, specialistCap } = BALANCE.training;
-  const specialistTowns = Object.values(NODES).filter(node => node.highTraining).map(node => node.name).join('、');
+  const specialistTowns = Object.values(worldNodes(state)).filter(node => node.highTraining).map(node => node.name).join('、');
   const courses = STATS.map(stat => trainingPlan(state, hero.id, stat, specialist));
   const trapCourse = trapTrainingQuote(state, hero);
   const conflicts = deadlineConflicts(state, specialist ? BALANCE.time.specialistTrain : BALANCE.time.train);
@@ -806,7 +814,7 @@ function Info({ state, send, onLocate }: PanelProps) {
           <div className="facility-card-head"><h4>{quest.title}</h4><span className="facility-badge">{quest.intel ? '已获取线索' : '可打听'}</span></div>
           {quest.intel && (
             <p className="facility-copy">
-              {NODES[quest.targetNodeId].name}
+              {worldNode(state, quest.targetNodeId).name}
               {quest.targetFloor !== undefined && `，地下 ${quest.targetFloor} 层`}
               {quest.targetNpcId && state.npcs[quest.targetNpcId] && `，寻找${state.npcs[quest.targetNpcId].name}`}
             </p>
@@ -858,10 +866,11 @@ function Temple({ state, send, onLocate }: PanelProps) {
 
 function Square(props: PanelProps) {
   const { state, send, confirm } = props;
-  const node = NODES[state.location.nodeId];
+  const node = worldNode(state, state.location.nodeId);
   const region = node.region;
-  const wanted = state.wanted[region];
-  const fines = fineCost(state, region);
+  const jurisdiction = countryAt(state, node.id);
+  const wanted = wantedAt(state, node.id);
+  const fines = fineCost(state, region, node.id);
   const cooldown = crimeCooldown(state);
   const local = [...localNPCs(state), ...state.partyIds.map(id => state.npcs[id]).filter(npc => npc.alive)];
   const receiving = Object.values(state.quests).filter(quest => quest.status === 'accepted' &&
@@ -871,7 +880,7 @@ function Square(props: PanelProps) {
     <div className="facility-stack">
       <div className="facility-grid">
         <article className="facility-card">
-          <div className="facility-card-head"><h3>{REGION_NAME[region]}治安</h3><span className="facility-badge" data-danger={wanted >= 20}>通缉 {wanted}</span></div>
+          <div className="facility-card-head"><h3>{jurisdiction?.name ?? REGION_NAME[region]}治安</h3><span className="facility-badge" data-danger={wanted >= 20}>通缉 {wanted}</span></div>
           <p className="facility-meta">地区声望 {state.regionalReputation[region]} · 善恶 {state.alignment} · 黑市关系 {state.underworldReputation}</p>
           {fines > 0 ? (
             <div className="facility-actions">
@@ -896,8 +905,8 @@ function Square(props: PanelProps) {
               reason={cooldown > 0 ? `此地还需等待 ${duration(cooldown)}` : undefined}
               onClick={() => confirm({
                 title: '接受不法提议',
-                text: '善恶 −6，成功时获得 10 G。被发现的概率为 50%。',
-                warning: '若被发现，当地通缉 +25，地区声望 −8。',
+                text: `善恶 −6，成功时获得 10 G。${jurisdiction ? '当地治安会影响成功及被发现的概率。' : '被发现的概率为 50%。'}`,
+                warning: `若被发现，当地通缉 +25，地区声望 −8${jurisdiction ? '，国家声望 −8' : ''}。`,
                 label: '确认接受',
                 run: () => send({ type: 'ABSTRACT_CRIME' }),
               })}
@@ -975,7 +984,7 @@ function Journal(props: PanelProps) {
           {history.map(event => (
             <article className="facility-card facility-card-compact" key={event.id}>
               <p className="facility-copy">{event.text}</p>
-              <p className="facility-meta">{NODES[event.locationId]?.name} · {dateText(event.hour, true)}</p>
+              <p className="facility-meta">{worldNode(state, event.locationId)?.name} · {dateText(event.hour, true)}</p>
             </article>
           ))}
         </div>
@@ -990,6 +999,7 @@ function ActorSheet({ actor, state, send, temporary }: Pick<PanelProps, 'state' 
   const busy = state.combat || travelBusy(state) || state.guard || state.ending ? '当前不能调整装备' : undefined;
   const mainHand = ITEMS[actor.equipment.mainHand ?? ''];
   const resistance = resistanceText(attributes.resistances);
+  const identity = actorIdentity(state, actor.id);
   const learned = [
     { label: '武技', ids: actor.skills ?? [] },
     { label: '法术', ids: actor.spells },
@@ -1015,6 +1025,11 @@ function ActorSheet({ actor, state, send, temporary }: Pick<PanelProps, 'state' 
           {arsenal && <div><dt>格挡率</dt><dd>{Math.round(attributes.block * 100)}%</dd></div>}
         </dl>
         {resistance && <p className="facility-meta">{resistance}</p>}
+        {identity && state.politics && <p className="facility-meta">
+          <span>{state.politics.cultures[identity.cultureId]?.name}</span>
+          <span>{state.politics.countries[identity.citizenshipId]?.name}公民</span>
+          {Object.keys(identity.memberships).map(id => <span key={id}>{state.politics?.factions[id]?.name}</span>)}
+        </p>}
         <p className="facility-meta">
           <span>疲劳 {actor.fatigue} / 100</span>
           <span>经验 {actor.lifetimeXP}</span>
@@ -1035,7 +1050,7 @@ function ActorSheet({ actor, state, send, temporary }: Pick<PanelProps, 'state' 
           {SLOTS.map(slot => {
             const item = ITEMS[actor.equipment[slot] ?? ''];
             const reserved = slot === 'offHand' && mainHand?.twoHanded;
-            const itemSource = item ? NODES[state.relics?.[item.id]?.sourceNodeId ?? '']?.name : undefined;
+            const itemSource = item ? worldNode(state, state.relics?.[item.id]?.sourceNodeId ?? '')?.name : undefined;
             return (
               <div className="facility-gear-slot" key={slot}>
                 <div className="facility-info">
@@ -1170,7 +1185,7 @@ function FallenCompanions({ state, send, confirm }: Pick<PanelProps, 'state' | '
             })}>带走遗体</Action>}
             {!estate.buried && <Action tone="quiet" reason={estate.burialReason} onClick={() => confirm({
               title: `安葬${estate.name}`,
-              text: `在${NODES[state.location.nodeId].name}安葬旅伴，未领取的财物会留在墓旁。`,
+              text: `在${worldNode(state, state.location.nodeId).name}安葬旅伴，未领取的财物会留在墓旁。`,
               warning: burialWarning,
               label: '确认安葬',
               run: () => send({ type: 'BURY_FALLEN', npcId: estate.npcId }),
@@ -1208,7 +1223,7 @@ function Party({ state, send, confirm }: PanelProps) {
             const category = itemCategory(item);
             const requirements = requirementsText(item.requirements);
             const occupiedOffHand = item.twoHanded ? ITEMS[actor.equipment.offHand ?? ''] : undefined;
-            const itemSource = NODES[state.relics?.[item.id]?.sourceNodeId ?? '']?.name;
+            const itemSource = worldNode(state, state.relics?.[item.id]?.sourceNodeId ?? '')?.name;
             const itemLocked = state.settings.expandedArsenal === false && item.rarity ? '请先启用扩展战斗' : undefined;
             return (
               <div className="facility-item-row" key={item.id}>

@@ -1,19 +1,32 @@
-import { BALANCE, edgeBetween, NODES, shortestPath } from '../content/catalog'
+import { BALANCE } from '../content/catalog'
 import { creatureProfile, rollEncounter } from '../content/ecology'
 import { personalGold, setPersonalGold } from '../core/party-property'
 import { moveQuestGuests } from '../core/quest-guests'
 import { clamp, countItem, log, random, REGION_NAME, removeItem, town } from '../core/shared'
 import { advanceTime } from '../core/time'
 import type { GameState, ID, Segment } from '../core/types'
+import { worldEdge, worldNode, worldShortestPath } from '../world/access'
 import { startCombat } from './combat'
+import { borderQuote, borderRestriction, settleBorder, wantedAt } from './law'
 import { canPayShared, payShared, rewardParticipants } from './party-rewards'
+import { countryAt } from './politics'
 import { finishEscort, nextEscortQuest, offerNightWatcher } from './quests'
+import { townConditions, worldRoadRisk } from './world-events'
 
 export function travelQuote(state: GameState, nodeId: ID) {
-  const plan = shortestPath(state.location.nodeId, nodeId)
+  const origin = state.location.nodeId
+  const accessible = worldShortestPath(state, origin, nodeId, state.politics ? (from, to) => !borderRestriction(state, from, to) : undefined)
+  const plan = accessible ?? worldShortestPath(state, origin, nodeId)
   if (!plan) return null
   const perPersonGold = Math.floor((state.travelRemainder + plan.hours) / BALANCE.time.hoursPerDay) * BALANCE.travel.goldPerPersonDay
-  return { ...plan, gold: perPersonGold * rewardParticipants(state).length, perPersonGold }
+  const crossings = plan.path.slice(1).map((to, index) => borderQuote(state, plan.path[index], to))
+  const borderGold = crossings.reduce((sum, border) => sum + border.duty, 0)
+  const blocked = accessible ? undefined : crossings.find(border => border.blocked)?.blocked
+  const risk = plan.path.slice(1).reduce((total, to, index) => {
+    const from = plan.path[index]
+    return total + (1 - total) * worldRoadRisk(state, from, to, worldEdge(state, from, to)?.risk ?? 0)
+  }, 0)
+  return { ...plan, risk, borderGold, blocked, gold: perPersonGold * rewardParticipants(state).length + borderGold, perPersonGold }
 }
 
 function spendRoadHours(state: GameState, hours: number) {
@@ -40,24 +53,25 @@ function spendRoadHours(state: GameState, hours: number) {
   }
 }
 
-export function roadEncounterDanger(from: ID, to: ID, risk: number) {
-  return Math.max(NODES[from].danger, NODES[to].danger,
+export function roadEncounterDanger(from: ID, to: ID, risk: number, state: Pick<GameState, 'world'> = {}) {
+  return Math.max(worldNode(state, from).danger, worldNode(state, to).danger,
     1 + BALANCE.travel.encounterRiskBands.filter(threshold => risk >= threshold).length)
 }
 
 function roadEncounter(state: GameState, from: ID, to: ID, risk: number): ID[] {
   if (state.settings.expandedArsenal === false) {
-    const highRisk = NODES[from].region === 'north' || NODES[to].region === 'north' || risk >= .29
+    const highRisk = worldNode(state, from).region === 'north' || worldNode(state, to).region === 'north' || risk >= .29
     const candidates = highRisk ? ['bandit', 'skeleton'] : ['rat', 'wolf']
     const count = random(state) < (highRisk ? 0.34 : 0.24) ? 2 : 1
     return Array.from({ length: count }, () => candidates[Math.floor(random(state) * candidates.length)])
   }
-  return rollEncounter(state, NODES[to].region, roadEncounterDanger(from, to, risk))
+  return rollEncounter(state, worldNode(state, to).region, roadEncounterDanger(from, to, risk, state))
 }
 
 function createSegment(state: GameState, from: ID, to: ID): Segment {
-  const edge = edgeBetween(from, to)!
-  const encounter = random(state) < edge.risk ? roadEncounter(state, from, to, edge.risk) : []
+  const edge = worldEdge(state, from, to)!
+  const risk = worldRoadRisk(state, from, to, edge.risk)
+  const encounter = random(state) < risk ? roadEncounter(state, from, to, risk) : []
   return { from, to, hours: edge.hours, elapsed: 0, encounter, resolved: false }
 }
 
@@ -69,22 +83,23 @@ export function peacefulPassage(state: GameState, enemies: ID[]) {
 }
 
 export function startTravel(state: GameState, destination: ID) {
-  if (!NODES[destination]) return '地图上没有这个地点。'
+  if (!worldNode(state, destination)) return '地图上没有这个地点。'
   if (state.location.kind === 'dungeon' && state.location.floor) return '请先回到迷宫外。'
   if (state.travel && state.travel.paused !== 'town') return '请先处理当前路段。'
   if (destination === state.location.nodeId) return '你已经位于这里。'
   const plan = travelQuote(state, destination)
   if (!plan) return '当前没有可通行的道路。'
+  if (plan.blocked) return plan.blocked
   const current = state.dungeonState[state.location.nodeId]
   if (current) current.leftHour ??= state.worldHour
   const segments = plan.path.slice(1).map((to, index) => createSegment(state, plan.path[index], to))
   state.travel = { path: plan.path, segments, edgeIndex: 0, paused: 'road' }
-  log(state, 'TravelStarted', `启程前往${NODES[destination].name}。`, [destination])
+  log(state, 'TravelStarted', `启程前往${worldNode(state, destination).name}。`, [destination])
   runSegment(state)
 }
 
 function placeAt(state: GameState, nodeId: ID, arrived: boolean) {
-  const node = NODES[nodeId]
+  const node = worldNode(state, nodeId)
   state.location = { kind: node.kind, nodeId }
   moveQuestGuests(state, nodeId)
   if (!state.discovered.includes(nodeId)) state.discovered.push(nodeId)
@@ -119,17 +134,28 @@ function finishArrival(state: GameState) {
 }
 
 function arrive(state: GameState, segment: Segment) {
-  const node = NODES[segment.to]
+  const node = worldNode(state, segment.to)
+  const refused = settleBorder(state, segment.from, segment.to)
+  if (refused) {
+    log(state, 'BorderTurnedBack', `${refused} 队伍折返${worldNode(state, segment.from).name}。`, [segment.to])
+    spendRoadHours(state, segment.elapsed)
+    if (state.ending) return
+    placeAt(state, segment.from, true)
+    state.travel = undefined
+    return
+  }
   placeAt(state, node.id, true)
   if (node.kind === 'town') {
-    const wanted = state.wanted[node.region]
-    if (wanted >= 50 && !state.travel?.bypassGuard) {
-      state.guard = { region: node.region, from: segment.from, to: segment.to, hours: segment.hours }
+    const wanted = wantedAt(state, node.id)
+    const conditions = townConditions(state, node.id)
+    const interceptionThreshold = conditions && conditions.security < 25 ? 70 : 50
+    if (wanted >= interceptionThreshold && !state.travel?.bypassGuard) {
+      state.guard = { region: node.region, from: segment.from, to: segment.to, hours: segment.hours, countryId: countryAt(state, node.id)?.id }
       state.travel!.paused = 'guard'
       log(state, 'GuardIntercepted', `${node.name}的卫兵拦下了队伍。`)
       return
     }
-    if (wanted >= 20) log(state, 'WantedNotice', `${REGION_NAME[node.region]}仍有你的通缉记录（${wanted}）。`)
+    if (wanted >= 20) log(state, 'WantedNotice', `${countryAt(state, node.id)?.name ?? REGION_NAME[node.region]}仍有你的通缉记录（${wanted}）。`)
   }
   finishArrival(state)
 }
@@ -146,7 +172,7 @@ function runSegment(state: GameState) {
     segment.elapsed = stop
     if (encounter) {
       route.paused = 'encounter'
-      log(state, 'Encounter', `队伍在前往${NODES[segment.to].name}的半路遇到了拦截。`)
+      log(state, 'Encounter', `队伍在前往${worldNode(state, segment.to).name}的半路遇到了拦截。`)
       return
     }
   }
@@ -199,7 +225,7 @@ export function retreatTravel(state: GameState) {
   if (state.ending) return
   placeAt(state, segment.from, true)
   state.travel = undefined
-  log(state, 'TravelRetreated', `队伍折返${NODES[segment.from].name}。`)
+  log(state, 'TravelRetreated', `队伍折返${worldNode(state, segment.from).name}。`)
 }
 
 export function afterFine(state: GameState) {

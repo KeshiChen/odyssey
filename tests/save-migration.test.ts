@@ -104,9 +104,9 @@ describe('P0 与 P1 存档迁移', () => {
     const json = JSON.stringify(original);
     const first = loaded(json);
     expect(first).toEqual(loaded(json));
-    expect(first).toMatchObject({ schemaVersion: 3, contentVersion: '1.2.0', savedAt });
+    expect(first).toMatchObject({ schemaVersion: SCHEMA_VERSION, contentVersion: CONTENT_VERSION, savedAt });
     const state = first.state;
-    expect(state.schemaVersion).toBe(3);
+    expect(state.schemaVersion).toBe(SCHEMA_VERSION);
     expect(state.worldHour).toBe(292);
     expect(state.rngState).toBe(original.state.rngState);
     const { equipment: oldEquipment, ...oldPlayer } = original.state.player;

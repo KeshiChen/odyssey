@@ -1,6 +1,7 @@
 import { random } from '../core/shared'
 import type { Enemy, GameState, ID, Region } from '../core/types'
-import { DUNGEON_LAYOUTS, ENEMIES, NODES, REGIONS, SKILLS } from './catalog'
+import { DUNGEON_LAYOUTS, ENEMIES, REGIONS, SKILLS } from './catalog'
+import { worldNode } from '../world/access'
 import encounterData from './encounters.json'
 
 export type CreatureFamily = keyof typeof encounterData.families | 'unknown'
@@ -127,8 +128,9 @@ export function rollEncounter(state: GameState, region: Region, danger: number):
 }
 
 export function rollDungeonEncounter(state: GameState, nodeId: ID, floor: number): ID[] {
-  const node = NODES[nodeId]
+  const node = worldNode(state, nodeId)
   if (node?.kind !== 'dungeon' || !Number.isInteger(floor) || floor < 1 || floor > (node.floors ?? 0)) return []
+  if (state.world) return rollEncounter(state, node.region, node.danger + Math.floor((floor - 1) / 2))
   const entries = dungeons.get(nodeId)?.[floor - 1]
   return entries ? rollWeighted(state, entries) : rollEncounter(state, node.region, node.danger)
 }

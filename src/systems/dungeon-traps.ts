@@ -1,8 +1,9 @@
-import { BALANCE, NODES } from '../content/catalog'
+import { BALANCE } from '../content/catalog'
 import { endLife } from '../core/ending'
 import { questGuests } from '../core/quest-guests'
 import { clamp, log, party } from '../core/shared'
 import type { Actor, DungeonProgress, GameState, Region } from '../core/types'
+import { worldNode } from '../world/access'
 
 interface TrapSite {
   nodeId: string
@@ -18,14 +19,14 @@ const trapSigns: Record<Region, string> = {
   south: '浮砂中露出一角下陷的石纹',
 }
 
-export function trapSign(nodeId: string) {
-  return trapSigns[NODES[nodeId].region]
+export function trapSign(region: Region) {
+  return trapSigns[region]
 }
 
-function trapDamage(nodeId: string) {
+function trapDamage(state: GameState, nodeId: string) {
   const { trapDamage, trapBaseDamage, trapDamagePerDanger } = BALANCE.dungeon
-  return (trapDamage as Record<string, number>)[nodeId] ??
-    trapBaseDamage + trapDamagePerDanger * NODES[nodeId].danger
+  return (!state.world ? (trapDamage as Record<string, number>)[nodeId] : undefined) ??
+    trapBaseDamage + trapDamagePerDanger * worldNode(state, nodeId).danger
 }
 
 export function trapDisarmQuote(state: GameState, nodeId: string) {
@@ -35,10 +36,10 @@ export function trapDisarmQuote(state: GameState, nodeId: string) {
     (best, actor) => !best || aptitude(actor) > aptitude(best) ? actor : best, undefined,
   )
   if (!operator) return
-  const danger = NODES[nodeId].danger
+  const danger = worldNode(state, nodeId).danger
   const chance = clamp(0.31 + 0.02 * (aptitude(operator) - 20) - 0.07 * (danger - 1), 0.15, 0.95)
   return {
-    actorId: operator.id, actorName: operator.name, chance, damage: trapDamage(nodeId),
+    actorId: operator.id, actorName: operator.name, chance, damage: trapDamage(state, nodeId),
     experience: 4 + 2 * danger, hours: BALANCE.time.dungeonMove,
   }
 }
@@ -52,9 +53,9 @@ export function spendTrap(site: TrapSite) {
 
 export function triggerTrap(state: GameState, site: TrapSite, opener?: string) {
   if (!spendTrap(site)) return
-  const damage = Math.min(state.player.hp, trapDamage(site.nodeId))
+  const damage = Math.min(state.player.hp, trapDamage(state, site.nodeId))
   state.player.hp -= damage
   const cause = opener ? `${opener}拆解失败，机关突然弹动` : '脚下的石面骤然错开，触发了机关'
   log(state, 'DungeonTrap', `${cause}。${state.player.name}失去 ${damage} 点生命，机关已经触发。`, [site.nodeId, state.player.id])
-  if (state.player.hp === 0) endLife(state, 'death', `在${NODES[site.nodeId].name}的机关中倒下。`)
+  if (state.player.hp === 0) endLife(state, 'death', `在${worldNode(state, site.nodeId).name}的机关中倒下。`)
 }

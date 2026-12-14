@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { BookOpen, ChevronRight, Clock3, Compass, Crown, Flame, HeartHandshake, MapPin, Sparkles, X } from 'lucide-react'
-import { NODES } from '../content/catalog'
+import { worldNode } from '../world/access'
 import { deadlineConflicts, durationText } from '../core/shared'
 import type { Dispatch, GameState, ID } from '../core/types'
 import { storyEvents, storyTrails, type StoryChoice, type StoryEvent } from '../systems/stories'
@@ -92,7 +92,7 @@ export function StoryJournal({ state, onLocate }: { state: GameState; onLocate?:
     <ul className="story-list">
       {trails.map(trail => {
         const nodeId = trail.nodeId
-        const place = nodeId && NODES[nodeId]
+        const place = nodeId && worldNode(state, nodeId)
         const Icon = ICONS[trail.story]
         return <li className="story-trail" key={trail.id}>
           <Icon size={20} aria-hidden="true" />

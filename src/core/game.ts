@@ -1,12 +1,13 @@
-import { BALANCE, ENEMIES, ITEMS, NODES, NPC_TEMPLATES, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog'
+import { BALANCE, ENEMIES, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog'
 import { actCombat, setCombatAutoBattle, startCombat, tickCombat } from '../systems/combat'
 import { disarmTrap, enterDungeon, interactDungeon, isDungeonBoss, moveDungeon, observeDungeon, resolveDungeonCombat } from '../systems/dungeon'
 import { dungeonEnemyProfile } from '../systems/dungeon-depth'
 import { addChild, inherit, newDynasty } from '../systems/dynasty'
-import { abstractCrime, adjustAlignment, adjustReputation, canUseBlackMarket, changeWanted, payFine } from '../systems/law'
+import { abstractCrime, adjustAlignment, adjustReputation, canUseBlackMarket, changeWanted, clearWanted, payFine, wantedAt } from '../systems/law'
 import { houseCommand, initializeLifespans, loseCompanion, registerInteraction } from '../systems/life'
 import { buryFallenCompanion, carryFallenCompanion, recoverFallenEstate } from '../systems/party-estates'
 import { awardLoot, goldShareText, lootAwardText, shareGold } from '../systems/party-rewards'
+import { countryAt, initializePolitics, runFactionAction } from '../systems/politics'
 import { claimCaptureLoot, takeCaptureAssets } from '../systems/quest-capture'
 import {
   abandonQuest, acceptQuest, actQuestObjective, completeRescuesAtExit, declineChain, declineNightWatcher, deliverQuest,
@@ -14,11 +15,12 @@ import {
 } from '../systems/quests'
 import { chooseStory, getLifeRumor, resolveStoryBattle } from '../systems/stories'
 import { afterEscortBattle, afterFine, afterTravelBattle, continueTravel, peaceTravel, retreatTravel, startTravel } from '../systems/travel'
+import { facilityUnavailable, initializeWorldSimulation, recordTownTrade, relieveTown, townConditions } from '../systems/world-events'
 import {
   actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, itemStock,
   log, npcIsLocal, party, random, removeItem, restCost, STATS, STAT_NAME, town, trapTrainingQuote,
 } from './shared'
-import { itemPrice } from './economy'
+import { itemPrice, marketTransactionTax } from './economy'
 import { endLife } from './ending'
 import { changeEquipment, fieldItemError, fieldItemGains, itemSlot } from './equipment'
 import { personalGold, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
@@ -26,11 +28,18 @@ import { questGuests } from './quest-guests'
 import { skillLearningError } from './skill-learning'
 import { advanceTime, refillMarkets } from './time'
 import { trainingPlan } from './training'
+import { worldNode, worldResidents } from '../world/access'
+import { generateWorld } from '../world/generation'
+import { randomStream, streamSeed } from '../world/generation-rng'
+import type { WorldSize } from '../world/world-types'
 import type { Actor, Command, Facility, GameState, HistoryEvent, ID, NPC, Region } from './types'
 
 export { advanceTime }
 
-export interface CreateOptions { name: string; origin: ID; gender?: string; appearance?: string; seed?: number; permadeath?: boolean }
+export interface CreateOptions {
+  name: string; origin: ID; gender?: string; appearance?: string; seed?: number; permadeath?: boolean
+  worldMode?: 'classic' | 'random'; worldSize?: WorldSize; worldSeed?: number; dynamicWorld?: boolean
+}
 
 function makeActor(id: ID, name: string, originId: ID, gender: string, appearance: string, age: number): Actor {
   const origin = ORIGINS[originId]
@@ -49,11 +58,16 @@ function makeActor(id: ID, name: string, originId: ID, gender: string, appearanc
 export function newGame(options: CreateOptions): GameState {
   const name = options.name.trim()
   if (!name || [...name].length > 20 || !ORIGINS[options.origin]) throw new Error('请输入 1–20 字的姓名并选择有效出身。')
-  const seed = (options.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0 || 0x91e10da5
-  const { nodeId, gold, age, potion } = BALANCE.start
+  if (options.worldSeed !== undefined && (!Number.isInteger(options.worldSeed) || options.worldSeed < 0 || options.worldSeed > 0xffffffff)) {
+    throw new Error('世界种子须为 0 到 4294967295 之间的整数。')
+  }
+  const seed = (options.seed ?? options.worldSeed ?? crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0 || 0x91e10da5
+  const world = options.worldMode === 'random' ? generateWorld(options.worldSeed ?? seed, options.worldSize ?? 'standard') : undefined
+  const { gold, age, potion } = BALANCE.start
+  const nodeId = world?.startNodeId ?? BALANCE.start.nodeId
   const regional = () => Object.fromEntries(Object.keys(REGIONS).map(region => [region, 0])) as Record<Region, number>
   const state: GameState = {
-    schemaVersion: 3, seed, rngState: seed, worldHour: 0, gold,
+    schemaVersion: BALANCE.schemaVersion as GameState['schemaVersion'], seed, rngState: seed, worldHour: 0, gold,
     player: makeActor('player', name, options.origin, options.gender ?? '未说明', options.appearance ?? '旅人', age),
     npcs: {}, partyIds: [], inventory: { potion }, questItems: {}, alignment: 0,
     regionalReputation: regional(), wanted: regional(), debts: {},
@@ -63,19 +77,31 @@ export function newGame(options: CreateOptions): GameState {
     houses: {}, settings: { permadeath: options.permadeath ?? false, autoBattleIds: [], expandedArsenal: true },
     dynasty: newDynasty(),
   }
+  if (world) state.world = world
+  else if (options.worldMode === 'random') state.settings.worldFallback = true
   seedResidents(state)
   initializeLifespans(state)
+  if (options.dynamicWorld !== undefined || options.worldMode !== undefined) {
+    state.settings.dynamicWorld = options.dynamicWorld ?? true
+  }
+  if (state.settings.dynamicWorld) {
+    initializePolitics(state)
+    initializeWorldSimulation(state)
+  }
   refillMarkets(state)
   refreshOffers(state)
-  log(state, 'LifeBegan', `${name}十八岁，在溪桥村开始了旅途。`, ['player'])
-  log(state, 'Rumor', '启程 · 失踪多年的导师留下一枚磨钝的铜纽扣；村里有人说，最后一次见到他是在北方。')
+  log(state, 'LifeBegan', `${name}十八岁，在${worldNode(state, nodeId).name}开始了旅途。`, ['player'])
+  if (state.settings.worldFallback) log(state, 'WorldGenerationFallback', '此种子的随机地图未通过通行和起点验证，旅途将在经典地图开始。')
+  log(state, 'Rumor', world ? `启程 · 酒馆掌柜准备了一封送往${worldNode(state, world.starterDelivery.targetNodeId).name}的信。沿途的商路适合第一次出门。` :
+    '启程 · 失踪多年的导师留下一枚磨钝的铜纽扣；村里有人说，最后一次见到他是在北方。')
   return state
 }
 
 function seedResidents(state: GameState) {
-  for (const template of Object.values(NPC_TEMPLATES)) {
-    const age = 20 + Math.floor(random(state) * 32)
-    const gold = 25 + Math.floor(random(state) * 41)
+  for (const template of Object.values(worldResidents(state))) {
+    const roll = state.world ? randomStream(streamSeed(state.world.streamSeeds.residents, template.id)) : () => random(state)
+    const age = 20 + Math.floor(roll() * 32)
+    const gold = 25 + Math.floor(roll() * 41)
     if (state.npcs[template.id]) continue
     const base = makeActor(template.id, template.name, template.origin, template.gender, '旅人', age)
     base.birthHour += state.worldHour
@@ -101,6 +127,7 @@ function requireFacility(state: GameState, facility: Facility) {
   if (state.location.kind !== 'town') return '需要先抵达城镇。'
   if (!town(state).facilities.includes(facility)) return '这座城镇没有这个设施。'
   if (facility === 'blackmarket' && !canUseBlackMarket(state)) return '黑市入口还没有向你开放。'
+  return facilityUnavailable(state, state.location.nodeId, facility)
 }
 
 function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_ITEM' | 'SELL_ITEM' }>) {
@@ -112,9 +139,11 @@ function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_IT
   if (type === 'BUY_ITEM' && state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
   const stockId = market ?? state.location.nodeId
   const stock = state.marketState[stockId]
+  const direction = type === 'BUY_ITEM' ? 'buy' : 'sell'
+  const price = itemPrice(state, itemId, direction, state.location.nodeId, market)
+  const tax = marketTransactionTax(state, itemId, direction, state.location.nodeId, market)
   if (type === 'BUY_ITEM') {
     if (!stock || itemStock(state, itemId, stockId) <= 0) return '这件物品已经缺货。'
-    const price = itemPrice(state, itemId, 'buy', state.location.nodeId, market)
     if (state.gold < price) return '金币不足。'
     if (!addItem(state, itemId)) return '背包已满或达到该物品的携带上限。'
     state.gold -= price
@@ -122,11 +151,13 @@ function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_IT
     log(state, 'ItemBought', `购入${item.name}，花费 ${price} G。`, [itemId])
   } else {
     if (!removeItem(state, itemId)) return '背包中没有这件物品，已装备物品请先卸下。'
-    const price = itemPrice(state, itemId, 'sell', state.location.nodeId, market)
     state.gold += price
     if (stock && itemId in stock) stock[itemId]++
     log(state, 'ItemSold', `卖出${item.name}，获得 ${price} G。`, [itemId])
   }
+  const country = countryAt(state, state.location.nodeId)
+  if (tax && country) country.treasury += tax
+  if (!market) recordTownTrade(state, state.location.nodeId, price)
 }
 
 function equip(state: GameState, command: Extract<Command, { type: 'EQUIP_ITEM' | 'UNEQUIP_ITEM' }>) {
@@ -295,7 +326,8 @@ function learn(state: GameState, skillId: ID, actorId?: ID) {
 }
 
 export function detentionHours(state: GameState) {
-  return state.guard ? 24 * Math.max(1, Math.ceil(state.wanted[state.guard.region] / 20)) : 0
+  const guard = state.guard
+  return guard ? 24 * Math.max(1, Math.ceil(wantedAt(state, guard.to, guard.countryId) / 20)) : 0
 }
 
 function serveDetention(state: GameState) {
@@ -304,8 +336,7 @@ function serveDetention(state: GameState) {
   if (!guard || !hours) return '当地没有正在处理的卫兵拦截。'
   advanceTime(state, hours)
   if (state.ending) return
-  state.wanted[guard.region] = 0
-  delete state.lastWanted[guard.region]
+  clearWanted(state, guard.region, guard.to, guard.countryId)
   log(state, 'DetentionServed', `在${town(state).name}接受 ${durationText(hours)}拘押后获释。违约债仍可缴清。`)
   afterFine(state)
 }
@@ -386,7 +417,7 @@ function finishBattle(state: GameState) {
     const depth = (source.type === 'dungeon' || source.type === 'quest') && state.location.kind === 'dungeon' ? state.location.floor : undefined
     const defeated = enemies.filter(unit => unit.enemyId && unit.hp <= 0 && !unit.fled && !unit.summoned)
       .map(unit => dungeonEnemyProfile(ENEMIES[unit.enemyId!], depth))
-    const bossProgress = source.type === 'dungeon' && isDungeonBoss(source.nodeId, source.entityId, state.seed)
+    const bossProgress = source.type === 'dungeon' && isDungeonBoss(source.nodeId, source.entityId, state.seed, state.world)
       ? state.dungeonState[source.nodeId] : undefined
     for (const enemy of defeated) {
       earnedGold += enemy.gold
@@ -419,7 +450,7 @@ function finishBattle(state: GameState) {
     log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${earnedXP} 潜能。${shares.length ? `分账 ${goldShareText(shares)}。` : ''}${drops.length ? `战利品 ${drops.join('、')}。` : ''}` : victoryText,
       [...defeated.map(enemy => enemy.id), ...enemies.flatMap(unit => unit.npcId && unit.hp === 0 && !unit.fled ? [unit.npcId] : [])])
     if (names && bossProgress && source.type === 'dungeon') {
-      log(state, 'BossDefeated', `在${NODES[source.nodeId].name}击败首领${defeated.map(enemy => enemy.name).join('、')}。`, defeated.map(enemy => enemy.id))
+      log(state, 'BossDefeated', `在${worldNode(state, source.nodeId).name}击败首领${defeated.map(enemy => enemy.name).join('、')}。`, defeated.map(enemy => enemy.id))
     }
     markHuntWins(state, defeated.map(enemy => enemy.id), source.type === 'dungeon' ? source.questId : undefined)
     for (const id of [...state.partyIds]) {
@@ -467,7 +498,8 @@ function finishBattle(state: GameState) {
       if (outcome === 'surrender') serveDetention(state)
       else if (outcome === 'escape') retreatTravel(state)
       else if (state.guard) {
-        changeWanted(state, state.guard.region, outcome === 'victory' ? 25 : -20)
+        const guard = state.guard
+        changeWanted(state, guard.region, outcome === 'victory' ? 25 : -20, guard.to, guard.countryId)
         afterFine(state)
       }
       break
@@ -494,6 +526,8 @@ function execute(state: GameState, command: Command): string | undefined {
   const road = state.location.kind === 'travel'
   if (road && !['CONTINUE_TRAVEL', 'RETREAT_TRAVEL', 'PEACE_TRAVEL'].includes(type)) return '请先处理当前路段。'
   switch (type) {
+    case 'FACTION_ACTION': return runFactionAction(state, command.factionId, command.action, advanceTime)
+    case 'TOWN_RELIEF': return relieveTown(state, state.location.nodeId, command.mode, advanceTime)
     case 'ADD_CHILD': return addChild(state, command.name, command.origin)
     case 'SUCCEED': return inherit(state, command.childId, advanceTime)
     case 'TRAVEL_TO': return startTravel(state, command.nodeId)
@@ -554,8 +588,11 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'COURT':
     case 'PROPOSE':
     case 'SEPARATE':
-    case 'DIVINE':
       return houseCommand(state, command, advanceTime)
+    case 'DIVINE': {
+      const error = requireFacility(state, 'temple')
+      return error ?? houseCommand(state, command, advanceTime)
+    }
     case 'LIFE_RUMOR': return purchaseRumor(state)
     case 'HELP_STRANGER': return helpStranger(state)
     case 'STORY_CHOICE': return chooseStory(state, command.id, command.choice, (kind, reason, title) => endLife(state, kind, reason, title))
@@ -570,9 +607,13 @@ function execute(state: GameState, command: Command): string | undefined {
       log(state, 'ArsenalEnabled', '启用了扩展装备、技能与敌人生态。')
       return
     case 'GUARD_DETENTION': return serveDetention(state)
-    case 'GUARD_BATTLE':
+    case 'GUARD_BATTLE': {
       if (!state.guard) return '当前没有卫兵拦截。'
-      return startCombat(state, state.wanted[state.guard.region] >= 80 ? ['guard', 'guard'] : ['guard'], { type: 'guard' })
+      const nodeId = state.guard.to
+      const garrison = townConditions(state, nodeId)?.garrisonStrength ?? 50
+      const guards = wantedAt(state, nodeId, state.guard.countryId) >= 80 && garrison >= 35 ? ['guard', 'guard'] : ['guard']
+      return startCombat(state, guards, { type: 'guard' })
+    }
     case 'PAY_FINE': {
       const error = payFine(state)
       if (!error) afterFine(state)
@@ -584,11 +625,11 @@ function execute(state: GameState, command: Command): string | undefined {
       return error
     }
     case 'AID':
-      if (state.location.kind !== 'town' || state.location.nodeId !== 'home' || state.eventFlags.homeAid || state.gold >= 5 || countItem(state, 'potion')) return '当前不符合溪桥村的一次性补给条件。'
+      if (state.location.kind !== 'town' || state.location.nodeId !== (state.world?.startNodeId ?? BALANCE.start.nodeId) || state.eventFlags.homeAid || state.gold >= 5 || countItem(state, 'potion')) return '当前不符合出生城镇的一次性补给条件。'
       if (!addItem(state, 'potion')) return '请为补给腾出一格背包。'
       state.eventFlags.homeAid = true
       state.gold += 10
-      log(state, 'AidReceived', '溪桥村为你提供了 10 G 和一瓶治疗药。')
+      log(state, 'AidReceived', `${town(state).name}为你提供了 10 G 和一瓶治疗药。`)
       return
     case 'WAIT':
       if (state.location.kind !== 'town' || !Number.isInteger(command.days) || command.days < 1 || command.days > BALANCE.time.maxWaitDays) return '请在城镇等待 1–30 天。'
@@ -606,14 +647,18 @@ export type CommandResult = { ok: true; state: GameState; events: HistoryEvent[]
 
 export function dispatch(previous: GameState, command: Command): CommandResult {
   if (previous.ending && command.type !== 'SUCCEED') return { ok: false, error: '这段人生已经写下了结局。' }
-  const state = structuredClone(previous)
+  // The generated map is static. Keep its route cache between actions, including combat ticks.
+  const { world, ...mutable } = previous
+  const state: GameState = structuredClone(mutable)
+  if (world) state.world = world
   const error = execute(state, command)
   if (error) return { ok: false, error }
   const events = state.history.slice(previous.history.length)
   const safe = !state.travel && !state.combat && !state.guard
   const autosave = safe && (Boolean(previous.travel || previous.combat || state.ending) ||
+    (command.type === 'WAIT' && state.settings.dynamicWorld !== undefined) ||
     ['REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
-      'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN',
+      'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN', 'FACTION_ACTION', 'TOWN_RELIEF',
       'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
     events.some(event => event.type === 'Arrived' || event.type === 'BattleWon' || event.type === 'BattleEscaped' || event.type === 'BossLootRecovered'))
   return { ok: true, state, events, autosave }

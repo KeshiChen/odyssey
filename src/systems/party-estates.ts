@@ -1,4 +1,5 @@
-import { ITEMS, NODES } from '../content/catalog'
+import { ITEMS } from '../content/catalog'
+import { worldNode } from '../world/access'
 import { addItem, changeAffinity, countItem, hasBagSpace, log } from '../core/shared'
 import type { FallenCompanion, GameState, ID, Location, NPC, Slot } from '../core/types'
 import { adjustAlignment } from './law'
@@ -6,16 +7,16 @@ import { adjustAlignment } from './law'
 const recoveryCost = { moral: 5, affinity: 4 }
 const fieldBurialCost = { moral: 3, affinity: 2 }
 
-function settledLocation(location: Location): Location {
+function settledLocation(state: GameState, location: Location): Location {
   return location.kind === 'travel'
-    ? { kind: NODES[location.nodeId].kind, nodeId: location.nodeId }
+    ? { kind: worldNode(state, location.nodeId).kind, nodeId: location.nodeId }
     : { ...location }
 }
 
 export function recordFallenCompanion(state: GameState, npc: NPC) {
   if (npc.status !== 'party' || !state.partyIds.includes(npc.id)) return
   const records = state.fallenCompanions ??= {}
-  records[npc.id] ??= { place: settledLocation(state.location) }
+  records[npc.id] ??= { place: settledLocation(state, state.location) }
 }
 
 export function settleCarriedRemains(state: GameState) {
@@ -28,10 +29,10 @@ export function settleCarriedRemains(state: GameState) {
   }
 }
 
-function describeSite(record: FallenCompanion) {
+function describeSite(state: GameState, record: FallenCompanion) {
   if (record.carried) return '随队安置中'
   const { nodeId, floor, x, y } = record.place
-  const name = NODES[nodeId].name
+  const name = worldNode(state, nodeId).name
   return floor === undefined ? name : `${name} · 地下 ${floor} 层 · (${x! + 1}, ${y! + 1})`
 }
 
@@ -42,7 +43,7 @@ function availableHere(state: GameState, record: FallenCompanion) {
   const { place } = record
   if (record.carried || (state.location.kind === place.kind && state.location.nodeId === place.nodeId && state.location.floor === place.floor &&
       state.location.x === place.x && state.location.y === place.y)) return
-  return `请前往${describeSite(record)}。`
+  return `请前往${describeSite(state, record)}。`
 }
 
 function estateAssets(npc: NPC) {
@@ -70,7 +71,7 @@ function estateView(state: GameState, npcId: ID) {
   })
   const empty = !npc.gold && !assets.length
   return {
-    npcId, name: npc.name, site: describeSite(record), gold: npc.gold, assets,
+    npcId, name: npc.name, site: describeSite(state, record), gold: npc.gold, assets,
     buried: Boolean(record.buriedAt), carried: Boolean(record.carried),
     recoveryReason: unavailable ?? (empty ? '遗物已全部收取。' : roomForGold || roomForItems ? undefined : '没有空间再收取遗物。'),
     carryReason: unavailable ?? (record.buriedAt ? '旅伴已经安葬。' : record.carried ? '旅伴已随队安置。' : undefined),
@@ -161,5 +162,5 @@ export function buryFallenCompanion(state: GameState, npcId: ID) {
   const inTown = state.location.kind === 'town'
   if (!inTown) applyEstateCost(state, fieldBurialCost, '就地安葬旅伴')
   const scene = inTown ? '安置了墓地，与旅伴郑重道别' : '在近旁垒起一座石冢，草草安葬了旅伴'
-  log(state, 'FallenCompanionBuried', `你在${NODES[nodeId].name}${scene}${estate.name}。`, [npcId, nodeId])
+  log(state, 'FallenCompanionBuried', `你在${worldNode(state, nodeId).name}${scene}${estate.name}。`, [npcId, nodeId])
 }

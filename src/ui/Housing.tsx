@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Heart, House as HouseIcon, PackageOpen } from 'lucide-react'
-import { BALANCE, ITEMS, NODES } from '../content/catalog'
+import { worldNode } from '../world/access'
+import { BALANCE, ITEMS } from '../content/catalog'
 import { dateText, deadlineConflicts, hasBagSpace, npcIsLocal } from '../core/shared'
 import type { Dispatch, GameState, ID, NPC } from '../core/types'
 import { actorAge, courtshipBlocker, housePrice, LIFE_RULES, separationBlocker } from '../systems/life'
@@ -51,7 +52,7 @@ type Tab = keyof typeof TITLES
 
 function Property({ state, send, ask }: Props & { ask: (choice: ConfirmChoice) => void }) {
   const place = state.location.nodeId
-  const name = NODES[place].name
+  const name = worldNode(state, place).name
   const price = housePrice(state)
   const property = state.houses[place]
   const duration = BALANCE.time.rest
@@ -92,7 +93,7 @@ function Property({ state, send, ask }: Props & { ask: (choice: ConfirmChoice) =
         })}>购买住宅 · {price} G</HousingAction>
       </div>
     </article>}
-    {otherHomes.length > 0 && <p className="facility-meta">其他住宅 {otherHomes.map(id => NODES[id].name).join('、')}</p>}
+    {otherHomes.length > 0 && <p className="facility-meta">其他住宅 {otherHomes.map(id => worldNode(state, id).name).join('、')}</p>}
   </>
 }
 
@@ -143,10 +144,10 @@ function PartnerCard({ state, send, ask }: Props & { ask: (choice: ConfirmChoice
   const day = Math.floor(state.worldHour / BALANCE.time.hoursPerDay)
   const routeEnd = npc.activity?.path?.at(-1)
   const place = npc.status === 'party' ? '与你同行' :
-    npc.status === 'travel' && routeEnd ? `前往${NODES[routeEnd].name}途中` : NODES[npc.nodeId].name
+    npc.status === 'travel' && routeEnd ? `前往${worldNode(state, routeEnd).name}途中` : worldNode(state, npc.nodeId).name
   return <article className="facility-card">
     <div className="facility-card-head"><h3>{npc.name}</h3><span className="facility-badge">伴侣 · 好感 {npc.affinity}</span></div>
-    <p className="facility-meta">家庭住处 {NODES[relationship.nodeId].name} · {dateText(relationship.sinceHour)}结为伴侣</p>
+    <p className="facility-meta">家庭住处 {worldNode(state, relationship.nodeId).name} · {dateText(relationship.sinceHour)}结为伴侣</p>
     <p className="facility-meta">近况 {place} · 上次相处 {dateText(relationship.lastContactDay * BALANCE.time.hoursPerDay)}</p>
     {relationship.neglectedAtDay !== undefined && <p className="facility-notice">分别已久。见面交谈或在家一起留宿可以重新相处。</p>}
     <div className="facility-actions">
@@ -208,7 +209,7 @@ const TAB_ICONS = { home: HouseIcon, storage: PackageOpen, family: Heart }
 export function Housing({ state, send }: Props) {
   const [tab, setTab] = useState<Tab>('home')
   const [choice, ask] = useState<ConfirmChoice | null>(null)
-  const here = NODES[state.location.nodeId]
+  const here = worldNode(state, state.location.nodeId)
   return <section className="facility-panel housing-panel" aria-label={`${here.name}住宅`}>
     <div className="facility-tabs housing-tabs" role="group" aria-label="住宅事务">
       {(Object.keys(TITLES) as Tab[]).map(id => {

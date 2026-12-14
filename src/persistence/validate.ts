@@ -1,9 +1,14 @@
 import type { Actor, Descendant, DynastyArchive, GameState, LifeEnding, Location, NPC, Region } from '../core/types';
 import questTemplates from '../content/quest-templates.json';
-import { BALANCE, ITEMS, NODES, ORIGINS, REGIONS, SKILLS, SPELLS, edgeBetween } from '../content/catalog';
+import { BALANCE, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog';
 import { itemSlot } from '../core/equipment';
 import { maxStamina } from '../core/shared';
-import { DUNGEONS, dungeonFloor, isDungeonBoss, validateDungeonPosition } from '../systems/dungeon';
+import { dungeonLayouts, dungeonFloor, isDungeonBoss, validateDungeonPosition } from '../systems/dungeon';
+import { validatePolitics } from '../systems/politics';
+import { validateWorldSimulation } from '../systems/world-events';
+import { worldEdge, worldNodes } from '../world/access';
+import { validateWorldSnapshot } from '../world/generation';
+import type { WorldSnapshot } from '../world/world-types';
 
 type Fields = Record<string, unknown>;
 type LegacyRegion = Extract<Region, 'river' | 'north'>;
@@ -35,6 +40,7 @@ interface SaveRules {
   nodeIds?: ReadonlySet<string>;
   floorLimits?: Readonly<Record<string, number>>;
   reputationSizes: readonly number[];
+  world?: WorldSnapshot;
 }
 
 const forbiddenKeys = new Set(['__proto__', 'prototype', 'constructor']);
@@ -96,11 +102,11 @@ function integer(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): value 
 }
 
 function town(value: unknown, rules: SaveRules): boolean {
-  return node(value, rules) && NODES[value].kind === 'town';
+  return node(value, rules) && worldNodes(rules)[value].kind === 'town';
 }
 
 function node(value: unknown, rules: SaveRules): value is string {
-  return id(value) && Object.hasOwn(NODES, value) && (rules.nodeIds?.has(value) ?? true);
+  return id(value) && Object.hasOwn(worldNodes(rules), value) && (rules.nodeIds?.has(value) ?? true);
 }
 
 function itemType(value: string) {
@@ -108,7 +114,7 @@ function itemType(value: string) {
 }
 
 function floorLimit(nodeId: string, rules: SaveRules): number {
-  return rules.floorLimits?.[nodeId] ?? DUNGEONS[nodeId]?.length ?? 0;
+  return rules.floorLimits?.[nodeId] ?? dungeonLayouts(rules.world)[nodeId]?.length ?? 0;
 }
 
 function idList(value: unknown): value is string[] {
@@ -124,9 +130,9 @@ function location(value: unknown, seed: number, rules: SaveRules): boolean {
   if (value.kind === 'town') {
     return town(value.nodeId, rules) && value.floor === undefined && value.x === undefined && value.y === undefined;
   }
-  if (value.kind !== 'dungeon' || !Object.hasOwn(DUNGEONS, value.nodeId)) return false;
+  if (value.kind !== 'dungeon' || !Object.hasOwn(dungeonLayouts(rules.world), value.nodeId)) return false;
   if (value.floor !== undefined && !integer(value.floor, 1, floorLimit(value.nodeId, rules))) return false;
-  return validateDungeonPosition(value as Location, seed);
+  return validateDungeonPosition(value as Location, seed, rules.world);
 }
 
 function equipment(value: unknown, version: number): boolean {
@@ -170,7 +176,7 @@ function npcActivity(value: unknown, rules: SaveRules, travelingFrom?: string): 
   }
   const path = value.path;
   return (path === undefined || (idList(path) && path.every((point, index) =>
-    node(point, rules) && (index === 0 || !!edgeBetween(path[index - 1], point))))) &&
+    node(point, rules) && (index === 0 || !!worldEdge(rules, path[index - 1], point))))) &&
     (value.edgeIndex === undefined || integer(value.edgeIndex)) &&
     (value.arrivalHour === undefined || integer(value.arrivalHour));
 }
@@ -210,7 +216,7 @@ function quest(value: unknown, key: string, rules: SaveRules): boolean {
     (value.targetEntityId === undefined || id(value.targetEntityId)) &&
     (value.itemId === undefined || (id(value.itemId) && Boolean(itemType(value.itemId)))) &&
     (value.targetFloor === undefined ||
-      (id(value.targetNodeId) && Object.hasOwn(DUNGEONS, value.targetNodeId) &&
+      (id(value.targetNodeId) && Object.hasOwn(dungeonLayouts(rules.world), value.targetNodeId) &&
         integer(value.targetFloor, 1, floorLimit(value.targetNodeId, rules)))) &&
     integer(value.quantity, 1) && integer(value.risk, 1) && integer(value.progress) &&
     integer(value.offerExpiryHour) && integer(value.rewardGold) && integer(value.rewardXP) &&
@@ -233,35 +239,35 @@ function quest(value: unknown, key: string, rules: SaveRules): boolean {
 
 function debt(value: unknown, regions: ReadonlySet<string>): boolean {
   return fields(value) && id(value.regionId) && regions.has(value.regionId) && integer(value.amount, 1) &&
-    integer(value.createdHour) && flag(value.escalated);
+    integer(value.createdHour) && flag(value.escalated) && (value.countryId === undefined || id(value.countryId));
 }
 
-function dungeonCell(nodeId: string, key: string, seed: number, tile: string): boolean {
+function dungeonCell(nodeId: string, key: string, seed: number, tile: string, world?: WorldSnapshot): boolean {
   const match = /^(\d+):(\d+),(\d+)$/.exec(key);
   if (!match) return false;
   const [, floor, x, y] = match;
-  return dungeonFloor(nodeId, Number(floor), seed)?.rows[Number(y)]?.[Number(x)] === tile;
+  return dungeonFloor(nodeId, Number(floor), seed, world)?.rows[Number(y)]?.[Number(x)] === tile;
 }
 
 function dungeon(value: unknown, key: string, seed: number, rules: SaveRules): boolean {
-  if (!Object.hasOwn(DUNGEONS, key) || !fields(value)) return false;
+  if (!Object.hasOwn(dungeonLayouts(rules.world), key) || !fields(value)) return false;
   const maximum = floorLimit(key, rules);
   const validFloor = (floor: string) => String(Number(floor)) === floor && integer(Number(floor), 1, maximum);
   const validKey = (floor: string) => validFloor(floor) &&
-    Boolean(dungeonFloor(key, Number(floor), seed)?.rows.some(row => row.includes('K')));
+    Boolean(dungeonFloor(key, Number(floor), seed, rules.world)?.rows.some(row => row.includes('K')));
   const markerOnFloor = (marker: string) => validFloor(marker.split(':', 1)[0]);
   return dictionary(value.explored, (tiles, floor) => validFloor(floor) && idList(tiles)) &&
     dictionary(value.opened, flag) && dictionary(value.defeated, hour => integer(hour, -1)) &&
     (value.leftHour === undefined || integer(value.leftHour)) && integer(value.immuneSteps) &&
     (value.chestHours === undefined || dictionary(value.chestHours, (hour, marker) =>
-      integer(hour) && markerOnFloor(marker) && dungeonCell(key, marker, seed, 'C'))) &&
+      integer(hour) && markerOnFloor(marker) && dungeonCell(key, marker, seed, 'C', rules.world))) &&
     (value.keys === undefined || (idList(value.keys) && value.keys.every(validKey))) &&
     (value.traps === undefined || dictionary(value.traps, (used, marker) =>
-      flag(used) && markerOnFloor(marker) && dungeonCell(key, marker, seed, '^'))) &&
+      flag(used) && markerOnFloor(marker) && dungeonCell(key, marker, seed, '^', rules.world))) &&
     (value.doors === undefined || dictionary(value.doors, (opened, marker) =>
-      flag(opened) && markerOnFloor(marker) && dungeonCell(key, marker, seed, 'D'))) &&
+      flag(opened) && markerOnFloor(marker) && dungeonCell(key, marker, seed, 'D', rules.world))) &&
     (value.bossLoot === undefined || dictionary(value.bossLoot, (loot, marker) =>
-      /^\d+:\d+,\d+$/.test(marker) && markerOnFloor(marker) && isDungeonBoss(key, marker, seed) &&
+      /^\d+:\d+,\d+$/.test(marker) && markerOnFloor(marker) && isDungeonBoss(key, marker, seed, rules.world) &&
       Object.hasOwn(value.defeated as Fields, marker) && fields(loot) && Object.keys(loot).length > 0 &&
       dictionary(loot, (quantity, itemId) => Boolean(itemType(itemId)) && itemType(itemId) !== 'quest' &&
         integer(quantity, 1, ITEMS[itemId].stackLimit ?? BALANCE.economy.capacity))));
@@ -360,32 +366,34 @@ function validateLifeState(value: unknown, rules: SaveRules): value is Fields {
     flag(value.settings.permadeath) && idList(value.settings.autoBattleIds) &&
     new Set(value.settings.autoBattleIds).size === value.settings.autoBattleIds.length &&
     value.settings.autoBattleIds.every(id => (rules.version >= 3 && id === 'player') || Object.hasOwn(npcs, id)) &&
-    (value.settings.expandedArsenal === undefined || flag(value.settings.expandedArsenal));
+    (value.settings.expandedArsenal === undefined || flag(value.settings.expandedArsenal)) &&
+    (value.settings.worldFallback === undefined || flag(value.settings.worldFallback)) &&
+    (value.settings.dynamicWorld === undefined || flag(value.settings.dynamicWorld));
 }
 
 export function validateP1GameState(value: unknown): value is P1GameState {
   return validateLifeState(value, p1Rules);
 }
 
-function archive(value: unknown, startedHour: number, historyLength: number): value is DynastyArchive {
+function archive(value: unknown, startedHour: number, historyLength: number, rules: SaveRules): value is DynastyArchive {
   return fields(value) && integer(value.generation, 1) && id(value.lineageId) &&
-    actor(value.actor, currentRules) && ending(value.ending, currentEndingTypes) &&
+    actor(value.actor, rules) && ending(value.ending, currentEndingTypes) &&
     value.ending.hour <= startedHour && integer(value.historyStart, 0, historyLength) &&
     integer(value.historyEnd, value.historyStart, historyLength) && idList(value.discovered) &&
-    value.discovered.every(place => node(place, currentRules)) && integer(value.reported) &&
+    value.discovered.every(place => node(place, rules)) && integer(value.reported) &&
     integer(value.failed) && integer(value.gold) && integer(value.inheritedGold, 0, value.gold);
 }
 
-function descendant(value: unknown, worldHour: number, lineages: ReadonlySet<string>, npcs: Fields): value is Descendant {
+function descendant(value: unknown, worldHour: number, lineages: ReadonlySet<string>, npcs: Fields, rules: SaveRules): value is Descendant {
   return fields(value) && id(value.id) && text(value.name) && value.name === value.name.trim() &&
     value.name.length > 0 && [...value.name].length <= 20 && id(value.origin) &&
     Object.hasOwn(ORIGINS, value.origin) && integer(value.birthHour, 0, worldHour) &&
     id(value.parentId) && value.parentId !== value.id && lineages.has(value.parentId) &&
     id(value.coParentId) && value.coParentId !== value.id && Object.hasOwn(npcs, value.coParentId) &&
-    town(value.homeNodeId, currentRules);
+    town(value.homeNodeId, rules);
 }
 
-function dynasty(value: unknown, worldHour: number, historyLength: number, npcs: Fields): boolean {
+function dynasty(value: unknown, worldHour: number, historyLength: number, npcs: Fields, rules: SaveRules): boolean {
   if (!fields(value) || !integer(value.generation, 1) || !id(value.lineageId) ||
       !integer(value.startedHour, 0, worldHour) || !integer(value.historyStart, 0, historyLength) ||
       !Array.isArray(value.children) || !Array.isArray(value.archives) ||
@@ -394,7 +402,7 @@ function dynasty(value: unknown, worldHour: number, historyLength: number, npcs:
   const lineages = new Set([value.lineageId]);
   let lastArchiveEnd = 0;
   for (const [index, entry] of value.archives.entries()) {
-    if (!archive(entry, value.startedHour, historyLength) || entry.generation !== index + 1 ||
+    if (!archive(entry, value.startedHour, historyLength, rules) || entry.generation !== index + 1 ||
         lineages.has(entry.lineageId) || entry.historyStart < lastArchiveEnd ||
         entry.historyEnd > value.historyStart) return false;
     lineages.add(entry.lineageId);
@@ -403,30 +411,30 @@ function dynasty(value: unknown, worldHour: number, historyLength: number, npcs:
 
   const childIds = new Set<string>();
   for (const child of value.children) {
-    if (!descendant(child, worldHour, lineages, npcs) || childIds.has(child.id)) return false;
+    if (!descendant(child, worldHour, lineages, npcs, rules) || childIds.has(child.id)) return false;
     childIds.add(child.id);
   }
   if (value.generation > 1 && !childIds.has(value.lineageId)) return false;
   return value.archives.slice(1).every(entry => childIds.has(entry.lineageId));
 }
 
-function relics(value: unknown): boolean {
+function relics(value: unknown, rules: SaveRules): boolean {
   if (value === undefined) return true;
   const instanceIds = new Set<string>();
   return dictionary(value, (relic, itemId) => {
     if (!fields(relic) || relic.itemId !== itemId || !Object.hasOwn(ITEMS, itemId) || !ITEMS[itemId].unique ||
-        !id(relic.instanceId) || instanceIds.has(relic.instanceId) || !node(relic.sourceNodeId, currentRules)) return false;
+        !id(relic.instanceId) || instanceIds.has(relic.instanceId) || !node(relic.sourceNodeId, rules)) return false;
     instanceIds.add(relic.instanceId);
     return true;
   });
 }
 
-function fallenCompanions(value: unknown, state: GameState): boolean {
+function fallenCompanions(value: unknown, state: GameState, rules: SaveRules): boolean {
   if (value === undefined) return true;
   return dictionary(value, (record, npcId) => {
     const npc = state.npcs[npcId];
     if (!npc || npc.alive || npc.status !== 'dead' || npc.hp !== 0 || state.partyIds.includes(npcId)) return false;
-    return fields(record) && fields(record.place) && location(record.place, state.seed, currentRules) &&
+    return fields(record) && fields(record.place) && location(record.place, state.seed, rules) &&
       (record.carried === undefined || flag(record.carried)) &&
       (record.buriedAt === undefined || (record.carried !== true && record.buriedAt === record.place.nodeId));
   });
@@ -450,9 +458,18 @@ function uniqueRelicOwnership(state: GameState): boolean {
 }
 
 export function validateGameState(value: unknown): value is GameState {
-  if (!validateLifeState(value, currentRules) || !integer(value.worldHour) ||
+  if (!fields(value)) return false;
+  const world = value.world;
+  if (world !== undefined && !validateWorldSnapshot(world)) return false;
+  const rules = world === undefined ? currentRules : { ...currentRules, world };
+  if (!validateLifeState(value, rules) || !integer(value.worldHour) ||
       !Array.isArray(value.history) || !fields(value.npcs) ||
-      !dynasty(value.dynasty, value.worldHour, value.history.length, value.npcs) || !relics(value.relics)) return false;
+      !dynasty(value.dynasty, value.worldHour, value.history.length, value.npcs, rules) || !relics(value.relics, rules)) return false;
   const state = value as unknown as GameState;
-  return fallenCompanions(value.fallenCompanions, state) && uniqueRelicOwnership(state);
+  const simulationEnabled = state.settings.dynamicWorld ?? Boolean(world || state.settings.worldFallback || state.politics);
+  if (simulationEnabled !== Boolean(state.politics) || simulationEnabled !== Boolean(state.worldSimulation) ||
+      (world && state.settings.worldFallback)) return false;
+  return validatePolitics(state) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
+    debt.countryId === undefined || Object.hasOwn(state.politics?.countries ?? {}, debt.countryId)) &&
+    fallenCompanions(value.fallenCompanions, state, rules) && uniqueRelicOwnership(state);
 }

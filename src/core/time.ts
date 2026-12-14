@@ -1,23 +1,28 @@
-import { BALANCE, BLACK_MARKET, ITEMS, NODES } from '../content/catalog'
+import { BALANCE, BLACK_MARKET, ITEMS } from '../content/catalog'
 import { expireQuests, nextQuestBoundary, onNpcDeath, refreshOffers } from '../systems/quests'
 import { nextLawBoundary, updateLaw } from '../systems/law'
 import { advanceDescendants } from '../systems/dynasty'
 import { advanceAging, advanceNpcSchedules, nextNpcBoundary } from '../systems/life'
+import { ensurePoliticalIdentities, updatePoliticalResidence } from '../systems/politics'
 import { replenishPopulation } from '../systems/population'
+import { advanceWorldSimulation, townMarketFactors } from '../systems/world-events'
+import { worldNodes } from '../world/access'
+import { marketAssortment } from './economy'
 import { endLife } from './ending'
 import { log } from './shared'
 import type { GameState } from './types'
 
-const marketProfiles = Object.fromEntries(Object.values(NODES).filter(node => node.facilities.includes('shop')).map(node =>
-  [node.id, Object.values(ITEMS).filter(item => item.stock && (!item.towns || item.towns.includes(node.id)))],
-))
-
 export function refillMarkets(state: GameState, replenish = true) {
-  for (const [id, items] of Object.entries(marketProfiles)) {
-    const shop = state.marketState[id] ??= {}
-    for (const item of items) {
+  for (const node of Object.values(worldNodes(state))) {
+    if (!node.facilities.includes('shop')) continue
+    const shop = state.marketState[node.id] ??= {}
+    for (const [itemId, stock] of Object.entries(marketAssortment(state, node))) {
+      const item = ITEMS[itemId]
       if (state.settings.expandedArsenal === false && item.rarity) continue
-      if (replenish || shop[item.id] === undefined) shop[item.id] = Math.max(shop[item.id] ?? 0, item.stock!)
+      if (!replenish && shop[item.id] !== undefined) continue
+      const multiplier = townMarketFactors(state, node.id, item.id).stock
+      const target = Math.max(1, Math.floor(stock * multiplier))
+      shop[item.id] = multiplier < 1 ? target : Math.max(shop[item.id] ?? 0, target)
     }
   }
   const blackMarket = state.marketState.blackmarket ??= {}
@@ -39,6 +44,7 @@ export function advanceTime(state: GameState, hours: number, skipOfferRefresh = 
     expireQuests(state)
     advanceNpcSchedules(state)
     if (state.worldHour === midnight) {
+      advanceWorldSimulation(state)
       refillMarkets(state)
       if (!skipOfferRefresh) refreshOffers(state)
       if (midnight % (hoursPerDay * daysPerYear) === 0) {
@@ -49,8 +55,12 @@ export function advanceTime(state: GameState, hours: number, skipOfferRefresh = 
     if (state.worldHour === midnight) {
       advanceAging(state, id => onNpcDeath(state, id), () => endLife(state, 'old_age'))
       if (!state.ending) {
-        if (replenishPopulation(state) && !skipOfferRefresh) refreshOffers(state)
+        if (replenishPopulation(state)) {
+          ensurePoliticalIdentities(state)
+          if (!skipOfferRefresh) refreshOffers(state)
+        }
         advanceDescendants(state)
+        updatePoliticalResidence(state)
       }
     }
   }

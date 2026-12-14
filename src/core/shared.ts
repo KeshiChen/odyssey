@@ -1,4 +1,5 @@
-import { BALANCE, ITEMS, NODES, ORIGINS, REGIONS } from '../content/catalog'
+import { BALANCE, ITEMS, ORIGINS, REGIONS } from '../content/catalog'
+import { worldNode } from '../world/access'
 import type { Actor, Element, GameState, ID, NPC, Quest, Region, Stat } from './types'
 
 export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
@@ -33,7 +34,7 @@ export function durationText(hours: number) {
 }
 
 export const age = (state: GameState) => Math.floor((state.worldHour - state.player.birthHour) / 8640)
-export const town = (state: GameState) => NODES[state.location.nodeId]
+export const town = (state: GameState) => worldNode(state, state.location.nodeId)
 export const party = (state: GameState): Actor[] => [state.player, ...state.partyIds.map(id => state.npcs[id])]
 export const actorById = (state: GameState, id = state.player.id) => party(state).find(actor => actor.id === id)
 export const countItem = (state: GameState, id: ID) => state.inventory[id] ?? 0
@@ -43,6 +44,18 @@ export const restCost = (state: GameState) => party(state).length * (state.locat
 export function isNpcDetained(state: GameState, id: ID) {
   return Boolean(state.eventFlags[`custody:${id}`]) || Object.values(state.quests).some(quest =>
     quest.templateId === 'kidnapping' && quest.status === 'accepted' && quest.targetNpcId === id && quest.escorting)
+}
+
+// Batch queries during a single schedule/board refresh. Custody flags remain independent.
+export function npcQuestLocks(state: GameState) {
+  const reserved = new Set<ID>()
+  const detained = new Set<ID>()
+  for (const quest of Object.values(state.quests)) {
+    if (quest.status !== 'accepted' || !quest.targetNpcId) continue
+    reserved.add(quest.targetNpcId)
+    if (quest.templateId === 'kidnapping' && quest.escorting) detained.add(quest.targetNpcId)
+  }
+  return { reserved, detained }
 }
 
 export function npcIsLocal(state: GameState, npc: NPC) {
@@ -105,7 +118,7 @@ export function changeAffinity(state: GameState, id: ID, delta: number, reason: 
     state.settings.autoBattleIds = state.settings.autoBattleIds.filter(member => member !== id)
     npc.status = 'alive'
     npc.nodeId = state.recentTown
-    log(state, 'CompanionLeft', `${npc.name}离开队伍，前往${NODES[npc.nodeId].name}。`, [id])
+    log(state, 'CompanionLeft', `${npc.name}离开队伍，前往${worldNode(state, npc.nodeId).name}。`, [id])
   }
 }
 

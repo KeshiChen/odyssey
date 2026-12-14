@@ -5,7 +5,7 @@ import {
   validateLegacyGameState, validateP1GameState, type LegacyActor, type LegacyGameState, type P1GameState,
 } from './validate';
 
-export const LEGACY_CONTENT_VERSIONS = { 1: '1.0.0', 2: '1.1.0' } as const;
+export const LEGACY_CONTENT_VERSIONS = { 1: '1.0.0', 2: '1.1.0', 3: '1.2.0' } as const;
 export type LegacyVersion = keyof typeof LEGACY_CONTENT_VERSIONS;
 
 const renamedSlots = { weapon: 'mainHand', armor: 'body' } as const;
@@ -80,13 +80,18 @@ function upgradeP0(value: unknown): P1GameState | undefined {
   };
 }
 
-export function migrateLegacyState(value: unknown, version: LegacyVersion): GameState | undefined {
+export function migrateLegacyState(value: unknown, version: LegacyVersion): unknown {
+  if (version === 3) {
+    if (!record(value) || value.schemaVersion !== 3 || value.world !== undefined ||
+        value.politics !== undefined || value.worldSimulation !== undefined) return;
+    return { ...value, schemaVersion: BALANCE.schemaVersion };
+  }
   const legacy = version === 1 ? upgradeP0(value) :
     validateP1GameState(value) ? structuredClone(value) : undefined;
   if (!legacy) return;
   const state: GameState = {
     ...legacy,
-    schemaVersion: 3,
+    schemaVersion: BALANCE.schemaVersion as GameState['schemaVersion'],
     player: upgradeActor(legacy.player),
     npcs: Object.fromEntries(Object.entries(legacy.npcs).map(([id, npc]) => [id, upgradeActor(npc)])),
     regionalReputation: { ...legacy.regionalReputation, south: 0 },

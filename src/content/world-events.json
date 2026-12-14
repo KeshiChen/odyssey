@@ -1,0 +1,99 @@
+[
+  {
+    "id": "failed_harvest", "title": "歉收", "text": "田里的收成不足，粮商开始按份出售余粮。",
+    "weight": 8, "durationDays": 10, "cooldownDays": 32, "when": { "months": [4, 5, 6, 7, 8, 9], "prosperityMax": 65 },
+    "start": { "prosperity": -5, "unrest": 5 }, "daily": { "foodShortage": 3.1 },
+    "market": { "grainPrice": 1.32, "grainStock": 0.5 }, "risk": 0.03,
+    "goal": 4, "remedies": ["grain", "convoy", "gold"], "resolved": "新到的粮食和赈济让粮仓恢复供应。",
+    "expired": "邻镇的商队补上了短缺，有限售粮的告示被撤下。", "recovery": { "prosperity": 4, "unrest": -5 }
+  },
+  {
+    "id": "trade_boom", "title": "商市繁荣", "text": "商旅集中抵达，镇上的铺位与仓柜都增加了。",
+    "weight": 6, "durationDays": 8, "cooldownDays": 35, "when": { "securityMin": 57, "unrestMax": 27, "prosperityMin": 44 },
+    "start": { "prosperity": 5 }, "daily": { "patrol": 0.5, "aid": 0.7 },
+    "market": { "price": 0.94, "stock": 1.23 }, "risk": -0.035,
+    "goal": 4, "remedies": ["convoy"], "resolved": "按期抵达的货队把临时集市变成了稳定货源。",
+    "expired": "这一轮集市散去，常驻商人延续了部分新贸易。", "recovery": { "prosperity": 2 }
+  },
+  {
+    "id": "outbreak", "title": "疫病流行", "text": "诊所的床位渐满，镇上开始调拨药品并照料患病居民。",
+    "weight": 6, "durationDays": 9, "cooldownDays": 42, "when": { "populationMin": 90 },
+    "start": { "prosperity": -4, "population": -5, "unrest": 4 }, "daily": { "foodShortage": 1, "oppression": 2.1 },
+    "market": { "price": 1.07, "stock": 0.75 }, "closure": ["training"],
+    "goal": 4, "remedies": ["gold", "grain", "convoy"], "resolved": "送来的物资补足了诊所和粮仓，临时限制结束。",
+    "expired": "本地医师与邻镇互助压住疫情，临时停课结束。", "recovery": { "unrest": -4 }
+  },
+  {
+    "id": "road_break", "title": "商路断续", "text": "载货的车队迟迟未到，商人开始从其他方向绕行。",
+    "weight": 7, "durationDays": 9, "cooldownDays": 30, "when": { "road": true, "securityMax": 67 },
+    "start": { "prosperity": -5 }, "daily": { "foodShortage": 1.7 },
+    "market": { "stock": 0.65, "grainPrice": 1.17 }, "risk": 0.12,
+    "goal": 3, "remedies": ["convoy", "patrol", "gold"], "resolved": "守护下通过的车队重新接通了这条商路。",
+    "expired": "商会找到绕行办法，车队逐步恢复往来。", "recovery": { "prosperity": 3, "security": 2 }
+  },
+  {
+    "id": "bandit_rise", "title": "盗匪抬头", "text": "几支商队遭劫，原本分散的巡守不得不集中守住主路。",
+    "weight": 8, "durationDays": 10, "cooldownDays": 31, "when": { "securityMax": 59 },
+    "start": { "security": -6, "unrest": 4 }, "daily": { "crime": 2.7, "oppression": 1.75 },
+    "market": { "stock": 0.8 }, "risk": 0.13,
+    "goal": 4, "remedies": ["patrol", "hunt", "convoy"], "resolved": "道路重新有人巡护，劫道者退出了这段商路。",
+    "expired": "邻近驻军轮换巡守，劫道事件渐少。", "recovery": { "security": 6, "unrest": -3 }
+  },
+  {
+    "id": "creature_shift", "title": "魔物迁徙", "text": "野地里出现陌生足迹，过路人报告靠近旧遗迹的路段更难走。",
+    "weight": 7, "durationDays": 8, "cooldownDays": 35, "when": { "dungeon": true },
+    "start": { "security": -4 }, "daily": { "raid": 1.4, "oppression": 1.1 }, "risk": 0.1,
+    "goal": 3, "remedies": ["hunt", "patrol"], "resolved": "巡查和清剿把魔物引离了人烟。",
+    "expired": "移来的魔物越过这一带，路上的足迹逐日变少。", "recovery": { "security": 3 }
+  },
+  {
+    "id": "refugee_arrival", "title": "难民抵达", "text": "附近失序城镇的居民投奔此地，空仓改作临时住处。",
+    "weight": 8, "durationDays": 11, "cooldownDays": 33, "when": { "troubledNeighbor": true, "securityMin": 43 },
+    "start": { "population": 24, "unrest": 4 }, "daily": { "foodShortage": 2.2 },
+    "market": { "grainStock": 0.65, "grainPrice": 1.15 },
+    "goal": 4, "remedies": ["gold", "grain", "convoy"], "resolved": "住处和食物分配到位，新到居民开始安顿下来。",
+    "expired": "街坊与商会分摊了住处和口粮，新到居民陆续安顿。", "recovery": { "unrest": -5, "prosperity": 1 }
+  },
+  {
+    "id": "power_seizure", "title": "城镇政变", "text": "守备军接管市政议事厅与粮库，临时中止训练营公开活动。",
+    "weight": 9, "durationDays": 9, "cooldownDays": 56, "when": { "unrestMin": 62 },
+    "start": { "garrisonStrength": 11, "security": 7, "unrest": 10, "prosperity": -4 },
+    "daily": { "patrol": 1.6, "oppression": 3.65 }, "market": { "price": 1.15, "stock": 0.85 }, "risk": 0.055,
+    "closure": ["training"], "goal": 5, "remedies": ["gold", "convoy", "patrol"],
+    "resolved": "保障补给的协议放开了公共场所，民间议事重新举行。",
+    "expired": "新临时议事会重新开放训练营，并放开了粮库轮值。", "recovery": { "garrisonStrength": -4, "unrest": -8 },
+    "followUp": "reconstruction"
+  },
+  {
+    "id": "border_dispute", "title": "边境争端", "text": "两国的边哨互相质询，带货的人在国境等待复核。",
+    "weight": 6, "durationDays": 10, "cooldownDays": 46, "when": { "border": "stable" },
+    "start": { "unrest": 5, "prosperity": -4 }, "daily": { "war": 2.3 },
+    "market": { "stock": 0.8 }, "risk": 0.085, "diplomacyDelta": -24,
+    "goal": 4, "remedies": ["convoy", "gold"], "resolved": "商队维持了双方的往来，边哨同意退回原有岗线。",
+    "expired": "双方继续对峙，边民暂时恢复有限通行。", "recovery": { "unrest": -2 },
+    "followUp": "armistice"
+  },
+  {
+    "id": "armistice", "title": "边境停战", "text": "双方派人签了短期停战文书，开回了边境货道。",
+    "weight": 7, "durationDays": 10, "cooldownDays": 42, "when": { "border": "hostile" },
+    "start": { "security": 6, "unrest": -6, "prosperity": 2 }, "daily": { "aid": 1.4 },
+    "market": { "stock": 1.15 }, "risk": -0.065, "truce": true,
+    "goal": 3, "remedies": ["convoy", "gold"], "resolved": "往返的使者与商旅守住了停战约定。",
+    "expired": "边境互派值班文书，停战约定继续生效。", "recovery": { "prosperity": 3 }
+  },
+  {
+    "id": "temple_dispute", "title": "宗教冲突", "text": "几支信众争执场地，神殿暂停授课，街坊推选代表调解。",
+    "weight": 7, "durationDays": 8, "cooldownDays": 37, "when": { "temple": true, "unrestMin": 32 },
+    "start": { "unrest": 6, "security": -3 }, "daily": { "oppression": 2.8 }, "closure": ["temple"],
+    "goal": 4, "remedies": ["gold", "patrol"], "resolved": "调解愿书得到双方确认，神殿恢复教学。",
+    "expired": "各方划分了活动时段，神殿恢复授课。", "recovery": { "unrest": -7 }
+  },
+  {
+    "id": "reconstruction", "title": "城镇重建", "text": "镇上开始修理受损的仓房和街道，工匠把材料送进了工地。",
+    "weight": 8, "durationDays": 12, "cooldownDays": 39, "when": { "recentTrouble": true, "unrestMax": 69 },
+    "start": { "prosperity": 4, "garrisonStrength": 3 }, "daily": { "patrol": 0.6, "aid": 1.25 },
+    "market": { "stock": 1.2 }, "risk": -0.03,
+    "goal": 4, "remedies": ["gold", "convoy", "grain"], "resolved": "修复的仓房已接收货物，镇上的路也恢复通行。",
+    "expired": "工匠修好主要设施，镇上恢复日常供应。", "recovery": { "prosperity": 5, "security": 3, "unrest": -4 }
+  }
+]

@@ -59,12 +59,21 @@ export function decodeSave(text: string): SaveResult<SaveFile> {
   } catch {
     return fail('存档 JSON 无法读取。');
   }
+  try {
+    return decodeFile(data);
+  } catch {
+    // Malformed cross-references must not escape into the import UI or overwrite a slot.
+    return fail('存档中的角色、地点或世界状态无效。');
+  }
+}
+
+function decodeFile(data: unknown): SaveResult<SaveFile> {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return fail('存档缺少有效的数据。');
   }
   const file = data as Record<string, unknown>;
   const current = file.schemaVersion === SCHEMA_VERSION && file.contentVersion === CONTENT_VERSION;
-  const legacy = (file.schemaVersion === 1 || file.schemaVersion === 2) &&
+  const legacy = (file.schemaVersion === 1 || file.schemaVersion === 2 || file.schemaVersion === 3) &&
     LEGACY_CONTENT_VERSIONS[file.schemaVersion] === file.contentVersion ? file.schemaVersion : undefined;
   if (!current && !legacy) {
     return fail('这个存档版本无法载入。');

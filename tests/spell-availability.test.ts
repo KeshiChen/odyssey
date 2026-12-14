@@ -6,9 +6,10 @@ import { teachableSkills } from '../src/core/skill-learning'
 import type { Command, GameState, Unit } from '../src/core/types'
 import { startCombat } from '../src/systems/combat'
 import { getStatus } from '../src/systems/effects'
+import { isFactionSkill } from '../src/world/politics-content'
 
 const temples = Object.values(NODES).filter(node => node.facilities.includes('temple'))
-const spells = Object.values(SKILLS).filter(skill => skill.kind === 'spell')
+const spells = Object.values(SKILLS).filter(skill => skill.kind === 'spell' && !isFactionSkill(skill.id))
 
 function apply(state: GameState, command: Command) {
   const result = dispatch(state, command)

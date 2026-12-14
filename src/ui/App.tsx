@@ -5,32 +5,40 @@ import {
   CircleHelp, Coins, Compass, Download, Flag, Home, Hourglass, Landmark, Map, MapPin, Sparkles,
   Mountain, Save, ScrollText, Settings2, Shield, Store, Swords, Upload, UserRound, Users, Volume2, X,
 } from 'lucide-react'
-import { BALANCE, NODES, ORIGINS, REGIONS } from '../content/catalog'
-import { dispatch, newGame } from '../core/game'
+import { BALANCE, ITEMS, ORIGINS, REGIONS } from '../content/catalog'
+import { dispatch, newGame, type CreateOptions } from '../core/game'
 import { weatherAt } from '../core/economy'
 import { questGuests } from '../core/quest-guests'
 import {
   activeQuest, age, calendar, dateText, deadlineConflicts, derived, durationText, REGION_NAME, STAT_NAME, town,
 } from '../core/shared'
-import type { Command, Dispatch, EndingType, Facility, GameState, Origin } from '../core/types'
-import { exportSave, importSave, isSafeToSave, listSaves, loadGame, saveGame, type SaveSlot } from '../persistence/save'
-import { canUseBlackMarket } from '../systems/law'
+import type { Command, Dispatch, EndingType, Facility, GameState } from '../core/types'
+import { browserExportSave, browserImportSave, browserListSaves, browserLoadGame, browserSaveGame } from '../persistence/browser-save'
+import { isSafeToSave, type SaveSlot, type SaveSlotInfo } from '../persistence/save'
+import { borderQuote, canUseBlackMarket, wantedAt } from '../systems/law'
+import { countryAt } from '../systems/politics'
 import { questObjectiveAction } from '../systems/quests'
 import { travelQuote } from '../systems/travel'
+import { facilityUnavailable } from '../systems/world-events'
+import { worldNode } from '../world/access'
+import { WORLD_SIZES } from '../world/generation-config'
+import type { WorldSize } from '../world/world-types'
 import { art, Atlas, nodeArt } from './Atlas'
 import { BattleScreen } from './BattleScreen'
 import { DungeonCanvas } from './DungeonCanvas'
 import { Facilities, FACILITY_NAMES, type FacilityName } from './Facilities'
 import { Stories } from './Stories'
 import { Succession } from './Dynasty'
+import { TownAffairs, WorldAffairs, WORLD_SIZE_NAME } from './WorldAffairs'
 
-type Page = 'world' | 'town' | FacilityName
+type Page = 'world' | 'town' | 'affairs' | FacilityName
 type Overlay = 'create' | 'saves' | 'settings' | 'travel' | 'retire' | 'menu' | null
 const NAV = [
   { id: 'world', title: '世界地图', Icon: Map },
   { id: 'town', title: '当前地点', Icon: Castle },
   { id: 'journal', title: '委托日志', Icon: ScrollText },
   { id: 'party', title: '冒险队伍', Icon: Users },
+  { id: 'affairs', title: '世界时局', Icon: Flag },
 ] as const
 
 const FACILITIES = {
@@ -79,16 +87,24 @@ function Portrait({ look = '旅人' }: { look?: string }) {
   return <span className={`portrait look-${APPEARANCES.indexOf(look)}`}><Icon size={22} strokeWidth={1.55} /></span>
 }
 
-function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (name: string, origin: Origin, gender: string, appearance: string, seed?: number) => void }) {
+function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (options: CreateOptions) => void }) {
   const [name, setName] = useState('洛岚')
   const [originId, setOrigin] = useState('warrior')
   const [gender, setGender] = useState(GENDERS[0])
   const [appearance, setAppearance] = useState(APPEARANCES[0])
   const [seed, setSeed] = useState('')
+  const [worldMode, setWorldMode] = useState<'classic' | 'random'>('classic')
+  const [worldSize, setWorldSize] = useState<WorldSize>('standard')
+  const [dynamicWorld, setDynamicWorld] = useState(true)
   const origin = ORIGINS[originId] ?? Object.values(ORIGINS)[0]
   const valid = name.trim().length > 0 && [...name.trim()].length <= 20 && (seed === '' || /^\d{1,10}$/.test(seed) && Number(seed) <= 4294967295)
-  return <form className="creation" onSubmit={event => { event.preventDefault(); if (valid) create(name.trim(), origin, gender, appearance, seed ? Number(seed) : undefined) }}>
-    <div className="creation-cover" style={{ backgroundImage: `url("${art.home}")` }}><Portrait look={appearance} /><span><MapPin size={14} /> 溪桥村</span></div>
+  return <form className="creation" onSubmit={event => {
+    event.preventDefault()
+    if (!valid) return
+    const worldSeed = seed === '' ? undefined : Number(seed)
+    create({ name: name.trim(), origin: origin.id, gender, appearance, seed: worldSeed, worldSeed, worldMode, worldSize, dynamicWorld })
+  }}>
+    <div className="creation-cover" style={{ backgroundImage: `url("${worldMode === 'random' ? art.continent : art.home}")` }}><Portrait look={appearance} /><span><MapPin size={14} /> {worldMode === 'random' ? '随机起点' : '溪桥村'}</span></div>
     <div className="creation-fields">
       {replacingAuto && <p className="warm">开始新旅程会替换自动存档。</p>}
       <label className="field">角色姓名<input autoFocus maxLength={20} required value={name} onChange={event => setName(event.target.value)} /></label>
@@ -99,7 +115,23 @@ function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (na
       <fieldset><legend>选择出身</legend><div className="origin-grid">{Object.values(ORIGINS).map(option => <button className={origin.id === option.id ? 'origin active' : 'origin'} type="button" aria-pressed={origin.id === option.id} onClick={() => setOrigin(option.id)} key={option.id}>{option.name}</button>)}</div></fieldset>
       <p className="origin-description">{origin.description}</p>
       <div className="origin-stats">{Object.entries(origin.stats).map(([stat, value]) => <span key={stat}>{STAT_NAME[stat as keyof typeof STAT_NAME]} <b>{value}</b></span>)}</div>
-      <details className="seed-field"><summary>世界种子</summary><label className="field">种子（留空随机）<input placeholder="0–4294967295" inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} /></label></details>
+      <fieldset className="world-choice">
+        <legend>世界地图</legend>
+        <div className="field-pair">
+          <label className="world-option"><input type="radio" name="world-mode" value="classic" checked={worldMode === 'classic'} onChange={() => setWorldMode('classic')} /><span><b>经典世界</b><small>从溪桥村出发，探索固定地图</small></span></label>
+          <label className="world-option"><input type="radio" name="world-mode" value="random" checked={worldMode === 'random'} onChange={() => setWorldMode('random')} /><span><b>随机世界</b><small>以种子生成地形、城镇与迷宫</small></span></label>
+        </div>
+        {worldMode === 'random' ? <div className="field-pair world-seed">
+          <label className="field">世界规模<select value={worldSize} onChange={event => setWorldSize(event.target.value as WorldSize)}>
+            {(Object.keys(WORLD_SIZE_NAME) as WorldSize[]).map(id => <option key={id} value={id}>
+              {WORLD_SIZE_NAME[id]}（{WORLD_SIZES[id].minimum}–{WORLD_SIZES[id].maximum} 城镇）
+            </option>)}
+          </select></label>
+          <label className="field">世界种子（留空随机）<input placeholder="0–4294967295" inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} /></label>
+        </div> :
+          <details className="seed-field"><summary>世界种子</summary><label className="field">种子（留空随机）<input placeholder="0–4294967295" inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} /></label></details>}
+        <label className="world-checkbox"><input type="checkbox" checked={dynamicWorld} onChange={event => setDynamicWorld(event.target.checked)} />启用世界模拟（国家、组织与地方事件）</label>
+      </fieldset>
       <button className="primary wide" disabled={!valid} type="submit"><Compass size={17} /> 踏上旅途 <ArrowRight size={18} className="action-end" /></button>
       {!valid && <p className="danger">姓名须为 1–20 字，种子须为 0–4294967295 的整数。</p>}
     </div>
@@ -123,8 +155,9 @@ function Chronicle({ state, openParty, openJournal }: { state: GameState | null;
   </div>
 }
 
-function LocalScreen({ state, send, open, goMap, retire, modal }: { state: GameState; send: Dispatch; open: (facility: Facility) => void; goMap: () => void; retire: () => void; modal: boolean }) {
+function LocalScreen({ state, send, open, goMap, goAffairs, retire, modal }: { state: GameState; send: Dispatch; open: (facility: Facility) => void; goMap: () => void; goAffairs: () => void; retire: () => void; modal: boolean }) {
   const place = town(state)
+  const jurisdiction = countryAt(state, place.id)
   if (place.kind === 'dungeon') {
     if (state.location.floor) {
       const rescues = Object.values(state.quests).filter(quest => quest.templateId === 'rescue' && quest.status === 'accepted' &&
@@ -154,14 +187,16 @@ function LocalScreen({ state, send, open, goMap, retire, modal }: { state: GameS
     <section className={`location-hero location-${place.id}`} style={{ backgroundImage: `linear-gradient(90deg, #151813ed 6%, #15181324 85%), url("${nodeArt(place)}")` }}>
       <div><div className="card-kicker"><MapPin size={15} /> {REGION_NAME[place.region]} · {weatherAt(state, place.region)}</div><h2>{place.name}</h2><p>{place.description}</p>
       <button className="secondary" onClick={goMap}><Map size={17} /> 查看世界地图</button></div>
-      <div className="town-reputation"><span>地区声望 <b>{state.regionalReputation[place.region]}</b></span><span>通缉 <b>{state.wanted[place.region]}</b></span></div>
+      <div className="town-reputation"><span>地区声望 <b>{state.regionalReputation[place.region]}</b></span><span>{jurisdiction ? '当地通缉' : '通缉'} <b>{wantedAt(state, place.id)}</b></span></div>
     </section>
+    <TownAffairs state={state} send={send} open={goAffairs} />
     <div className="section-heading"><h2>城镇设施</h2>{state.travel?.paused === 'town' && <div className="card-actions"><button className="secondary" onClick={() => send({ type: 'RETREAT_TRAVEL' })}>在此结束路线</button><button className="primary" onClick={() => send({ type: 'CONTINUE_TRAVEL' })}>继续旅行 <ArrowRight size={16} /></button></div>}</div>
     <div className="facility-grid">{place.facilities.filter(facility => facility !== 'blackmarket' || canUseBlackMarket(state)).map(facility => {
       const { Icon, text } = FACILITIES[facility]
-      return <button className="facility-tile" key={facility} onClick={() => open(facility)}>
+      const closed = facilityUnavailable(state, place.id, facility)
+      return <button className="facility-tile" key={facility} disabled={Boolean(closed)} title={closed} onClick={() => open(facility)}>
         <span className="facility-emblem"><Icon size={23} strokeWidth={1.5} /></span>
-        <span><b>{FACILITY_NAMES[facility]}</b><small>{text}</small></span><ChevronRight size={17} className="tile-arrow" />
+        <span><b>{FACILITY_NAMES[facility]}</b><small>{closed ?? text}</small></span><ChevronRight size={17} className="tile-arrow" />
       </button>
     })}</div>
     <Stories state={state} send={send} scope="town" />
@@ -190,7 +225,7 @@ function Ending({ state, send, menu, saves, create }: { state: GameState; send: 
       <span>经历天数<b>{days}</b></span><span>完成委托<b>{successes}</b></span><span>失败委托<b>{failures}</b></span><span>最高声望<b>{highest}</b></span><span>阵营<b>{state.alignment}</b></span><span>金币<b>{state.gold} G</b></span>
     </div>
     <div className="journal-card ending-memory"><header className="panel-heading"><h2><ScrollText size={19} /> {state.player.name}的传记</h2></header>
-      <div className="ending-copy"><p>{state.dynasty.generation === 1 ? '曾到访' : '家族地图记有'}{state.discovered.map(id => NODES[id].name).join('、')}。{companions.length ? `旅伴有${companions.join('、')}。` : ''}{Object.keys(state.houses).length > 0 ? `曾在${Object.keys(state.houses).map(id => NODES[id].name).join('、')}持有住宅。` : ''}</p>
+      <div className="ending-copy"><p>{state.dynasty.generation === 1 ? '曾到访' : '家族地图记有'}{state.discovered.map(id => worldNode(state, id).name).join('、')}。{companions.length ? `旅伴有${companions.join('、')}。` : ''}{Object.keys(state.houses).length > 0 ? `曾在${Object.keys(state.houses).map(id => worldNode(state, id).name).join('、')}持有住宅。` : ''}</p>
       <ul className="chronicle-list">{events.slice(-12).map(event => <li key={event.id}><time>{dateText(event.hour)}</time><span>{event.text}</span></li>)}</ul></div>
     </div>
     <Succession state={state} send={send} />
@@ -210,37 +245,60 @@ function download(text: string, name: string) {
 }
 
 function Saves({ state, load, saved, close }: { state: GameState | null; load: (state: GameState) => void; saved: () => void; close: () => void }) {
-  const [slots, setSlots] = useState(listSaves)
+  const [slots, setSlots] = useState<SaveSlotInfo[]>()
   const [pending, setPending] = useState<{ slot: SaveSlot; action: 'save' | 'load' | 'import'; json?: string } | null>(null)
   const [message, setMessage] = useState('')
+  const [working, setWorking] = useState(false)
   const safe = state && isSafeToSave(state)
-  const run = (slot: SaveSlot, action: 'save' | 'load' | 'import', json?: string) => {
+  useEffect(() => {
+    let active = true
+    void browserListSaves().then(slots => { if (active) setSlots(slots) })
+    return () => { active = false }
+  }, [])
+  const run = async (slot: SaveSlot, action: 'save' | 'load' | 'import', json?: string, overwrite = false) => {
+    if (working) return
     setPending(null)
-    if (action === 'load') {
-      const result = loadGame(slot)
-      if (!result.ok) { setMessage(result.error); return }
-      load(result.value.state)
-      close()
-      return
-    }
-    const result = action === 'save' && state ? saveGame(slot, state, true) : importSave(slot, json ?? '', true)
-    setMessage(result.ok ? (action === 'save' ? '已保存进度。' : '已导入存档。') : result.error)
-    if (result.ok) {
-      setSlots(listSaves())
-      saved()
+    setWorking(true)
+    try {
+      if (action === 'load') {
+        const result = await browserLoadGame(slot)
+        if (!result.ok) { setMessage(result.error); return }
+        load(result.value.state)
+        close()
+        return
+      }
+      const result = action === 'save' && state ? await browserSaveGame(slot, state, overwrite) : await browserImportSave(slot, json ?? '', overwrite)
+      setMessage(result.ok ? (action === 'save' ? '已保存进度。' : '已导入存档。') : result.error)
+      if (result.ok) {
+        setSlots(await browserListSaves())
+        saved()
+      }
+    } finally {
+      setWorking(false)
     }
   }
+  const exportSlot = async (slot: SaveSlot) => {
+    const result = await browserExportSave(slot)
+    if (result.ok) download(result.value, `odyssey-${slot}.json`)
+    else setMessage(result.error)
+  }
   return <div className="save-body">
+    {!slots && <p role="status">正在读取存档…</p>}
     {state && !safe && <p className="warm">旅行或战斗进行中，载入会回到最近一次保存的安全状态。</p>}
-    {slots.map(({ slot, file, error }) => <article key={slot} className="save-slot">
+    {slots?.map(({ slot, file, error }) => <article key={slot} className="save-slot">
       <div><h3>{SLOT_NAME[slot]}</h3><p>{file ? `${file.state.player.name} · ${town(file.state).name} · ${dateText(file.state.worldHour)}` : error ?? '空存档位'}</p>
-        {file && <small className={file.state.settings.expandedArsenal === false ? 'warm' : 'safe'}>{file.state.settings.expandedArsenal === false ? '经典战斗' : '扩展战斗已启用'}</small>}
+        {file && <small className={file.state.settings.expandedArsenal === false ? 'warm' : 'safe'}>
+          {file.state.settings.expandedArsenal === false ? '经典战斗' : '扩展战斗已启用'}
+          {file.state.world ? ` · ${WORLD_SIZE_NAME[file.state.world.size]}随机世界 · 种子 ${file.state.world.worldSeed}` :
+            file.state.settings.dynamicWorld !== undefined && ' · 经典地图'}
+          {file.state.politics && ' · 世界模拟'}
+        </small>}
       </div>
       <div className="card-actions">
-        {file && <button className="secondary" onClick={() => state && !state.ending ? setPending({ slot, action: 'load' }) : run(slot, 'load')}>读取</button>}
-        {slot !== 'auto' && state && <button className="secondary" disabled={!safe} title={safe ? undefined : '抵达目的地或结束战斗后才能保存'} onClick={() => file || error ? setPending({ slot, action: 'save' }) : run(slot, 'save')}>保存</button>}
-        {file && <button className="icon-button" aria-label={`导出${SLOT_NAME[slot]}`} onClick={() => { const result = exportSave(slot); if (result.ok) download(result.value, `odyssey-${slot}.json`); else setMessage(result.error) }}><Download size={16} /></button>}
-        {slot !== 'auto' && <label className="icon-button upload-control" title={`导入到${SLOT_NAME[slot]}`}><Upload size={16} /><input type="file" accept=".json,application/json" aria-label={`导入到${SLOT_NAME[slot]}`} onChange={async event => {
+        {file && <button className="secondary" disabled={working} onClick={() => state && !state.ending ? setPending({ slot, action: 'load' }) : void run(slot, 'load')}>读取</button>}
+        {slot !== 'auto' && state && <button className="secondary" disabled={!safe || working} title={safe ? undefined : '抵达目的地或结束战斗后才能保存'} onClick={() => file || error ? setPending({ slot, action: 'save' }) : void run(slot, 'save')}>保存</button>}
+        {file && <button className="icon-button" disabled={working} aria-label={`导出${SLOT_NAME[slot]}`} onClick={() => void exportSlot(slot)}><Download size={16} /></button>}
+        {slot !== 'auto' && <label className="icon-button upload-control" title={`导入到${SLOT_NAME[slot]}`}><Upload size={16} /><input type="file" disabled={working} accept=".json,application/json" aria-label={`导入到${SLOT_NAME[slot]}`} onChange={async event => {
           const input = event.currentTarget
           const selected = input.files?.[0]
           if (!selected) return
@@ -248,13 +306,13 @@ function Saves({ state, load, saved, close }: { state: GameState | null; load: (
           try {
             const json = await selected.text()
             if (file || error) setPending({ slot, action: 'import', json })
-            else run(slot, 'import', json)
+            else await run(slot, 'import', json)
           } catch { setMessage('无法读取选择的存档文件。') }
         }} /></label>}
       </div>
     </article>)}
     {message && <p role="status">{message}</p>}
-    {pending && <div className="save-confirm"><p>{pending.action === 'load' ? '载入存档会结束当前会话，确定继续？' : `确定覆盖${SLOT_NAME[pending.slot]}？`}</p><div className="card-actions"><button className="primary" onClick={() => run(pending.slot, pending.action, pending.json)}>确认</button><button className="secondary" onClick={() => setPending(null)}>取消</button></div></div>}
+    {pending && <div className="save-confirm"><p>{pending.action === 'load' ? '载入存档会结束当前会话，确定继续？' : `确定覆盖${SLOT_NAME[pending.slot]}？`}</p><div className="card-actions"><button className="primary" disabled={working} onClick={() => void run(pending.slot, pending.action, pending.json, true)}>确认</button><button className="secondary" onClick={() => setPending(null)}>取消</button></div></div>}
   </div>
 }
 
@@ -269,7 +327,7 @@ export function App() {
   const [selected, setSelected] = useState('home')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [toast, setToast] = useState<{ text: string; error: boolean; id: number } | null>(null)
-  const [hasSave, setHasSave] = useState(() => listSaves().some(slot => slot.file))
+  const [hasSave, setHasSave] = useState(false)
   const [volume, setVolume] = useState(initialVolume)
   const sound = useRef<AudioContext | null>(null)
 
@@ -279,10 +337,19 @@ export function App() {
     setGame(state)
   }, [])
 
+  useEffect(() => {
+    let active = true
+    void browserListSaves().then(slots => {
+      if (active && slots.some(slot => slot.file)) setHasSave(true)
+    })
+    return () => { active = false }
+  }, [])
+
   const persist = useCallback((state: GameState) => {
-    const result = saveGame('auto', state)
-    if (result.ok) setHasSave(true)
-    else notify(result.error, true)
+    void browserSaveGame('auto', state).then(result => {
+      if (result.ok) setHasSave(true)
+      else notify(result.error, true)
+    })
   }, [notify])
 
   const go = (destination: Page) => {
@@ -364,15 +431,15 @@ export function App() {
     go('town')
     notify('已读取存档。')
   }
-  const continueGame = () => {
-    const slots = listSaves()
+  const continueGame = async () => {
+    const slots = await browserListSaves()
     const record = slots.find(slot => slot.slot === 'auto' && slot.file) ?? slots.find(slot => slot.file)
     if (!record?.file) { setOverlay('saves'); return }
     load(record.file.state)
   }
-  const create = (name: string, origin: Origin, gender: string, appearance: string, seed?: number) => {
+  const create = (options: CreateOptions) => {
     try {
-      const state = newGame({ name, origin: origin.id, gender, appearance, seed })
+      const state = newGame(options)
       setState(state)
       setSelected(state.location.nodeId)
       persist(state)
@@ -386,14 +453,20 @@ export function App() {
     setOverlay(null)
     go('world')
   }
-  const title = game?.ending ? '人生结局' : game?.combat ? '指令战斗' : page === 'world' ? '世界地图' : page === 'town' ? (game?.location.floor ? town(game).name : '当前地点') : FACILITY_NAMES[page]
+  const title = game?.ending ? '人生结局' : game?.combat ? '指令战斗' : page === 'world' ? '世界地图' :
+    page === 'affairs' ? '世界时局' : page === 'town' ? (game?.location.floor ? town(game).name : '当前地点') : FACILITY_NAMES[page]
   const active = game ? Object.values(game.quests).filter(activeQuest).length : 0
   const date = calendar(game?.worldHour ?? 0)
   const route = overlay === 'travel' && game ? travelQuote(game, selected) : null
-  const activeFacility = page !== 'world' && page !== 'town' && page !== 'party' && page !== 'journal'
+  const activeFacility = page !== 'world' && page !== 'town' && page !== 'party' && page !== 'journal' && page !== 'affairs'
+  const closedFacility = game && activeFacility ? facilityUnavailable(game, game.location.nodeId, page) : undefined
+  const hasAffairs = Boolean(game?.politics || game?.worldSimulation)
+  const locate = (id: string) => { setSelected(id); go('world') }
   const subtitle = game?.ending ? dateText(game.ending.hour) :
     game?.combat ? `${town(game).name} · ATB 等待模式` :
+    page === 'world' && game?.world ? `${WORLD_SIZE_NAME[game.world.size]}随机世界 · 种子 ${game.world.worldSeed}` :
     page === 'world' ? Object.values(REGIONS).map(region => region.name).join(' · ') :
+    page === 'affairs' ? '各地公告、国家与组织' :
     page === 'journal' ? `${active} 项进行中的委托` :
     page === 'party' && game ? `${game.partyIds.length + 1} 位固定队员${questGuests(game).length ? ` · ${questGuests(game).length} 位临时同行者` : ''}` :
     game ? REGION_NAME[town(game).region] : ''
@@ -405,7 +478,7 @@ export function App() {
           <span className="brand-mark"><Compass size={28} strokeWidth={1.25} /></span>
           <span><strong>无尽旅途</strong><small>冒险者的一生</small></span>
         </button>
-        <nav className="main-nav" aria-label="游戏导航">{NAV.map(({ id, Icon, title }) => {
+        <nav className="main-nav" data-world-affairs={hasAffairs} aria-label="游戏导航">{NAV.filter(item => hasAffairs || item.id !== 'affairs').map(({ id, Icon, title }) => {
           const current = page === id || (id === 'town' && activeFacility)
           const blocked = (!game && id !== 'world') || fighting || Boolean(game?.ending) || (id === 'town' && (game?.location.kind === 'travel' || Boolean(game?.guard)))
           return <button key={id} type="button" aria-current={current ? 'page' : undefined} disabled={blocked}
@@ -436,6 +509,8 @@ export function App() {
 
       {game?.settings.expandedArsenal === false && !game.ending && !game.combat && !overlay && (page === 'world' || page === 'town') &&
         <ArsenalNotice state={game} send={send} />}
+      {game?.settings.worldFallback && !game.ending && !game.combat && (page === 'town' || page === 'world') &&
+        <p className="world-fallback" role="status">这个种子的随机地图未通过验证，旅途已在经典地图开始。</p>}
       {game?.ending ? <Ending state={game} send={send} menu={menu} saves={() => setOverlay('saves')} create={() => setOverlay('create')} /> :
         game?.combat ? <BattleScreen state={game} send={send} /> :
         page === 'world' || !game ? <>
@@ -443,11 +518,12 @@ export function App() {
             send={send} visit={() => go('town')} confirmTravel={id => { setSelected(id); setOverlay('travel') }} />
           <Chronicle state={game} openParty={() => go('party')} openJournal={() => go('journal')} />
         </> : page === 'town' ? <>
-          <LocalScreen state={game} send={send} open={go} goMap={() => go('world')} retire={() => setOverlay('retire')} modal={Boolean(overlay)} />
+          <LocalScreen state={game} send={send} open={go} goMap={() => go('world')} goAffairs={() => go('affairs')} retire={() => setOverlay('retire')} modal={Boolean(overlay)} />
           {game.location.kind === 'town' && <Chronicle state={game} openParty={() => go('party')} openJournal={() => go('journal')} />}
-        </> :
-          <Facilities key={page} state={game} screen={page} send={send} onLocate={id => { setSelected(id); go('world') }} />}
-      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P2 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
+        </> : page === 'affairs' ? <WorldAffairs state={game} send={send} locate={locate} /> :
+          closedFacility ? <section className="journal-card world-panel"><h2>设施暂停服务</h2><p>{closedFacility}</p><button className="secondary" onClick={() => go('town')}>查看当前地点</button></section> :
+            <Facilities key={page} state={game} screen={page} send={send} onLocate={locate} />}
+      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P3 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
     </main>
 
     {overlay === 'create' && <Modal title="创建冒险者" wide onClose={() => setOverlay(null)}><Create create={create} replacingAuto={hasSave} /></Modal>}
@@ -469,13 +545,23 @@ export function App() {
         <button className="secondary" onClick={() => setOverlay(null)}>完成</button>
       </div>
     </Modal>}
-    {overlay === 'travel' && game && route && <Modal title={`前往${NODES[selected].name}`} onClose={() => setOverlay(null)}>
+    {overlay === 'travel' && game && route && <Modal title={`前往${worldNode(game, selected).name}`} onClose={() => setOverlay(null)}>
       <div className="confirm-body">
-        <p>{route.path.map(id => NODES[id].name).join(' → ')}</p>
-        <p>预计 {durationText(route.hours)}，旅费每人 {route.perPersonGold} G（共 {route.gold} G），至少一次遭遇概率 {Math.round(route.risk * 100)}%。</p>
+        <p>{route.path.map(id => worldNode(game, id).name).join(' → ')}</p>
+        <p>预计 {durationText(route.hours)}，旅费每人 {route.perPersonGold} G{route.borderGold > 0 && `，入境税 ${route.borderGold} G`}，总计 {route.gold} G。</p>
+        <p>至少一次遭遇的概率为 {Math.round(route.risk * 100)}%。</p>
         <p>预计抵达 {dateText(game.worldHour + route.hours, true)}。</p>
+        {route.path.slice(1).map((id, index) => {
+          const border = borderQuote(game, route.path[index], id)
+          if (!border.country || (!border.duty && !border.blocked && !border.contraband.length)) return null
+          return <p key={`${route.path[index]}:${id}`} className={border.blocked || border.contraband.length || !border.affordable ? 'danger' : 'warm'}>
+            入境{border.country.name}{border.duty > 0 ? ` · 每人关税 ${border.perPersonDuty} G` : ''}{border.blocked ? ` · ${border.blocked}` : ''}
+            {!border.affordable && ' · 有队员目前付不起关税'}
+            {border.contraband.length > 0 && ` · 禁物 ${border.contraband.map(itemId => ITEMS[itemId].name).join('、')}`}</p>
+        })}
         {deadlineConflicts(game, route.hours).map(quest => <p key={quest.id} className="danger">可能错过「{quest.title}」的截止时间。</p>)}
-        <div className="card-actions"><button className="primary" onClick={() => { setOverlay(null); send({ type: 'TRAVEL_TO', nodeId: selected }) }}>确认出发 <ArrowRight size={16} /></button><button className="secondary" onClick={() => setOverlay(null)}>取消</button></div>
+        {route.blocked && <p className="danger">{route.blocked}</p>}
+        <div className="card-actions"><button className="primary" disabled={Boolean(route.blocked)} onClick={() => { setOverlay(null); send({ type: 'TRAVEL_TO', nodeId: selected }) }}>确认出发 <ArrowRight size={16} /></button><button className="secondary" onClick={() => setOverlay(null)}>取消</button></div>
       </div>
     </Modal>}
     {overlay === 'retire' && game && <Modal title="结束冒险" onClose={() => setOverlay(null)}>

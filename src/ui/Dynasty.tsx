@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowRight, BookOpen, House, Users } from 'lucide-react'
-import { BALANCE, NODES, ORIGINS } from '../content/catalog'
+import { worldNode } from '../world/access'
+import { BALANCE, ORIGINS } from '../content/catalog'
 import { dateText } from '../core/shared'
 import type { Descendant, Dispatch, DynastyArchive, GameState } from '../core/types'
 import { adulthoodHour, birthBlocker, currentChildren, DYNASTY_RULES, heirOptions } from '../systems/dynasty'
@@ -66,8 +67,8 @@ function DescendantCard({ child, state }: { child: Descendant; state: GameState 
   const age = Math.floor((state.worldHour - child.birthHour) / YEAR)
   const routeEnd = npc?.activity?.path?.at(-1)
   const residence = npc?.status === 'party' ? '与你同行' :
-    npc?.status === 'travel' && routeEnd ? `前往${NODES[routeEnd].name}途中` :
-    NODES[npc?.nodeId ?? child.homeNodeId].name
+    npc?.status === 'travel' && routeEnd ? `前往${worldNode(state, routeEnd).name}途中` :
+    worldNode(state, npc?.nodeId ?? child.homeNodeId).name
   return <article className="facility-card">
     <div className="facility-card-head"><h3>{child.name}</h3><span className="facility-badge">{npc?.status === 'dead' ? '已离世' : `${age} 岁`}</span></div>
     <p className="facility-meta">{ORIGINS[child.origin].name} · {residence}</p>
@@ -101,7 +102,7 @@ export function FamilyLine({ state, send }: Props) {
           const next = name.trim()
           setDecision({
             title: `迎接${next}`,
-            description: `你们将共同迎接一位孩子。${next}会住在${NODES[state.partner!.nodeId].name}，年满 18 岁后展开自己的生活。`,
+            description: `你们将共同迎接一位孩子。${next}会住在${worldNode(state, state.partner!.nodeId).name}，年满 18 岁后展开自己的生活。`,
             accept: '确认迎接',
             run: () => { if (send({ type: 'ADD_CHILD', name: next, origin }).ok) setName('') },
           })
@@ -144,12 +145,12 @@ export function Succession({ state, send }: Props) {
       <div className="facility-grid">
         {options.map(({ child, age, startHour, waitingHours, gold, reason }) => <article className="facility-card" key={child.id}>
           <div className="facility-card-head"><h3>{child.name}</h3><span className="facility-badge">{reason ?? `${age} 岁`}</span></div>
-          <p className="facility-meta">{ORIGINS[child.origin].name} · {NODES[child.homeNodeId].name} · 继承 {gold} G</p>
+          <p className="facility-meta">{ORIGINS[child.origin].name} · {worldNode(state, child.homeNodeId).name} · 继承 {gold} G</p>
           {waitingHours > 0 && <p className="facility-copy">从 {dateText(startHour, true)} 开始，届时年满 18 岁。</p>}
           <div className="facility-actions">
             {!reason && <button className="facility-button" data-tone="primary" type="button" onClick={() => setDecision({
               title: `由${child.name}接任`,
-              description: `在${NODES[child.homeNodeId].name}开始新旅途，继承 ${gold} G 和家产。${waitingHours > 0 ? `日历将推进${yearsAndDays(waitingHours)}，期间人物照常生活。` : ''} 确认后，新一代会替换当前自动存档，本代经历会写入家族传记。`,
+              description: `在${worldNode(state, child.homeNodeId).name}开始新旅途，继承 ${gold} G 和家产。${waitingHours > 0 ? `日历将推进${yearsAndDays(waitingHours)}，期间人物照常生活。` : ''} 确认后，新一代会替换当前自动存档，本代经历会写入家族传记。`,
               accept: '确认接任',
               run: () => send({ type: 'SUCCEED', childId: child.id }),
             })}>选择{child.name} <ArrowRight size={14} aria-hidden="true" /></button>}
