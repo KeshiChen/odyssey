@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/catalog';
 import { dispatch, newGame } from '../src/core/game';
-import { questGuests } from '../src/core/quest-guests';
+import { moveQuestGuests, questGuests } from '../src/core/quest-guests';
 import { derived } from '../src/core/shared';
 import type { Command, GameState, Quest, QuestType } from '../src/core/types';
 import { dungeonFloor } from '../src/systems/dungeon';
@@ -202,7 +202,7 @@ describe('P1 委托与人物依赖', () => {
 });
 
 describe('失踪的制钟师', () => {
-  it('逐步开启调查和救援，须安全离开地城才能拿到护符', () => {
+  it('逐步开启调查和救援，须将制钟师带回发布地交接才能拿到护符', () => {
     const { state: initial, first } = firstClockmakerOffer();
     let state = completeTownDelivery(initial, first);
     state = apply(state, { type: 'REPORT_QUEST', questId: first.id });
@@ -243,9 +243,15 @@ describe('失踪的制钟师', () => {
     state.location = { kind: 'dungeon', nodeId: 'ruin', floor: 1, x: floor.rows[y].indexOf('<'), y };
     state.dungeonState.ruin = { explored: {}, opened: {}, defeated: {}, immuneSteps: 0 };
     state = apply(state, { type: 'INTERACT' });
-    expect(questGuests(state)).toEqual([]);
-    expect(state.npcs[captiveId].status).toBe('travel');
+    expect(questGuests(state).map(guest => guest.id)).toEqual([captiveId]);
+    expect(state.npcs[captiveId].status).toBe('alive');
+    expect(state.quests[third.id].handoffReady).toBe(true);
+    expect(dispatch(state, { type: 'QUEST_OBJECTIVE', questId: third.id }).ok).toBe(false);
     atTown(state, third.originNodeId);
+    moveQuestGuests(state, third.originNodeId);
+    expect(dispatch(state, { type: 'REPORT_QUEST', questId: third.id }).ok).toBe(false);
+    state = apply(state, { type: 'QUEST_OBJECTIVE', questId: third.id });
+    expect(questGuests(state)).toEqual([]);
     state = apply(state, { type: 'REPORT_QUEST', questId: third.id });
     expect(state.inventory.clock_charm).toBe(1);
     expect(dispatch(state, { type: 'REPORT_QUEST', questId: third.id }).ok).toBe(false);

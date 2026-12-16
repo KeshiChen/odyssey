@@ -226,6 +226,10 @@ function quest(value: unknown, key: string, rules: SaveRules): boolean {
     (value.chainStep === undefined || integer(value.chainStep)) &&
     (value.parentQuestId === undefined || id(value.parentQuestId)) &&
     (value.escorting === undefined || flag(value.escorting)) &&
+    (value.handoffReady === undefined || (value.handoffReady === true && value.escorting === true &&
+      value.status === 'accepted' && !value.settled && id(value.targetNpcId) &&
+      ((value.templateId === 'escort' && town(value.targetNodeId, rules)) ||
+       (value.templateId === 'rescue' && id(value.targetNodeId) && Object.hasOwn(dungeonLayouts(rules.world), value.targetNodeId))))) &&
     (value.captureLoot === undefined || (value.templateId === 'capture' && value.status !== 'offered' &&
       integer(value.acceptedHour) && id(value.targetNpcId) && town(value.targetNodeId, rules) &&
       dictionary(value.captureLoot, (quantity, itemId) =>

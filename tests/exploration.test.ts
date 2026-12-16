@@ -133,13 +133,19 @@ describe('道路状态', () => {
     expect(arrived?.discovered).toContain('ruin');
   });
 
-  it('护卫对象不占队伍名额，抵达时的护卫战只触发一次', () => {
+  it('护卫对象不占队伍名额，进城战斗结束后继续同行，手动交接后离队', () => {
     const { state, escort, traveler } = arriveWithEscort();
     const arrived = fight(state);
     expect(arrived.travel).toBeUndefined();
-    expect(arrived.quests[escort.id].status).toBe('objectiveComplete');
+    expect(arrived.quests[escort.id]).toMatchObject({ status: 'accepted', escorting: true, handoffReady: true });
     expect(arrived.npcs[traveler.id].nodeId).toBe(escort.targetNodeId);
-    expect(questGuests(arrived)).toEqual([]);
+    expect(questGuests(arrived)).toEqual([arrived.npcs[traveler.id]]);
+    const handoff = dispatch(arrived, { type: 'QUEST_OBJECTIVE', questId: escort.id });
+    if (!handoff.ok) throw new Error(handoff.error);
+    expect(handoff.autosave).toBe(true);
+    expect(handoff.state.quests[escort.id].status).toBe('objectiveComplete');
+    expect(questGuests(handoff.state)).toEqual([]);
+    expect(dispatch(handoff.state, { type: 'QUEST_OBJECTIVE', questId: escort.id }).ok).toBe(false);
     expect(arrived.history.filter(event => event.type === 'BattleWon')).toHaveLength(1);
   });
 

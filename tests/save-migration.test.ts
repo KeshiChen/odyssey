@@ -436,6 +436,40 @@ describe('人生存档', () => {
     expect(loaded(currentSave(migrated)).state).toEqual(migrated);
   });
 
+  it.each(['escort', 'rescue'] as const)('恢复旧 %s 存档里错误独行的活人，保留姓名、生命和任务期限', templateId => {
+    const state = currentState();
+    const npc = state.npcs.home_aran;
+    const quest: Quest = { ...acceptedEscort(state, npc.id), templateId, escorting: true,
+      ...(templateId === 'rescue' ? { targetNodeId: 'cave', targetFloor: 1 } : {}) };
+    state.quests = { [quest.id]: quest };
+    npc.status = 'travel';
+    npc.hp = 9;
+    npc.activity = { kind: 'travel', path: ['home', 'oak'], edgeIndex: 0, arrivalHour: 24 };
+    state.location = { kind: 'town', nodeId: 'willow' };
+    state.recentTown = 'willow';
+    const restored = loaded(currentSave(state)).state;
+    expect(questGuests(restored)).toHaveLength(1);
+    expect(questGuests(restored)[0]).toMatchObject({ id: npc.id, name: npc.name, hp: 9, status: 'alive', nodeId: 'willow', activity: { kind: 'rest' } });
+    expect(restored.quests[quest.id].deadlineHour).toBe(quest.deadlineHour);
+    expect(Boolean(restored.quests[quest.id].handoffReady)).toBe(templateId === 'rescue');
+    expect(loaded(currentSave(restored)).state).toEqual(restored);
+    expect(npc.status).toBe('travel');
+  });
+
+  it('旧版已自动交接的护送任务保持可报告，不重复入队或领赏', () => {
+    const state = currentState();
+    const quest: Quest = { ...acceptedEscort(state, 'home_aran'), status: 'objectiveComplete', progress: 1 };
+    state.quests = { [quest.id]: quest };
+    state.npcs.home_aran.nodeId = 'oak';
+    const restored = loaded(currentSave(state)).state;
+    expect(questGuests(restored)).toEqual([]);
+    const paid = play(restored, { type: 'REPORT_QUEST', questId: quest.id });
+    expect(paid.gold).toBe(restored.gold + quest.rewardGold);
+    expect(dispatch(paid, { type: 'REPORT_QUEST', questId: quest.id }).ok).toBe(false);
+    quest.handoffReady = true;
+    expect(decodeSave(currentSave(state)).ok).toBe(false);
+  });
+
   it('报告拘捕后可读档领取代管装备，拒绝药品、空清单和重复遗物', () => {
     const state = currentState();
     state.location = { kind: 'town', nodeId: 'oak' };

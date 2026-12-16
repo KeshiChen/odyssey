@@ -93,7 +93,7 @@ export interface Quest {
   targetNpcId?: ID; targetEntityId?: ID; itemId?: ID; targetFloor?: number; quantity: number; status: QuestStatus; risk: number
   illegal: boolean; progress: number; offerExpiryHour: number; acceptedHour?: number; deadlineHour?: number
   rewardGold: number; rewardXP: number; reimbursement: number; discovered: boolean; settled: boolean; special?: boolean; intel?: boolean
-  chainId?: ID; chainStep?: number; parentQuestId?: ID; escorting?: boolean; captureLoot?: Record<ID, number>
+  chainId?: ID; chainStep?: number; parentQuestId?: ID; escorting?: boolean; handoffReady?: true; captureLoot?: Record<ID, number>
 }
 export interface Debt { regionId: Region; amount: number; createdHour: number; escalated: boolean; countryId?: ID }
 export interface Segment { from: ID; to: ID; hours: number; elapsed: number; encounter: ID[]; resolved: boolean }

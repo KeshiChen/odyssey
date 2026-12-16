@@ -10,7 +10,7 @@ import { awardLoot, goldShareText, lootAwardText, shareGold } from '../systems/p
 import { countryAt, initializePolitics, runFactionAction } from '../systems/politics'
 import { claimCaptureLoot, takeCaptureAssets } from '../systems/quest-capture'
 import {
-  abandonQuest, acceptQuest, actQuestObjective, completeRescuesAtExit, declineChain, declineNightWatcher, deliverQuest,
+  abandonQuest, acceptQuest, actQuestObjective, markRescuesAtExit, declineChain, declineNightWatcher, deliverQuest,
   markHuntWins, onNpcDeath, onNpcInteraction, questReservesNpc, queryIntel, refreshOffers, reportQuest, resolveQuestBattle,
 } from '../systems/quests'
 import { chooseStory, getLifeRumor, resolveStoryBattle } from '../systems/stories'
@@ -541,7 +541,7 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'INTERACT': {
       const inside = state.location.kind === 'dungeon' && state.location.floor
       const error = interactDungeon(state, advanceTime)
-      if (!error && !state.ending && inside && !state.location.floor) completeRescuesAtExit(state)
+      if (!error && !state.ending && inside && !state.location.floor) markRescuesAtExit(state)
       return error
     }
     case 'ACCEPT_QUEST': return acceptQuest(state, command.questId)
@@ -660,6 +660,7 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
     ['REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
       'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN', 'FACTION_ACTION', 'TOWN_RELIEF',
       'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
-    events.some(event => event.type === 'Arrived' || event.type === 'BattleWon' || event.type === 'BattleEscaped' || event.type === 'BossLootRecovered'))
+    events.some(event => ['Arrived', 'BattleWon', 'BattleEscaped', 'BossLootRecovered',
+      'QuestGuestJoined', 'QuestGuestLeft', 'QuestHandoffReady'].includes(event.type)))
   return { ok: true, state, events, autosave }
 }

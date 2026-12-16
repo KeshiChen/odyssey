@@ -8,7 +8,7 @@ import {
 import { BALANCE, ITEMS, ORIGINS, REGIONS } from '../content/catalog'
 import { dispatch, newGame, type CreateOptions } from '../core/game'
 import { weatherAt } from '../core/economy'
-import { questGuests } from '../core/quest-guests'
+import { guestAssignments, questGuests } from '../core/quest-guests'
 import {
   activeQuest, age, calendar, dateText, deadlineConflicts, derived, durationText, REGION_NAME, STAT_NAME, town,
 } from '../core/shared'
@@ -17,7 +17,7 @@ import { browserExportSave, browserImportSave, browserListSaves, browserLoadGame
 import { isSafeToSave, type SaveSlot, type SaveSlotInfo } from '../persistence/save'
 import { borderQuote, canUseBlackMarket, wantedAt } from '../systems/law'
 import { countryAt } from '../systems/politics'
-import { questObjectiveAction } from '../systems/quests'
+import { questDestination, questObjectiveAction } from '../systems/quests'
 import { travelQuote } from '../systems/travel'
 import { facilityUnavailable } from '../systems/world-events'
 import { worldNode } from '../world/access'
@@ -141,6 +141,7 @@ function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (op
 function Chronicle({ state, openParty, openJournal }: { state: GameState | null; openParty: () => void; openJournal: () => void }) {
   const unit = state?.player
   const max = unit && derived(unit)
+  const guests = state ? questGuests(state) : []
   return <div className="lower-grid">
     <section className="journal-card">
       <header className="panel-heading"><h2><BookOpen size={19} /> 行旅纪事</h2>{state && <button className="text-button" onClick={openJournal}>委托日志 <ChevronRight size={15} /></button>}</header>
@@ -151,8 +152,29 @@ function Chronicle({ state, openParty, openJournal }: { state: GameState | null;
       <header className="panel-heading"><h2><Users size={19} /> 冒险队伍</h2>{state && <button className="text-button" onClick={openParty}>详情 <ChevronRight size={15} /></button>}</header>
       {state && unit && max ? <div className="party-summary"><Portrait look={unit.appearance} /><div><b>{unit.name}</b><small>{ORIGINS[unit.origin].name} · {age(state)} 岁 · {state.partyIds.length + 1}/{BALANCE.party.maxActors} 人</small></div><div className="party-meters"><span>HP <b>{unit.hp}/{max.maxHP}</b></span><span>MP <b>{unit.mp}/{max.maxMP}</b></span></div></div> :
         <div className="empty-chronicle"><Portrait /><div>尚未创建冒险者<small>可在旅途中邀请至多 3 位旅伴。</small></div></div>}
+      {guests.length > 0 && <p className="party-guests">另有 {guests.length} 位临时同行者 · {guests.map(guest => guest.name).join('、')}</p>}
     </section>
   </div>
+}
+
+function GuestHandoffs({ state, send }: { state: GameState; send: Dispatch }) {
+  const guests = guestAssignments(state)
+  if (!guests.length) return null
+  return <section className="guest-handoffs" aria-label="临时同行者">
+    {guests.map(({ quest, npc }) => {
+      const destination = worldNode(state, questDestination(state, quest))
+      const action = quest.handoffReady && questObjectiveAction(state, quest)
+      const here = state.location.nodeId === destination.id
+      return <div className="guest-row" key={quest.id}>
+        <Users size={17} aria-hidden="true" />
+        <div><strong>{npc.name}</strong> · {quest.templateId === 'rescue' ? '获救同行' : '护送同行'}
+          <small>{here && action ? '交接后离队，再到发布地酒馆报告。' : `请护送至${destination.name}交接。`}</small>
+        </div>
+        {here && action && <button className="primary" disabled={Boolean(action.reason)} title={action.reason}
+          onClick={() => send({ type: 'QUEST_OBJECTIVE', questId: quest.id })}>{action.label}</button>}
+      </div>
+    })}
+  </section>
 }
 
 function LocalScreen({ state, send, open, goMap, goAffairs, retire, modal }: { state: GameState; send: Dispatch; open: (facility: Facility) => void; goMap: () => void; goAffairs: () => void; retire: () => void; modal: boolean }) {
@@ -160,7 +182,7 @@ function LocalScreen({ state, send, open, goMap, goAffairs, retire, modal }: { s
   const jurisdiction = countryAt(state, place.id)
   if (place.kind === 'dungeon') {
     if (state.location.floor) {
-      const rescues = Object.values(state.quests).filter(quest => quest.templateId === 'rescue' && quest.status === 'accepted' &&
+      const rescues = Object.values(state.quests).filter(quest => quest.templateId === 'rescue' && quest.status === 'accepted' && !quest.handoffReady &&
         quest.targetNodeId === place.id && (quest.escorting || quest.targetFloor === state.location.floor))
       return <section className="local-dungeon">
         <DungeonCanvas state={state} onMove={(dx, dy) => send({ type: 'MOVE_DUNGEON', dx, dy })}
@@ -176,12 +198,13 @@ function LocalScreen({ state, send, open, goMap, goAffairs, retire, modal }: { s
         })}
       </section>
     }
-    return <section className="location-hero dungeon-hero" style={{ backgroundImage: `linear-gradient(90deg, #161816ed, #16181631), url("${nodeArt(place)}")` }}>
+    return <><section className="location-hero dungeon-hero" style={{ backgroundImage: `linear-gradient(90deg, #161816ed, #16181631), url("${nodeArt(place)}")` }}>
       <div><div className="card-kicker"><Mountain size={15} /> 地下迷宫 · {place.floors} 层</div><h2>{place.name}</h2><p>{place.description}</p>
         <p className="warm"><Shield size={15} /> 危险 {'★'.repeat(place.danger)} · 进入前可从存档菜单保存。</p>
         <div className="card-actions"><button className="primary" onClick={() => send({ type: 'ENTER_DUNGEON' })}><Mountain size={17} /> 进入迷宫</button><button className="secondary" onClick={goMap}>返回世界地图</button></div>
       </div>
     </section>
+    <GuestHandoffs state={state} send={send} /></>
   }
   return <>
     <section className={`location-hero location-${place.id}`} style={{ backgroundImage: `linear-gradient(90deg, #151813ed 6%, #15181324 85%), url("${nodeArt(place)}")` }}>
@@ -189,6 +212,7 @@ function LocalScreen({ state, send, open, goMap, goAffairs, retire, modal }: { s
       <button className="secondary" onClick={goMap}><Map size={17} /> 查看世界地图</button></div>
       <div className="town-reputation"><span>地区声望 <b>{state.regionalReputation[place.region]}</b></span><span>{jurisdiction ? '当地通缉' : '通缉'} <b>{wantedAt(state, place.id)}</b></span></div>
     </section>
+    <GuestHandoffs state={state} send={send} />
     <TownAffairs state={state} send={send} open={goAffairs} />
     <div className="section-heading"><h2>城镇设施</h2>{state.travel?.paused === 'town' && <div className="card-actions"><button className="secondary" onClick={() => send({ type: 'RETREAT_TRAVEL' })}>在此结束路线</button><button className="primary" onClick={() => send({ type: 'CONTINUE_TRAVEL' })}>继续旅行 <ArrowRight size={16} /></button></div>}</div>
     <div className="facility-grid">{place.facilities.filter(facility => facility !== 'blackmarket' || canUseBlackMarket(state)).map(facility => {

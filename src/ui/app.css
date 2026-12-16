@@ -475,6 +475,13 @@ button.heading-back:hover { color: var(--gold); }
 .party-summary { display: flex; align-items: center; gap: 10px; padding: 13px 15px; min-height: 73px; }
 .party-summary b { color: #e7e0c9; }
 .party-summary small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.party-guests { margin: 0; padding: 0 15px 13px; color: var(--gold); font-size: 13px; overflow-wrap: anywhere; }
+.guest-handoffs { margin-top: 14px; padding: 0 15px; border-radius: 7px; border: 1px solid #89744999; background: #282b20; }
+.guest-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 0; color: var(--gold); font-size: 13px; }
+.guest-row + .guest-row { border-top: 1px solid var(--line); }
+.guest-row > div { flex: 1 1 155px; overflow-wrap: anywhere; }
+.guest-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.guest-row button { max-width: 100%; min-height: 44px; white-space: normal; overflow-wrap: anywhere; margin-left: auto; }
 .party-meters { margin-left: auto; display: grid; gap: 4px; color: #afbb9c; font-size: 11px; white-space: nowrap; }
 .party-meters b { font-size: 11px; font-weight: 500; }
 .chronicle-list { display: grid; gap: 0; margin: 0; padding: 4px 15px 10px; list-style: none; }

@@ -280,12 +280,12 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
       <div className="facility-card-head">
         <h3>{quest.title}</h3>
         <span className="facility-badge" data-danger={quest.illegal || urgent}>
-          {journal || quest.status !== 'offered' ? STATUS_LABELS[quest.status] : questTypeLabel(quest.templateId)}
+          {quest.handoffReady ? '待交接' : journal || quest.status !== 'offered' ? STATUS_LABELS[quest.status] : questTypeLabel(quest.templateId)}
         </span>
       </div>
       <p className="facility-copy">{quest.description}</p>
       <div className="facility-meta">
-        <span><MapPin size={12} aria-hidden="true" /> {completed ? reportNode.name : targetNode.name}</span>
+        <span><MapPin size={12} aria-hidden="true" /> {quest.handoffReady ? `交接地点 · ${worldNode(state, destination).name}` : completed ? reportNode.name : targetNode.name}</span>
         <span>{riskText}</span>
         {quest.chainStep && <span>连续委托 · 第 {quest.chainStep} 段</span>}
         <span className="facility-gold">{quest.rewardGold} G</span>
@@ -310,7 +310,7 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
           {!quest.special && <span>公告保留至 {dateText(quest.offerExpiryHour, true)}</span>}
         </p>
       )}
-      {completed && <p className="facility-meta">返回{reportNode.name}{quest.illegal ? '黑市' : '酒馆'}报告领取报酬。</p>}
+      {completed && <p className="facility-meta">{here ? '在' : '返回'}{reportNode.name}{quest.illegal ? '黑市' : '酒馆'}报告领取报酬。</p>}
       {captureLoot.length > 0 && <p className="facility-meta">{targetNode.name}卫兵代管的装备 · {captureLoot.map(([id, quantity]) => `${ITEMS[id].name} ×${quantity}`).join('、')}</p>}
       <div className="facility-actions">
         {board && inTown && here && quest.status === 'offered' && (

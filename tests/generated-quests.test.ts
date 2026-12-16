@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dispatch, newGame } from '../src/core/game'
+import { moveQuestGuests } from '../src/core/quest-guests'
 import type { Command, GameState, QuestType } from '../src/core/types'
 import { CONTENT_VERSION, decodeSave, SCHEMA_VERSION } from '../src/persistence/save'
 import { recordViolation, wantedAt } from '../src/systems/law'
@@ -166,7 +167,9 @@ describe('P3 委托与社会局势', () => {
     expect(escort).toMatchObject({ chainId: 'relief:world-2', chainStep: 2, templateId: 'escort' })
     state = play(state, { type: 'ACCEPT_QUEST', questId: escort.id })
     state.location = { kind: 'town', nodeId: escort.targetNodeId }
+    moveQuestGuests(state, escort.targetNodeId)
     finishEscort(state, escort.id, true)
+    state = play(state, { type: 'QUEST_OBJECTIVE', questId: escort.id })
     state.location = { kind: 'town', nodeId: town }
     state = play(state, { type: 'REPORT_QUEST', questId: escort.id })
     expect(state.worldSimulation?.events[1]).toMatchObject({ status: 'resolved', progress: 4 })

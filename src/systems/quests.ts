@@ -350,7 +350,7 @@ function newOffer(
       targetNpcId = target.id;
       targetNodeId = dungeon.node.id;
       targetFloor = Math.min(2, dungeon.node.floors ?? 1);
-      description = `在${nodeName(state, targetNodeId)}找到${target.name}，并安全护送出地下城。`;
+      description = `在${nodeName(state, targetNodeId)}找到${target.name}，将其安全带回${nodeName(state, origin)}交接。`;
       break;
     }
     case 'retrieve': {
@@ -581,6 +581,7 @@ export function canDeliverQuest(state: GameState, quest: Quest): string | undefi
 function completeObjective(state: GameState, quest: Quest) {
   quest.status = 'objectiveComplete';
   quest.escorting = undefined;
+  quest.handoffReady = undefined;
   quest.progress = quest.quantity;
   log(state, 'QuestProgressed', `委托「${quest.title}」的目标已完成，回到发布地报告。`, [quest.id]);
 }
@@ -604,7 +605,8 @@ export function deliverQuest(state: GameState, id: ID): string | undefined {
 }
 
 export function questDestination(state: GameState, quest: Quest): ID {
-  if (quest.status === 'objectiveComplete' || (quest.templateId === 'kidnapping' && quest.escorting)) return quest.originNodeId;
+  if (quest.status === 'objectiveComplete' || (quest.templateId === 'kidnapping' && quest.escorting) ||
+      (quest.templateId === 'rescue' && quest.handoffReady)) return quest.originNodeId;
   if (quest.templateId === 'purchase' && quest.itemId &&
     (state.inventory[quest.itemId] ?? 0) >= quest.quantity) return quest.originNodeId;
   return quest.targetNodeId;
@@ -676,13 +678,15 @@ function returnNpcHome(state: GameState, npc: NPC) {
 }
 
 function releaseQuestGuest(state: GameState, quest: Quest) {
+  quest.handoffReady = undefined;
   if (!quest.targetNpcId) return;
   const npc = state.npcs[quest.targetNpcId];
   if (!npc?.alive) return;
-  if (quest.templateId === 'escort' && quest.escorting) {
+  if ((quest.templateId === 'escort' || quest.templateId === 'rescue') && quest.escorting) {
     npc.nodeId = state.location.kind === 'town' ? state.location.nodeId : state.recentTown;
     npc.activity = { kind: 'rest' };
     log(state, 'QuestGuestLeft', `${npc.name}结束同行，在${nodeName(state, npc.nodeId)}歇脚。`, [npc.id, quest.id]);
+    if (quest.templateId === 'rescue' && npc.nodeId !== npc.homeNodeId) returnNpcHome(state, npc);
   } else if (quest.templateId === 'rescue' && quest.status === 'accepted' && npc.nodeId === quest.targetNodeId) {
     returnNpcHome(state, npc);
     log(state, 'QuestAlternate', `${npc.name}另寻旅客护送，沿道路返回${nodeName(state, npc.homeNodeId)}。`, [npc.id, quest.id]);
@@ -783,23 +787,21 @@ export function collectQuestRelic(state: GameState, id: ID): string | undefined 
 export function nextEscortQuest(state: GameState): Quest | undefined {
   if (state.location.kind !== 'town') return undefined;
   return Object.values(state.quests).find(quest =>
-    isLiveAccepted(state, quest) && quest.templateId === 'escort' && quest.escorting &&
+    isLiveAccepted(state, quest) && quest.templateId === 'escort' && quest.escorting && !quest.handoffReady &&
     quest.targetNodeId === state.location.nodeId && quest.targetNpcId && state.npcs[quest.targetNpcId]?.alive);
 }
 
 export function finishEscort(state: GameState, id: ID, won: boolean) {
   const quest = state.quests[id];
-  if (!quest || !isLiveAccepted(state, quest) || quest.templateId !== 'escort' || !quest.escorting || !quest.targetNpcId) return;
+  if (!quest || !isLiveAccepted(state, quest) || quest.templateId !== 'escort' || !quest.escorting ||
+      quest.handoffReady || !quest.targetNpcId || state.location.kind !== 'town' || state.location.nodeId !== quest.targetNodeId) return;
   const npc = state.npcs[quest.targetNpcId];
   if (!won || !npc?.alive) {
     failQuest(state, quest, 'abandoned', '因护送中止而失败');
     return;
   }
-  npc.nodeId = quest.targetNodeId;
-  npc.activity = { kind: 'rest' };
-  changeAffinity(state, npc.id, 5, '安全护送');
-  log(state, 'QuestGuestLeft', `${npc.name}平安抵达${nodeName(state, npc.nodeId)}，向队伍告别。`, [npc.id, id]);
-  completeObjective(state, quest);
+  quest.handoffReady = true;
+  log(state, 'QuestHandoffReady', `城门前的道路已经安全。${npc.name}仍在队中，请在${nodeName(state, quest.targetNodeId)}交接。`, [npc.id, id]);
 }
 
 export function queryIntel(state: GameState, id: ID): string | undefined {
@@ -855,13 +857,24 @@ const OBJECTIVE_ACTIONS: Partial<Record<QuestType, string>> = {
 };
 
 export function questObjectiveAction(state: GameState, quest: Quest): { label: string; reason?: string } | undefined {
-  const label = OBJECTIVE_ACTIONS[quest.templateId];
+  const target = quest.targetNpcId ? state.npcs[quest.targetNpcId] : undefined;
+  const handoff = quest.handoffReady && quest.escorting && (quest.templateId === 'escort' || quest.templateId === 'rescue');
+  const label = handoff ? `交接${target?.name ?? '同行者'}` : OBJECTIVE_ACTIONS[quest.templateId];
   if (!label || !isLiveAccepted(state, quest)) return;
   if (state.ending || state.combat || state.guard || (state.travel && state.travel.paused !== 'town')) {
     return { label, reason: '请先处理眼前的情况。' };
   }
-  const target = quest.targetNpcId ? state.npcs[quest.targetNpcId] : undefined;
   if (!target?.alive || target.hp <= 0) return { label, reason: '目标已经无法回应。' };
+  if (handoff) {
+    const destination = questDestination(state, quest);
+    if (state.location.kind !== 'town' || state.location.nodeId !== destination) {
+      return { label, reason: `请护送至${nodeName(state, destination)}交接。` };
+    }
+    if (target.nodeId !== destination || target.status !== 'alive' || isNpcDetained(state, target.id)) {
+      return { label, reason: '同行者目前无法交接。' };
+    }
+    return { label };
+  }
 
   if (quest.templateId === 'rescue') {
     if (quest.escorting) return { label: '护送出地城', reason: '请原路返回入口并离开地下城。' };
@@ -908,6 +921,15 @@ export function actQuestObjective(state: GameState, id: ID, advanceTime: (state:
   if (!quest || !action) return '这份委托现在没有可执行的交互。';
   if (action.reason) return action.reason;
   const target = state.npcs[quest.targetNpcId!];
+
+  if (quest.handoffReady) {
+    const rescue = quest.templateId === 'rescue';
+    target.activity = { kind: 'rest' };
+    changeAffinity(state, target.id, rescue ? 8 : 5, rescue ? '安全救援' : '安全护送');
+    completeObjective(state, quest);
+    log(state, 'QuestGuestLeft', `已在${nodeName(state, target.nodeId)}交接${target.name}。请到${nodeName(state, quest.originNodeId)}的酒馆报告。`, [target.id, id]);
+    return;
+  }
 
   switch (quest.templateId) {
     case 'find_person':
@@ -981,16 +1003,14 @@ export function resolveQuestBattle(state: GameState, id: ID, outcome: BattleOutc
   log(state, 'QuestProgressed', `已经救出${target.name}，请原路护送离开地下城。`, [id, target.id]);
 }
 
-export function completeRescuesAtExit(state: GameState) {
+export function markRescuesAtExit(state: GameState) {
   for (const quest of Object.values(state.quests)) {
-    if (quest.templateId !== 'rescue' || !quest.escorting || quest.targetNodeId !== state.location.nodeId ||
+    if (quest.templateId !== 'rescue' || !quest.escorting || quest.handoffReady || quest.targetNodeId !== state.location.nodeId ||
         state.location.kind !== 'dungeon' || state.location.floor || !isLiveAccepted(state, quest)) continue;
     const npc = quest.targetNpcId ? state.npcs[quest.targetNpcId] : undefined;
     if (!npc?.alive) continue;
-    returnNpcHome(state, npc);
-    changeAffinity(state, npc.id, 8, '安全救援');
-    log(state, 'QuestGuestLeft', `已安全护送${npc.name}离开地下城，${npc.name}踏上回乡的路。`, [quest.id, npc.id]);
-    completeObjective(state, quest);
+    quest.handoffReady = true;
+    log(state, 'QuestHandoffReady', `${npc.name}随你走出地下城。请继续护送至${nodeName(state, quest.originNodeId)}交接。`, [quest.id, npc.id]);
   }
 }
 
@@ -1003,8 +1023,25 @@ function closeUnavailableQuest(state: GameState, quest: Quest, reason: string) {
   log(state, 'QuestUnavailable', `「${quest.title}」因${reason}终止，未产生违约债。`, [quest.id]);
 }
 
-export function normalizeLegacyEscortGuests(state: GameState) {
+export function normalizeQuestGuests(state: GameState) {
   for (const quest of Object.values(state.quests)) {
+    // Restore an active guest's own identity, even if an older save also assigned them a solo itinerary.
+    if (quest.status === 'accepted' && quest.escorting && (quest.templateId === 'escort' || quest.templateId === 'rescue')) {
+      const guest = quest.targetNpcId && state.npcs[quest.targetNpcId];
+      if (!guest || !guest.alive || guest.status === 'dead' || guest.hp <= 0) {
+        closeUnavailableQuest(state, quest, '同行者已无法继续旅程');
+        continue;
+      }
+      if (guest.status === 'travel' || guest.nodeId !== state.location.nodeId) {
+        guest.status = 'alive';
+        guest.activity = { kind: 'rest' };
+        guest.nodeId = state.location.nodeId;
+      }
+      if (quest.templateId === 'rescue' && (state.location.nodeId !== quest.targetNodeId || !state.location.floor)) {
+        quest.handoffReady = true;
+      }
+      continue;
+    }
     if (quest.templateId !== 'escort' || (quest.status !== 'offered' && quest.status !== 'accepted') || quest.escorting) continue;
     const previous = quest.targetNpcId ? state.npcs[quest.targetNpcId] : undefined;
     const local = previous && previous.nodeId === quest.originNodeId;
@@ -1060,7 +1097,7 @@ function clockmakerFollowUp(state: GameState, parent: Quest): Quest | undefined 
   const description = [
     `把铜齿轮交给${nodeName(state, destination)}的制钟师索伦。`,
     '到古钟遗迹调查索伦留下的刻痕，从委托宝箱取回实物证据。',
-    '经调查确认索伦被困在古钟遗迹第二层。战胜看守后，请把他安全带出。',
+    `索伦被困在古钟遗迹第二层。战胜看守后，请把他安全带回${nodeName(state, parent.originNodeId)}交接。`,
   ][stage - 1];
   return {
     id: `quest-${state.nextQuestId++}`, title, description,
