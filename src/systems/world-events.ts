@@ -4,7 +4,10 @@ import { clamp, countItem, dateText, log, removeItem } from '../core/shared'
 import type { Edge, Facility, GameState, ID, WorldNode } from '../core/types'
 import { worldEdge, worldEdges, worldNode, worldNodes } from '../world/access'
 import type { TownState } from '../world/politics-types'
+import { initializeWarfare, advanceWarfare } from './warfare'
+import { warNews } from './warfare-news'
 import { adjustOrderChaos, diplomacyBetween, setDiplomacy } from './politics'
+import { recoverTown, townWarEffects, warPressure, warRoadRisk } from './warfare-effects'
 
 export type WorldReliefMode = 'gold' | 'grain' | 'patrol' | 'agitation'
 export type WorldRecoverySource = 'convoy' | 'hunt' | 'aid' | 'grain'
@@ -126,6 +129,7 @@ export function initializeWorldSimulation(state: GameState) {
     lastDay: currentDay(state), nextEventId: 1, events: [],
     cooldowns: {}, pending: {}, seenCrimes: [], lastReliefDay: {}, followUps: [],
   }
+  initializeWarfare(state)
   setMarketModifiers(state)
 }
 
@@ -185,7 +189,8 @@ function dailyTownUpdate(state: GameState, events: WorldEvent[], simulation: Wor
   }
   for (const [id, town] of Object.entries(state.politics?.towns ?? {})) {
     const { crime, oppression, aid, patrol } = own(simulation.pending, id) ?? zeroPending()
-    const pressure: DailyPressure = { crime, oppression, aid, patrol, raid: 0, foodShortage: 0, war: 0 }
+    if (!eventsAt.has(id)) recoverTown(state, id, town)
+    const pressure: DailyPressure = { crime, oppression, aid, patrol, foodShortage: 0, ...warPressure(state, id, town) }
     for (const template of eventsAt.get(id) ?? []) {
       for (const key of Object.keys(pressure) as (keyof DailyPressure)[]) pressure[key] += template.daily[key] ?? 0
     }
@@ -220,11 +225,13 @@ function setMarketModifiers(state: GameState) {
 }
 
 export function townMarketFactors(state: GameState, nodeId: ID, itemId: ID) {
-  const modifiers = state.worldSimulation && townState(state, nodeId)?.marketModifiers
-  if (!modifiers) return { stock: 1, price: 1 }
+  const town = state.worldSimulation && townState(state, nodeId)
+  if (!town) return { stock: 1, price: 1 }
+  const modifiers = town.marketModifiers
+  const impact = townWarEffects(state, nodeId, town.ownerCountryId)
   return {
-    stock: clamp((modifiers.worldStock ?? 1) * (itemId === 'grain' ? modifiers.grainStock ?? 1 : 1), 0.3, 1.6),
-    price: clamp((modifiers.worldPrice ?? 1) * (itemId === 'grain' ? modifiers.grainPrice ?? 1 : 1), 0.7, 1.75),
+    stock: clamp(impact.stock * (modifiers.worldStock ?? 1) * (itemId === 'grain' ? modifiers.grainStock ?? 1 : 1), 0.3, 1.6),
+    price: clamp(impact.price * (modifiers.worldPrice ?? 1) * (itemId === 'grain' ? modifiers.grainPrice ?? 1 : 1), 0.7, 1.75),
   }
 }
 
@@ -331,7 +338,7 @@ function templateCandidate(
       if (!other || other.ownerCountryId === town.ownerCountryId) return false
       if (activeBorderPairs.has(countryPair(town.ownerCountryId, other.ownerCountryId))) return false
       const status = diplomacyBetween(state, town.ownerCountryId, other.ownerCountryId)?.status ?? 'neutral'
-      return when.border === 'hostile' ? status === 'hostile' || status === 'war' : status === 'neutral' || status === 'friendly'
+      return when.border === 'hostile' ? status === 'hostile' : status === 'neutral' || status === 'friendly'
     })
     if (!relatedNodeId) return
   }
@@ -392,6 +399,7 @@ export function advanceWorldSimulation(state: GameState) {
   const day = currentDay(state)
   if (!simulation || !state.politics || state.ending || day <= simulation.lastDay) return
   simulation.lastDay = day
+  advanceWarfare(state)
   const active = activeWorldEvents(state)
   dailyTownUpdate(state, active, simulation)
   for (const event of active) {
@@ -437,11 +445,12 @@ export function townConditions(state: GameState, nodeId: ID) {
   return {
     security: town.security, unrest: town.unrest, prosperity: town.prosperity, garrisonStrength: town.garrisonStrength,
     population: town.population, securityTier, unrestTier,
+    siege: state.warfare?.wars.find(war => war.siege?.townId === nodeId)?.siege,
   }
 }
 
 export function worldNews(state: GameState, nodeId?: ID) {
-  return (state.worldSimulation?.events ?? [])
+  const local = (state.worldSimulation?.events ?? [])
     .filter(event => !nodeId || event.nodeId === nodeId || event.relatedNodeId === nodeId)
     .slice(-24).reverse().map(event => {
       const template = eventTemplates.get(event.templateId)!
@@ -450,6 +459,11 @@ export function worldNews(state: GameState, nodeId?: ID) {
         remedies: template.remedies.map(remedy => reliefLabels[remedy]),
       }
     })
+  const reports: typeof local = warNews(state, nodeId).map(report => ({
+    ...report, templateId: 'warfare', status: 'resolved', expiresHour: report.startedHour,
+    resolvedHour: report.startedHour, progress: 0, requiredProgress: 0, remedies: [],
+  }))
+  return [...local, ...reports].sort((a, b) => b.startedHour - a.startedHour).slice(0, 24)
 }
 
 const essentialFacilities = new Set<Facility>(['inn', 'shop', 'tavern', 'square', 'info'])
@@ -472,7 +486,7 @@ export function worldRoadRisk(state: GameState, from: ID, to: ID, baseRisk = wor
     if (template?.when.border && event.relatedNodeId !== otherEnd) return risk
     return risk + (template?.risk ?? 0)
   }, 0)
-  return clamp(baseRisk + baseline + clamp(temporary, -0.12, 0.32), 0, 0.88)
+  return clamp(baseRisk + baseline + clamp(temporary, -0.12, 0.32) + warRoadRisk(state, from, to), 0, 0.88)
 }
 
 function remedyEvent(state: GameState, nodeId: ID, remedy: Remedy, eventId?: ID) {

@@ -5,6 +5,7 @@ import { itemSlot } from '../core/equipment';
 import { maxStamina } from '../core/shared';
 import { dungeonLayouts, dungeonFloor, isDungeonBoss, validateDungeonPosition } from '../systems/dungeon';
 import { validatePolitics } from '../systems/politics';
+import { validateWarfare } from '../systems/warfare-validation';
 import { validateWorldSimulation } from '../systems/world-events';
 import { worldEdge, worldNodes } from '../world/access';
 import { validateWorldSnapshot } from '../world/generation';
@@ -461,11 +462,11 @@ function uniqueRelicOwnership(state: GameState): boolean {
   return [...quantities.values()].every(quantity => quantity <= 1);
 }
 
-export function validateGameState(value: unknown): value is GameState {
+function validateWorldState(value: unknown, version: number): boolean {
   if (!fields(value)) return false;
   const world = value.world;
   if (world !== undefined && !validateWorldSnapshot(world)) return false;
-  const rules = world === undefined ? currentRules : { ...currentRules, world };
+  const rules = { ...currentRules, version, world };
   if (!validateLifeState(value, rules) || !integer(value.worldHour) ||
       !Array.isArray(value.history) || !fields(value.npcs) ||
       !dynasty(value.dynasty, value.worldHour, value.history.length, value.npcs, rules) || !relics(value.relics, rules)) return false;
@@ -476,4 +477,14 @@ export function validateGameState(value: unknown): value is GameState {
   return validatePolitics(state) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
     debt.countryId === undefined || Object.hasOwn(state.politics?.countries ?? {}, debt.countryId)) &&
     fallenCompanions(value.fallenCompanions, state, rules) && uniqueRelicOwnership(state);
+}
+
+type P3GameState = Omit<GameState, 'schemaVersion' | 'warfare'> & { schemaVersion: 4 };
+
+export function validateP3GameState(value: unknown): value is P3GameState {
+  return fields(value) && value.warfare === undefined && validateWorldState(value, 4);
+}
+
+export function validateGameState(value: unknown): value is GameState {
+  return validateWorldState(value, currentRules.version) && validateWarfare(value as GameState);
 }

@@ -44,6 +44,32 @@
 .world-inline > span, .world-news-meta > time { color: var(--muted); font-size: 12px; }
 .world-tabs { display: flex; flex-wrap: wrap; gap: 7px; }
 .world-tabs button[aria-pressed="true"] { border-color: #a99761; background: #b49a5a35; color: #f4ddb3; }
+.war-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(285px, 2fr);
+  align-items: start;
+  gap: 14px;
+}
+.war-forces { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.war-forces th, .war-forces td { padding: 6px 0; }
+.war-forces thead { border-bottom: 1px solid #c5ab6233; }
+.war-forces thead th { text-align: left; font: 600 16px var(--serif); }
+.war-forces thead th:nth-child(2) { text-align: center; width: 76px; }
+.war-forces thead th:last-child { text-align: right; }
+.war-forces thead small, .war-forces tbody th { color: var(--muted); font-weight: 400; font-size: 12px; line-height: 1.6; }
+.war-forces thead small { display: block; font-family: system-ui, sans-serif; }
+.war-forces td > div { display: flex; align-items: center; gap: 8px; }
+.war-forces td:last-child > div { flex-direction: row-reverse; }
+.war-forces td b { min-width: 3ch; text-align: center; }
+.war-forces .world-meter { flex: 1; height: 5px; margin: 0; }
+.war-forces td:first-child .world-meter > span { margin-left: auto; }
+.war-forces [data-stat="exhaustion"] .world-meter > span { background: #c98f63; }
+.war-brief { padding: 9px 12px; border-left: 2px solid #c98f63; background: #ad6a3420; }
+.war-brief h3 { display: flex; align-items: center; gap: 7px; color: #f2c297; }
+.war-brief strong { color: var(--danger); font-size: 13px; }
+.war-brief .world-meter { margin: 9px 0 4px; height: 5px; }
+.war-brief .world-meter > span { background: #dd976e; }
+.war-brief .world-inline { gap: 3px 8px; }
 .world-checkbox { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--paper); min-height: 32px; }
 .world-checkbox input, .world-option input { accent-color: #d2ad65; }
 .world-news-list, .town-notices { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; min-width: 0; }
@@ -69,9 +95,13 @@
   .world-relief-grid { grid-template-columns: 1fr; gap: 14px; }
   .world-relief button, .world-action-list button, .world-tabs button, .world-checkbox { min-height: 44px; }
   .world-place-link { padding-block: 8px; min-height: 38px; }
+  .war-layout { grid-template-columns: minmax(0, 1fr); }
+  .war-brief button { min-height: 44px; }
 }
 
 @media (max-width: 565px) {
+  .world-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .world-tabs button { padding-inline: 4px; }
   .world-cards { grid-template-columns: minmax(0, 1fr); }
   .world-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .world-relief { grid-template-columns: minmax(0, 1fr); }

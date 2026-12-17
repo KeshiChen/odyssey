@@ -94,6 +94,10 @@ describe('P3 地方秩序与离屏事件', () => {
       const priorDay = (when.months?.[0] ?? 1) * BALANCE.time.daysPerMonth - 3
       state.worldHour = priorDay * hoursPerDay
       simulation.lastDay = priorDay
+      // This fixture starts on a chosen calendar date. Seed both simulations there,
+      // without playing out a month of wars before the single event under test.
+      delete state.warfare
+      initializeWorldSimulation(state)
       simulation.rngState = 1
       if (when.recentTrouble) {
         simulation.events.push({ id: 'world-1', templateId: 'outbreak', nodeId: 'oak', status: 'resolved', progress: 4,

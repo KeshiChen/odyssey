@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 4,
-  "contentVersion": "1.3.0",
+  "schemaVersion": 5,
+  "contentVersion": "1.4.0",
   "start": {
     "nodeId": "home",
     "age": 18,

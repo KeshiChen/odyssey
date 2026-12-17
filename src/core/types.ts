@@ -1,3 +1,4 @@
+import type { WarfareState } from '../world/warfare-types'
 import type { PoliticalState } from '../systems/politics'
 import type { WorldSimulationState } from '../systems/world-events'
 import type { WorldSnapshot } from '../world/world-types'
@@ -146,7 +147,7 @@ export interface Dynasty {
   children: Descendant[]; archives: DynastyArchive[]
 }
 export interface GameState {
-  schemaVersion: 4; seed: number; rngState: number; worldHour: number; player: Actor
+  schemaVersion: 5; seed: number; rngState: number; worldHour: number; player: Actor
   npcs: Record<ID, NPC>; partyIds: ID[]; gold: number; inventory: Record<ID, number>
   questItems: Record<ID, { questId: ID; itemId: ID; count: number }>
   alignment: number; regionalReputation: Record<Region, number>; wanted: Record<Region, number>
@@ -162,6 +163,7 @@ export interface GameState {
   world?: WorldSnapshot
   politics?: PoliticalState
   worldSimulation?: WorldSimulationState
+  warfare?: WarfareState
 }
 export type Command =
   | { type: 'TRAVEL_TO'; nodeId: ID }

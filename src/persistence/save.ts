@@ -73,7 +73,7 @@ function decodeFile(data: unknown): SaveResult<SaveFile> {
   }
   const file = data as Record<string, unknown>;
   const current = file.schemaVersion === SCHEMA_VERSION && file.contentVersion === CONTENT_VERSION;
-  const legacy = (file.schemaVersion === 1 || file.schemaVersion === 2 || file.schemaVersion === 3) &&
+  const legacy = (file.schemaVersion === 1 || file.schemaVersion === 2 || file.schemaVersion === 3 || file.schemaVersion === 4) &&
     LEGACY_CONTENT_VERSIONS[file.schemaVersion] === file.contentVersion ? file.schemaVersion : undefined;
   if (!current && !legacy) {
     return fail('这个存档版本无法载入。');

@@ -5,6 +5,7 @@ import { worldNode } from '../world/access';
 import { canPayShared, payShared, rewardParticipants } from './party-rewards';
 import { actorIdentity, adjustCountryReputation, adjustOrderChaos, countryAt, defaultCountry, diplomacyBetween, type Country } from './politics';
 import { recordTownCrime } from './world-events';
+import { currentWar } from './warfare-rules';
 
 const DAY = BALANCE.time.hoursPerDay;
 const DEBT_GRACE_HOURS = 15 * DAY;
@@ -224,17 +225,20 @@ export interface BorderQuote {
   contraband: ID[];
 }
 
-function entryRestriction(state: GameState, previous: Country | undefined, country: Country | undefined) {
+function entryRestriction(state: GameState, previous: Country | undefined, country: Country | undefined, to: ID) {
   if (!previous || !country || previous.id === country.id || country.id === actorIdentity(state)?.citizenshipId) return;
   const status = diplomacyBetween(state, previous.id, country.id)?.status;
   const policy = country.lawProfile.entryPolicy;
+  if (status === 'war' && currentWar(state, previous.id, country.id)?.siege?.townId === to) {
+    return `${worldNode(state, to).name}正在被围，暂停由${previous.name}方向入境。`;
+  }
   if ((status === 'war' && policy !== 'open') || (status === 'hostile' && policy === 'closed')) {
     return `${country.name}因边境关系暂停由${previous.name}方向入境。`;
   }
 }
 
 export function borderRestriction(state: GameState, from: ID, to: ID) {
-  if (state.politics) return entryRestriction(state, countryAt(state, from), countryAt(state, to));
+  if (state.politics) return entryRestriction(state, countryAt(state, from), countryAt(state, to), to);
 }
 
 export function borderQuote(state: GameState, from: ID, to: ID): BorderQuote {
@@ -245,7 +249,7 @@ export function borderQuote(state: GameState, from: ID, to: ID): BorderQuote {
     return { duty: 0, perPersonDuty: 0, affordable: true, contraband: [] };
   }
   const returning = country.id === identity?.citizenshipId;
-  const blocked = entryRestriction(state, previous, country);
+  const blocked = entryRestriction(state, previous, country, to);
   const perPersonDuty = returning ? 0 : country.lawProfile.borderDuty;
   const duty = perPersonDuty * rewardParticipants(state).length;
   const items = new Set([...Object.keys(state.inventory), ...Object.values(state.questItems).map(entry => entry.itemId)]);

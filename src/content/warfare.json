@@ -1,0 +1,45 @@
+{
+  "mobilizationDays": 4,
+  "minWarDays": 9,
+  "maxWarDays": 32,
+  "talksDays": 3,
+  "truceDays": 40,
+  "siegeDays": 12,
+  "maxCaptures": 1,
+  "retainedWars": 12,
+  "declaration": {
+    "maxWars": 2,
+    "hostileChance": 0.16,
+    "neutralChance": 0.035,
+    "readiness": 40,
+    "maxExhaustion": 30
+  },
+  "military": {
+    "baseStrength": 41,
+    "baseManpower": 62,
+    "baseSupplies": 58,
+    "strengthPerTown": 4,
+    "garrisonShare": 0.3,
+    "manpowerPerTown": 6,
+    "suppliesPerTown": 7,
+    "peaceRecovery": 4,
+    "mobilizationStep": 20,
+    "demobilizationStep": 10,
+    "supplyCost": 3,
+    "manpowerCost": 1,
+    "dailyFatigue": 2,
+    "shortage": 20,
+    "exhaustionLimit": 75,
+    "reserveFloor": 12
+  },
+  "battle": {
+    "baseProgress": 14,
+    "powerWeight": 0.35,
+    "garrisonWeight": 0.15,
+    "variation": 7,
+    "maxProgress": 30,
+    "captureExhaustion": 16,
+    "siegeFatigue": 1,
+    "proposePeaceChance": 0.12
+  }
+}

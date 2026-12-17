@@ -1,3 +1,4 @@
+import { currentWar, samePair, WARFARE } from './warfare-rules'
 import { BALANCE, ITEMS, SKILLS } from '../content/catalog'
 import { statRequirementError } from '../core/equipment'
 import { clamp, countItem, log, removeItem } from '../core/shared'
@@ -220,7 +221,17 @@ export function diplomacyBetween(state: GameState, left: ID, right: ID) {
 export function setDiplomacy(state: GameState, left: ID, right: ID, status: DiplomaticStatus, attitude = PRESTIGE_VALUES[status]) {
   const from = state.politics?.countries[left]
   const to = state.politics?.countries[right]
-  if (!from || !to || left === right || !Object.hasOwn(PRESTIGE_VALUES, status) || !Number.isFinite(attitude)) return false
+  if (!from || !to || from.id !== left || to.id !== right || left === right || !Object.hasOwn(PRESTIGE_VALUES, status) || !Number.isFinite(attitude)) return false
+  // P3 establishes the initial relations before the military ledger exists.
+  // Thereafter only a recorded declaration or a signed peace may change a war.
+  const ledger = state.warfare
+  if (ledger) {
+    if (Boolean(currentWar(state, left, right)) !== (status === 'war')) return false
+    const truce = ledger.truces.find(entry => samePair(entry.leftId, entry.rightId, left, right))
+    if (truce && truce.untilDay > ledger.lastDay) return false
+    if (truce) ledger.truces.splice(ledger.truces.indexOf(truce), 1)
+    if (status === 'truce') ledger.truces.push({ leftId: left, rightId: right, untilDay: ledger.lastDay + WARFARE.truceDays })
+  }
   from.diplomacy[right] = { status, attitude: clamp(attitude, -100, 100) }
   to.diplomacy[left] = { ...from.diplomacy[right] }
   return true

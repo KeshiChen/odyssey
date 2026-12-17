@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { ArrowRight, BookOpen, Flag, HeartHandshake, Landmark, MapPin, Shield, Users } from 'lucide-react'
-import { ITEMS, SKILLS } from '../content/catalog'
+import { ArrowRight, BookOpen, Flag, HeartHandshake, Landmark, MapPin, ScrollText, Shield, Swords, Users } from 'lucide-react'
+import { BALANCE, ITEMS, SKILLS } from '../content/catalog'
 import { dateText, deadlineConflicts, durationText } from '../core/shared'
 import type { Dispatch, GameState, ID } from '../core/types'
 import { wantedAt } from '../systems/law'
 import { actorIdentity, countryAt, diplomacyBetween, factionActions } from '../systems/politics'
+import { warNews } from '../systems/warfare-news'
 import { reliefQuote, townConditions, worldNews } from '../systems/world-events'
 import { worldNode } from '../world/access'
 import { FACTION_CHARTERS } from '../world/politics-content'
 import type { DiplomaticStatus, LawProfile } from '../world/politics-types'
+import type { MilitaryState, WarPhase } from '../world/warfare-types'
 import type { WorldSize } from '../world/world-types'
 import { ConfirmDialog, type Confirmation } from './Facilities'
 import './WorldAffairs.css'
@@ -28,9 +30,16 @@ const RELIEF = [
 
 const AF_TAB = [
   { id: 'news', label: '各地公告', Icon: BookOpen },
+  { id: 'wars', label: '战争', Icon: Swords },
   { id: 'countries', label: '国家与文化', Icon: Landmark },
   { id: 'factions', label: '组织', Icon: Users },
 ] as const
+
+const PHASE: Record<WarPhase, string> = { mobilizing: '动员中', active: '交战中', negotiating: '议和中', ended: '已停战' }
+const MILITARY_STATS: { key: keyof MilitaryState; label: string }[] = [
+  { key: 'strength', label: '军力' }, { key: 'manpower', label: '兵源' }, { key: 'supplies', label: '补给' },
+  { key: 'mobilization', label: '动员度' }, { key: 'exhaustion', label: '厌战度' },
+]
 
 function stance(value: number) {
   if (value === 0) return '中立 0'
@@ -56,6 +65,7 @@ export function TownAffairs({ state, send, open }: { state: GameState; send: Dis
   const government = countryAt(state, place)
   const town = politics?.towns[place]
   if (!info && !government) return null
+  const siege = info?.siege
   const notices = worldNews(state, place).filter(record => record.status === 'active')
   const stats = info ? [
     { title: '治安', value: info.security, tier: info.securityTier },
@@ -70,6 +80,7 @@ export function TownAffairs({ state, send, open }: { state: GameState; send: Dis
       </div>
       <button className="text-button" onClick={open}>查看世界时局 <ArrowRight size={16} /></button>
     </div>
+    {siege && <p className="danger">{politics?.countries[siege.attackerId].name}正在围攻本地，围城进度 {Math.floor(siege.progress)}%。</p>}
     {stats.length > 0 && <dl className="world-meters">
       {stats.map(metric => <div key={metric.title}>
         <dt>{metric.title}</dt><dd><b>{Math.round(metric.value)}</b>{metric.tier && <span>{metric.tier}</span>}</dd>
@@ -103,19 +114,28 @@ export function TownAffairs({ state, send, open }: { state: GameState; send: Dis
   </section>
 }
 
-function News({ state, locate }: { state: GameState; locate: (id: ID) => void }) {
+function News({ state, locate, openWars }: { state: GameState; locate: (id: ID) => void; openWars: () => void }) {
   const [activeOnly, setActiveOnly] = useState(true)
   const news = worldNews(state).filter(record => !activeOnly || record.status === 'active')
+  const latest = activeOnly && warNews(state)[0]
   return <section className="journal-card world-panel" aria-label="各地公告">
     <div className="world-panel-head">
       <h2><BookOpen size={19} /> 各地公告</h2>
       <label className="world-checkbox"><input type="checkbox" checked={activeOnly} onChange={event => setActiveOnly(event.target.checked)} /> 只看进行中</label>
     </div>
+    {latest && <aside className="war-brief" aria-label="最新战报">
+      <div className="world-panel-head">
+        <h3><Swords size={16} /> 最新战报 · {latest.title}</h3>
+        <button className="text-button" onClick={openWars}>查看战局 <ArrowRight size={16} /></button>
+      </div>
+      <p>{dateText(latest.startedHour)} · {latest.text}</p>
+    </aside>}
     {news.length > 0 ? <ul className="world-news-list">
       {news.map(record => <li key={record.id}>
         <div className="world-panel-head">
           <h3>{record.title}</h3>
-          <span className="facility-badge">{record.status === 'active' ? '进行中' : record.status === 'resolved' ? '已处理' : '已结束'}</span>
+          {record.templateId === 'warfare' ? <button className="text-button" onClick={openWars}>查看战局 <ArrowRight size={16} /></button> :
+            <span className="facility-badge">{record.status === 'active' ? '进行中' : record.status === 'resolved' ? '已处理' : '已结束'}</span>}
         </div>
         <p>{record.text}</p>
         {record.resolution && <p>{record.resolution}</p>}
@@ -132,6 +152,86 @@ function News({ state, locate }: { state: GameState; locate: (id: ID) => void })
   </section>
 }
 
+function ForceCell({ value }: { value: number }) {
+  return <td><div>
+    <span className="world-meter" aria-hidden="true"><span style={{ width: `${value}%` }} /></span>
+    <b>{Math.round(value)}</b>
+  </div></td>
+}
+
+function Wars({ state, locate }: { state: GameState; locate: (id: ID) => void }) {
+  const [expanded, setExpanded] = useState(false)
+  const { warfare, politics } = state
+  if (!warfare || !politics) return null
+  const { countries } = politics
+  const { forces, lastDay, truces } = warfare
+  const active = warfare.wars.filter(war => war.phase !== 'ended')
+  const reports = warNews(state).slice(0, 12)
+  return <div className="war-layout">
+    <section aria-label="进行中的战争" className="world-affairs-stack">
+      {!active.length && <div className="journal-card world-panel"><h2><Shield size={19} /> 各国目前未交战</h2></div>}
+      {active.map(war => {
+        const { attackerId, defenderId, siege } = war
+        return <article className="journal-card world-panel" key={war.id} aria-label={`${countries[attackerId].name}与${countries[defenderId].name}`}>
+          <div className="world-panel-head">
+            <h2><Swords size={19} /> {PHASE[war.phase]} · 第 {lastDay - war.startedDay + 1} 天</h2>
+            <p>{dateText(war.startedDay * BALANCE.time.hoursPerDay)} 开战</p>
+          </div>
+          <table className="war-forces" aria-label="交战双方军情">
+            <thead><tr>
+              <th scope="col"><small>宣战国</small>{countries[attackerId].name}</th>
+              <th scope="col"><small>满值 100</small></th>
+              <th scope="col"><small>应战国</small>{countries[defenderId].name}</th>
+            </tr></thead>
+            <tbody>{MILITARY_STATS.map(({ key, label }) => <tr key={key} data-stat={key}>
+              <ForceCell value={forces[attackerId][key]} />
+              <th scope="row">{label}</th>
+              <ForceCell value={forces[defenderId][key]} />
+            </tr>)}</tbody>
+          </table>
+          {siege ? <div className="war-brief">
+            <div className="world-panel-head">
+              <h3>{countries[siege.attackerId].name}围城</h3>
+              <strong>围城进度 {Math.floor(siege.progress)}%</strong>
+            </div>
+            <span className="world-meter" aria-hidden="true"><span style={{ width: `${siege.progress}%` }} /></span>
+            <div className="world-inline">
+              <PlaceLink state={state} id={siege.fromId} locate={locate} />
+              <ArrowRight size={16} aria-label="进攻" />
+              <PlaceLink state={state} id={siege.townId} locate={locate} />
+            </div>
+          </div> : <p>{war.phase === 'negotiating' ? '双方正在商议停战条件。' :
+            war.phase === 'mobilizing' ? '双方正在集结兵力、调运补给。' : '双方目前均未围城。'}</p>}
+        </article>
+      })}
+      {truces.length > 0 && <section className="journal-card world-panel" aria-label="停战协定">
+        <h2><HeartHandshake size={19} /> 停战协定</h2>
+        <ul className="world-news-list">{truces.map(({ leftId, rightId, untilDay }) =>
+          <li key={`${leftId}-${rightId}`}><div className="world-panel-head">
+            <span>{countries[leftId].name}与{countries[rightId].name}</span>
+            <span className="safe">剩余 {untilDay - lastDay} 天</span>
+          </div></li>)}</ul>
+      </section>}
+    </section>
+    <section className="journal-card world-panel" aria-label="近期战报">
+      <h2><ScrollText size={19} /> 近期战报</h2>
+      {reports.length ? <ol className="world-news-list">
+        {(expanded ? reports : reports.slice(0, 4)).map(report => <li key={report.id}>
+          <h3>{report.title}</h3>
+          <p>{report.text}</p>
+          <div className="world-news-meta">
+            <time>{dateText(report.startedHour)}</time>
+            <PlaceLink state={state} id={report.nodeId} locate={locate} />
+          </div>
+        </li>)}
+      </ol> : <p className="world-empty">暂无战报。</p>}
+      {reports.length > 4 && <button className="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? '收起早期战报' : `再看 ${reports.length - 4} 条战报`}
+      </button>}
+    </section>
+  </div>
+}
+
 function Countries({ state, locate }: { state: GameState; locate: (id: ID) => void }) {
   const politics = state.politics
   if (!politics) return null
@@ -144,6 +244,7 @@ function Countries({ state, locate }: { state: GameState; locate: (id: ID) => vo
     <div className="world-cards">
       {countries.map(country => {
         const law = country.lawProfile
+        const military = state.warfare?.forces[country.id]
         const targetCountry = country.id === local?.id
         return <article className="journal-card world-panel" key={country.id}>
           <div className="world-panel-head"><h2><Flag size={19} /> {country.name}</h2>{targetCountry && <span className="facility-badge">当前辖区</span>}</div>
@@ -157,6 +258,10 @@ function Countries({ state, locate }: { state: GameState; locate: (id: ID) => vo
             <div><dt>入境政策</dt><dd>{ENTRY[law.entryPolicy]}</dd></div>
             <div><dt>禁物</dt><dd>{law.contrabandTags.map(tag => CONTRABAND[tag] ?? tag).join('、') || '无'}</dd></div>
           </dl>
+          {military && <details className="world-details"><summary>军备状况</summary>
+            <dl className="world-facts">{MILITARY_STATS.map(({ key, label }) =>
+              <div key={key}><dt>{label}</dt><dd>{Math.round(military[key])} / 100</dd></div>)}</dl>
+          </details>}
           <details className="world-details"><summary>外交关系</summary>
             <dl className="world-facts">{countries.filter(other => other.id !== country.id).map(other => {
               const relation = diplomacyBetween(state, country.id, other.id)
@@ -247,10 +352,12 @@ export function WorldAffairs({ state, send, locate }: {
       </dl>
     </div>}
     <div className="world-tabs" role="group" aria-label="世界时局分类">
-      {AF_TAB.filter(item => politics || item.id === 'news').map(({ id, label, Icon }) => <button className="secondary"
+      {AF_TAB.filter(item => item.id === 'wars' ? state.warfare : politics || item.id === 'news').map(({ id, label, Icon }) => <button className="secondary"
         key={id} aria-pressed={tab === id} onClick={() => setTab(id)}><Icon size={17} /> {label}</button>)}
     </div>
-    {tab === 'countries' ? <Countries state={state} locate={locate} /> : tab === 'factions' ?
-      <Factions state={state} send={send} locate={locate} /> : <News state={state} locate={locate} />}
+    {tab === 'news' && <News state={state} locate={locate} openWars={() => setTab('wars')} />}
+    {tab === 'wars' && <Wars state={state} locate={locate} />}
+    {tab === 'countries' && <Countries state={state} locate={locate} />}
+    {tab === 'factions' && <Factions state={state} send={send} locate={locate} />}
   </div>
 }

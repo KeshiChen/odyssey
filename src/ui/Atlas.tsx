@@ -416,7 +416,9 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
           <p>{node.description}</p>
           <dl className="place-stats">
             <div><dt><MapPin size={14} /> 所属地区</dt><dd>{REGION_NAME[node.region]}</dd></div>
-            <div><dt><Shield size={14} /> 地点危险</dt><dd className={node.danger ? 'warm' : 'safe'} aria-label={node.danger ? `${node.danger} 星危险` : undefined}>{node.danger ? '★'.repeat(node.danger) + '☆'.repeat(maxDanger - node.danger) : '安全'}</dd></div>
+            {conditions?.siege ?
+              <div><dt><Shield size={14} /> 围城进度</dt><dd className="danger">{state?.politics?.countries[conditions.siege.attackerId].name} · {conditions.siege.progress}%</dd></div> :
+              <div><dt><Shield size={14} /> 地点危险</dt><dd className={node.danger ? 'warm' : 'safe'} aria-label={node.danger ? `${node.danger} 星危险` : undefined}>{node.danger ? '★'.repeat(node.danger) + '☆'.repeat(maxDanger - node.danger) : '安全'}</dd></div>}
             {terrain && <div><dt><Mountain size={14} /> 地形和气候</dt><dd>{TERRAIN_NAME[terrain.terrain]} · {CLIMATE_NAME[terrain.climate]}</dd></div>}
             {country && <div><dt><Flag size={14} /> 司法辖区</dt><dd>{country.name}</dd></div>}
             {conditions && <div><dt><Shield size={14} /> 治安 / 混乱</dt><dd>{conditions.securityTier} / {conditions.unrestTier}</dd></div>}

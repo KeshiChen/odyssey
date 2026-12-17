@@ -1,11 +1,12 @@
 import { initializeLegacyWorld } from '../core/game';
 import type { Actor, GameState } from '../core/types';
 import { BALANCE } from '../content/catalog';
+import { initializeWarfare } from '../systems/warfare';
 import {
-  validateLegacyGameState, validateP1GameState, type LegacyActor, type LegacyGameState, type P1GameState,
+  validateLegacyGameState, validateP1GameState, validateP3GameState, type LegacyActor, type LegacyGameState, type P1GameState,
 } from './validate';
 
-export const LEGACY_CONTENT_VERSIONS = { 1: '1.0.0', 2: '1.1.0', 3: '1.2.0' } as const;
+export const LEGACY_CONTENT_VERSIONS = { 1: '1.0.0', 2: '1.1.0', 3: '1.2.0', 4: '1.3.0' } as const;
 export type LegacyVersion = keyof typeof LEGACY_CONTENT_VERSIONS;
 
 const renamedSlots = { weapon: 'mainHand', armor: 'body' } as const;
@@ -81,8 +82,16 @@ function upgradeP0(value: unknown): P1GameState | undefined {
 }
 
 export function migrateLegacyState(value: unknown, version: LegacyVersion): unknown {
+  if (!record(value) || value.warfare !== undefined) return;
+  if (version === 4) {
+    // Seed existing diplomatic wars on the saved day. Never replay the prior calendar.
+    if (!normalizeParsedEquipment(value) || !validateP3GameState(value)) return;
+    const state: GameState = { ...value, schemaVersion: BALANCE.schemaVersion as GameState['schemaVersion'] };
+    if (state.worldSimulation) initializeWarfare(state);
+    return state;
+  }
   if (version === 3) {
-    if (!record(value) || value.schemaVersion !== 3 || value.world !== undefined ||
+    if (value.schemaVersion !== 3 || value.world !== undefined ||
         value.politics !== undefined || value.worldSimulation !== undefined) return;
     return { ...value, schemaVersion: BALANCE.schemaVersion };
   }

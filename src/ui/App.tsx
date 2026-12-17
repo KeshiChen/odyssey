@@ -130,7 +130,7 @@ function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (op
           <label className="field">世界种子（留空随机）<input placeholder="0–4294967295" inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} /></label>
         </div> :
           <details className="seed-field"><summary>世界种子</summary><label className="field">种子（留空随机）<input placeholder="0–4294967295" inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} /></label></details>}
-        <label className="world-checkbox"><input type="checkbox" checked={dynamicWorld} onChange={event => setDynamicWorld(event.target.checked)} />启用世界模拟（国家、组织与地方事件）</label>
+        <label className="world-checkbox"><input type="checkbox" checked={dynamicWorld} onChange={event => setDynamicWorld(event.target.checked)} />启用世界模拟（国家、组织、战争与地方事件）</label>
       </fieldset>
       <button className="primary wide" disabled={!valid} type="submit"><Compass size={17} /> 踏上旅途 <ArrowRight size={18} className="action-end" /></button>
       {!valid && <p className="danger">姓名须为 1–20 字，种子须为 0–4294967295 的整数。</p>}
@@ -490,7 +490,7 @@ export function App() {
     game?.combat ? `${town(game).name} · ATB 等待模式` :
     page === 'world' && game?.world ? `${WORLD_SIZE_NAME[game.world.size]}随机世界 · 种子 ${game.world.worldSeed}` :
     page === 'world' ? Object.values(REGIONS).map(region => region.name).join(' · ') :
-    page === 'affairs' ? '各地公告、国家与组织' :
+    page === 'affairs' ? '各地公告、战争、国家与组织' :
     page === 'journal' ? `${active} 项进行中的委托` :
     page === 'party' && game ? `${game.partyIds.length + 1} 位固定队员${questGuests(game).length ? ` · ${questGuests(game).length} 位临时同行者` : ''}` :
     game ? REGION_NAME[town(game).region] : ''
@@ -547,7 +547,7 @@ export function App() {
         </> : page === 'affairs' ? <WorldAffairs state={game} send={send} locate={locate} /> :
           closedFacility ? <section className="journal-card world-panel"><h2>设施暂停服务</h2><p>{closedFacility}</p><button className="secondary" onClick={() => go('town')}>查看当前地点</button></section> :
             <Facilities key={page} state={game} screen={page} send={send} onLocate={locate} />}
-      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P3 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
+      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P4.1 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
     </main>
 
     {overlay === 'create' && <Modal title="创建冒险者" wide onClose={() => setOverlay(null)}><Create create={create} replacingAuto={hasSave} /></Modal>}
