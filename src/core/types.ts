@@ -175,7 +175,7 @@ export type Command =
   | { type: 'GUARD_DETENTION' | 'GUARD_BATTLE' | 'BUY_HOUSE' | 'REST_HOUSE' | 'SEPARATE' | 'DIVINE' | 'LIFE_RUMOR' | 'HELP_STRANGER' | 'ENABLE_ARSENAL' }
   | { type: 'OBSERVE_DUNGEON' | 'DISARM_TRAP' }
   | { type: 'ACCEPT_QUEST' | 'DELIVER_QUEST_ITEM' | 'REPORT_QUEST' | 'ABANDON_QUEST' | 'QUERY_INTEL' | 'QUEST_OBJECTIVE' | 'DECLINE_CHAIN' | 'CLAIM_CAPTURE_LOOT'; questId: ID }
-  | { type: 'BUY_ITEM' | 'SELL_ITEM'; itemId: ID; market?: 'blackmarket' }
+  | { type: 'BUY_ITEM' | 'SELL_ITEM'; itemId: ID; actorId?: ID; market?: 'blackmarket' }
   | { type: 'EQUIP_ITEM'; itemId: ID; actorId?: ID }
   | { type: 'USE_ITEM'; itemId: ID; actorId?: ID }
   | { type: 'UNEQUIP_ITEM'; slot: Slot; actorId?: ID }

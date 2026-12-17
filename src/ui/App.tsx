@@ -526,7 +526,7 @@ export function App() {
         </div>
         <div className="world-hud">
           <span><CalendarDays size={18} strokeWidth={1.6} /><span><small>旅历</small><b>{game ? `${date.year} 年 ${date.month} 月 ${date.day} 日` : '尚未启程'}</b></span></span>
-          {game ? <><span><Hourglass size={17} strokeWidth={1.6} /><span><small>年龄</small><b>{age(game)} 岁</b></span></span><span><Coins size={18} strokeWidth={1.6} /><span><small>个人金币</small><b className="warm">{game.gold} G</b></span></span></> :
+          {game ? <><span><Hourglass size={17} strokeWidth={1.6} /><span><small>年龄</small><b>{age(game)} 岁</b></span></span><span><Coins size={18} strokeWidth={1.6} /><span><small>{page === 'shop' || page === 'blackmarket' ? '主角金币' : '个人金币'}</small><b className="warm">{game.gold} G</b></span></span></> :
             <span><MapPin size={18} strokeWidth={1.6} /><span><small>起始地点</small><b>溪桥村</b></span></span>}
         </div>
       </div>

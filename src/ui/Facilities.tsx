@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUpRight, MapPin } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Check, MapPin } from 'lucide-react';
 import { worldNode, worldNodes } from '../world/access'
 import type { Actor, Dispatch, Element, Facility, GameState, ID, Item, NPC, PropertyAsset, Quest, Rarity, SkillDef, Slot, Stat, Stats } from '../core/types';
-import { activeQuest, bagLoad, dateText, deadlineConflicts, derived, durationText as duration, hasBagSpace, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
-import { itemPrice } from '../core/economy';
+import { activeQuest, dateText, deadlineConflicts, derived, durationText as duration, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
+import { itemPrice, marketTraders } from '../core/economy';
 import { EQUIPMENT_SLOTS as SLOT_NAMES, equipmentError, fieldItemError, fieldItemGains, itemSlot, unequipError } from '../core/equipment';
 import { canHelpStranger } from '../core/game';
 import { personalBagLoad, personalGold, personalInventory, propertyTransferQuote } from '../core/party-property';
@@ -569,6 +569,13 @@ function Inn({ state, send, confirm }: PanelProps) {
 function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'send'> & { illicit?: boolean }) {
   const [mode, setMode] = useState<'buy' | 'sell'>('buy');
   const [query, setQuery] = useState('');
+  const [traderId, setTraderId] = useState(state.player.id);
+  const traders = marketTraders(state);
+  const trader = traders.find(actor => actor.id === traderId) ?? traders[0];
+  if (!trader) return <Empty>当前没有能交易的队员。</Empty>;
+  const inventory = personalInventory(state, trader.id);
+  const gold = personalGold(state, trader.id);
+  const full = personalBagLoad(state, trader.id) >= BALANCE.economy.capacity;
   const nodeId = state.location.nodeId;
   const tax = !illicit && countryAt(state, nodeId)?.lawProfile.tradeTax;
   const stall = illicit ? 'blackmarket' : nodeId;
@@ -577,9 +584,9 @@ function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'se
     return item && item.type !== 'quest' && item.sellable !== false &&
       (!item.rarity || state.settings.expandedArsenal !== false) ? [item] : [];
   });
-  const sellable = bagEntries(state).filter(({ item }) => item.type !== 'quest' && item.sellable !== false && item.price > 0);
-  const equipped = [...new Set(Object.values(state.player.equipment)
-    .filter(id => id && !state.inventory[id])
+  const sellable = bagEntries(state, trader.id).filter(({ item }) => item.type !== 'quest' && item.sellable !== false && item.price > 0);
+  const equipped = [...new Set(Object.values(trader.equipment)
+    .filter(id => id && !inventory[id])
     .map(id => ITEMS[id].name))];
   const items = mode === 'buy'
     ? stock.map(item => ({ item, count: itemStock(state, item.id, stall) }))
@@ -587,14 +594,39 @@ function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'se
   const shown = items.filter(({ item }) => item.name.includes(query.trim()));
   return (
     <div className="facility-stack">
+      <div className="facility-info">
+        <div className="facility-card-head">
+          <h3>交易队员</h3>
+          <span className="facility-meta" aria-live="polite">{mode === 'buy' ? `由${trader.name}付款并收货` : `卖出所得归${trader.name}`}</span>
+        </div>
+        <div className="market-traders" role="group" aria-label="交易队员">
+          {traders.map(actor => (
+            <button key={actor.id} type="button" aria-label={actor.name} aria-pressed={actor.id === trader.id}
+              aria-describedby={`market-balance-${actor.id}`}
+              onClick={() => {
+                if (mode === 'sell' && actor.id !== trader.id) setQuery('');
+                setTraderId(actor.id);
+              }}>
+              <span className="market-trader-name">
+                <strong>{actor.name}</strong>
+                {actor.id === state.player.id && <span className="facility-badge">主角</span>}
+                {actor.id === trader.id && <Check size={16} aria-hidden="true" />}
+              </span>
+              <span className="facility-meta" id={`market-balance-${actor.id}`}>
+                <span className="facility-gold">{personalGold(state, actor.id)} G</span>
+                <span>背包 {personalBagLoad(state, actor.id)}/{BALANCE.economy.capacity}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="facility-items-head">
         <Tabs label="货品交易" options={[{ id: 'buy', label: '买入' }, { id: 'sell', label: '卖出' }]} selected={mode} select={next => {
           if (next !== mode) setQuery('');
           setMode(next);
         }} />
-        <span className="facility-meta">持有 <strong className="facility-gold">{state.gold} G</strong> · 背包 {bagLoad(state)} / {BALANCE.economy.capacity}</span>
+        {tax && <span className="facility-meta">报价已计入当地 {Math.round(tax * 100)}% 的贸易税。</span>}
       </div>
-      {tax && <p className="facility-meta">报价已计入当地 {Math.round(tax * 100)}% 的贸易税。</p>}
       {items.length > 0 && (
         <label className="facility-meta facility-market-search">
           {mode === 'buy' ? '搜索本地货品' : '搜索可卖物品'}
@@ -605,11 +637,11 @@ function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'se
         <div className="facility-card facility-item-list">
           {shown.map(({ item, count }) => {
             const price = itemPrice(state, item.id, mode, nodeId, illicit ? 'blackmarket' : undefined);
-            const held = state.inventory[item.id] ?? 0;
+            const held = inventory[item.id] ?? 0;
             const reachedLimit = item.stackLimit !== undefined && held >= item.stackLimit;
-            const reason = mode !== 'buy' ? undefined : count < 1 ? '已售罄' : state.gold < price ? '资金不足' :
+            const reason = mode !== 'buy' ? undefined : count < 1 ? '已售罄' : gold < price ? '资金不足' :
               item.unique && state.relics?.[item.id] ? '此遗物已有归属' :
-              reachedLimit ? '已达携带上限' : !hasBagSpace(state) ? '背包已满' : undefined;
+              reachedLimit ? '已达携带上限' : full ? '背包已满' : undefined;
             const category = itemCategory(item);
             const required = requirementsText(item.requirements);
             const bestPort = !illicit && (item.type === 'trade' || item.type === 'material') && mode === 'buy'
@@ -630,7 +662,7 @@ function Market({ state, send, illicit = false }: Pick<PanelProps, 'state' | 'se
                 <Action
                   tone={mode === 'buy' ? 'primary' : 'quiet'}
                   reason={reason}
-                  onClick={() => send({ type: mode === 'buy' ? 'BUY_ITEM' : 'SELL_ITEM', itemId: item.id, market: illicit ? 'blackmarket' : undefined })}
+                  onClick={() => send({ type: mode === 'buy' ? 'BUY_ITEM' : 'SELL_ITEM', actorId: trader.id, itemId: item.id, market: illicit ? 'blackmarket' : undefined })}
                 >
                   {mode === 'buy' ? '购买' : '卖出'} · {price} G
                 </Action>

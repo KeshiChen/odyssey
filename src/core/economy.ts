@@ -2,8 +2,13 @@ import { BALANCE, BLACK_MARKET, ITEMS, NODES } from '../content/catalog'
 import { tradeTaxAt } from '../systems/politics'
 import { townMarketFactors } from '../systems/world-events'
 import { worldNode } from '../world/access'
-import { clamp, itemStock } from './shared'
+import { clamp, itemStock, party } from './shared'
 import type { GameState, ID, Item, Region, WorldNode } from './types'
+
+export function marketTraders(state: GameState) {
+  return party(state).filter(actor => actor?.alive && actor.hp > 0 &&
+    (actor.id === state.player.id || state.npcs[actor.id]?.status === 'party'))
+}
 
 const TRADE_INDEX: Record<string, Partial<Record<Region, number>>> = {
   salt: { coast: .73, river: .92, west: 1.5, north: 1.47, south: 1.48 },

@@ -20,10 +20,10 @@ import {
   actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, itemStock,
   log, npcIsLocal, party, random, removeItem, restCost, STATS, STAT_NAME, town, trapTrainingQuote,
 } from './shared'
-import { itemPrice, marketTransactionTax } from './economy'
+import { itemPrice, marketTraders, marketTransactionTax } from './economy'
 import { endLife } from './ending'
 import { changeEquipment, fieldItemError, fieldItemGains, itemSlot } from './equipment'
-import { personalGold, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
+import { addPersonalItem, personalGold, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
 import { questGuests } from './quest-guests'
 import { skillLearningError } from './skill-learning'
 import { advanceTime, refillMarkets } from './time'
@@ -131,9 +131,12 @@ function requireFacility(state: GameState, facility: Facility) {
 }
 
 function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_ITEM' | 'SELL_ITEM' }>) {
-  const { itemId, market, type } = command
+  const { itemId, market, type, actorId = state.player.id } = command
   const error = requireFacility(state, market ?? 'shop')
   if (error) return error
+  const trader = marketTraders(state).find(actor => actor.id === actorId)
+  if (!trader) return '请选择仍能行动的正式队员。'
+  const gold = personalGold(state, actorId)
   const item = ITEMS[itemId]
   if (!item || item.type === 'quest' || item.sellable === false) return '这件物品不能交易。'
   if (type === 'BUY_ITEM' && state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
@@ -144,16 +147,16 @@ function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_IT
   const tax = marketTransactionTax(state, itemId, direction, state.location.nodeId, market)
   if (type === 'BUY_ITEM') {
     if (!stock || itemStock(state, itemId, stockId) <= 0) return '这件物品已经缺货。'
-    if (state.gold < price) return '金币不足。'
-    if (!addItem(state, itemId)) return '背包已满或达到该物品的携带上限。'
-    state.gold -= price
+    if (gold < price) return '金币不足。'
+    if (!addPersonalItem(state, actorId, itemId)) return '背包已满或达到该物品的携带上限。'
+    if (!setPersonalGold(state, actorId, gold - price)) return '无法结算交易金额。'
     stock[itemId]--
-    log(state, 'ItemBought', `购入${item.name}，花费 ${price} G。`, [itemId])
+    log(state, 'ItemBought', `${trader.name}购入${item.name}，花费 ${price} G。`, [itemId, actorId])
   } else {
-    if (!removeItem(state, itemId)) return '背包中没有这件物品，已装备物品请先卸下。'
-    state.gold += price
+    if (!removePersonalItem(state, actorId, itemId)) return '背包中没有这件物品，已装备物品请先卸下。'
+    if (!setPersonalGold(state, actorId, gold + price)) return '无法结算交易金额。'
     if (stock && itemId in stock) stock[itemId]++
-    log(state, 'ItemSold', `卖出${item.name}，获得 ${price} G。`, [itemId])
+    log(state, 'ItemSold', `${trader.name}卖出${item.name}，获得 ${price} G。`, [itemId, actorId])
   }
   const country = countryAt(state, state.location.nodeId)
   if (tax && country) country.treasury += tax
@@ -657,7 +660,7 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
   const safe = !state.travel && !state.combat && !state.guard
   const autosave = safe && (Boolean(previous.travel || previous.combat || state.ending) ||
     (command.type === 'WAIT' && state.settings.dynamicWorld !== undefined) ||
-    ['REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
+    ['BUY_ITEM', 'SELL_ITEM', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
       'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN', 'FACTION_ACTION', 'TOWN_RELIEF',
       'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
     events.some(event => ['Arrived', 'BattleWon', 'BattleEscaped', 'BossLootRecovered',
