@@ -31,6 +31,7 @@ import { trainingPlan } from './training'
 import { worldNode, worldResidents } from '../world/access'
 import { generateWorld } from '../world/generation'
 import { randomStream, streamSeed } from '../world/generation-rng'
+import { DEFAULT_INITIAL_CHAOS, validInitialChaos } from '../world/initial-chaos'
 import type { WorldSize } from '../world/world-types'
 import type { Actor, Command, Facility, GameState, HistoryEvent, ID, NPC, Region } from './types'
 
@@ -38,7 +39,7 @@ export { advanceTime }
 
 export interface CreateOptions {
   name: string; origin: ID; gender?: string; appearance?: string; seed?: number; permadeath?: boolean
-  worldMode?: 'classic' | 'random'; worldSize?: WorldSize; worldSeed?: number; dynamicWorld?: boolean
+  worldMode?: 'classic' | 'random'; worldSize?: WorldSize; worldSeed?: number; dynamicWorld?: boolean; initialChaos?: number
 }
 
 function makeActor(id: ID, name: string, originId: ID, gender: string, appearance: string, age: number): Actor {
@@ -61,6 +62,9 @@ export function newGame(options: CreateOptions): GameState {
   if (options.worldSeed !== undefined && (!Number.isInteger(options.worldSeed) || options.worldSeed < 0 || options.worldSeed > 0xffffffff)) {
     throw new Error('世界种子须为 0 到 4294967295 之间的整数。')
   }
+  const useChaos = options.worldMode === 'random' && options.dynamicWorld !== false
+  const { initialChaos = DEFAULT_INITIAL_CHAOS } = options
+  if (useChaos && !validInitialChaos(initialChaos)) throw new Error('世界初始混乱度须为 0 到 100 之间的整数。')
   const seed = (options.seed ?? options.worldSeed ?? crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0 || 0x91e10da5
   const world = options.worldMode === 'random' ? generateWorld(options.worldSeed ?? seed, options.worldSize ?? 'standard') : undefined
   const { gold, age, potion } = BALANCE.start
@@ -77,7 +81,7 @@ export function newGame(options: CreateOptions): GameState {
     houses: {}, settings: { permadeath: options.permadeath ?? false, autoBattleIds: [], expandedArsenal: true },
     dynasty: newDynasty(),
   }
-  if (world) state.world = world
+  if (world) state.world = useChaos ? { ...world, initialChaos } : world
   else if (options.worldMode === 'random') state.settings.worldFallback = true
   seedResidents(state)
   initializeLifespans(state)
@@ -90,6 +94,9 @@ export function newGame(options: CreateOptions): GameState {
   }
   refillMarkets(state)
   refreshOffers(state)
+  // Borders and stock change how many offers can be drawn. Start the adventure
+  // on its own stream so these extra draws cannot reroll the player's first action.
+  if (state.world?.initialChaos !== undefined) state.rngState = streamSeed(seed, 'adventure') || 0x91e10da5
   log(state, 'LifeBegan', `${name}十八岁，在${worldNode(state, nodeId).name}开始了旅途。`, ['player'])
   if (state.settings.worldFallback) log(state, 'WorldGenerationFallback', '此种子的随机地图未通过通行和起点验证，旅途将在经典地图开始。')
   log(state, 'Rumor', world ? `启程 · 酒馆掌柜准备了一封送往${worldNode(state, world.starterDelivery.targetNodeId).name}的信。沿途的商路适合第一次出门。` :

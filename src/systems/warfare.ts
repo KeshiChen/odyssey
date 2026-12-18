@@ -1,11 +1,11 @@
 import { clamp } from '../core/shared'
 import type { GameState, ID } from '../core/types'
-import { worldEdge, worldEdges } from '../world/access'
+import { worldEdge } from '../world/access'
 import { integerRoll, pick, randomStream, streamSeed, type Roll } from '../world/generation-rng'
 import type { Country, PoliticalState } from '../world/politics-types'
 import type { MilitaryState, Siege, War, WarfareState } from '../world/warfare-types'
 import { changeTownOwner, diplomacyBetween, setDiplomacy } from './politics'
-import { involves, samePair, WARFARE, warDay, warId, warSeed } from './warfare-rules'
+import { involves, samePair, WARFARE, warDay, warFronts, warId, warSeed } from './warfare-rules'
 
 const { military, battle, declaration } = WARFARE
 const percent = (value: number) => clamp(Math.round(value), 0, 100)
@@ -52,19 +52,6 @@ function ready(force: MilitaryState) {
     Math.min(force.strength, force.manpower, force.supplies) >= declaration.readiness
 }
 
-function borders(state: GameState) {
-  const { towns, countries } = state.politics!
-  const fronts = []
-  for (const { a, b } of worldEdges(state)) {
-    const left = towns[a]?.ownerCountryId
-    const right = towns[b]?.ownerCountryId
-    if (!left || !right || left === right) continue
-    if (countries[right].capitalNodeId !== b) fronts.push({ attackerId: left, defenderId: right, fromId: a, townId: b })
-    if (countries[left].capitalNodeId !== a) fronts.push({ attackerId: right, defenderId: left, fromId: b, townId: a })
-  }
-  return fronts
-}
-
 function eligible(ledger: WarfareState, left: ID, right: ID) {
   const open = ledger.wars.filter(war => war.phase !== 'ended')
   return left !== right && open.length < declaration.maxWars &&
@@ -88,14 +75,14 @@ export function declareWar(state: GameState, attackerId: ID, defenderId: ID) {
       !Object.hasOwn(ledger.forces, attackerId) || !Object.hasOwn(ledger.forces, defenderId) ||
       diplomacyBetween(state, attackerId, defenderId)?.status === 'friendly' ||
       !eligible(ledger, attackerId, defenderId) ||
-      !borders(state).some(front => front.attackerId === attackerId && front.defenderId === defenderId)) return false
+      !warFronts(state).some(front => front.attackerId === attackerId && front.defenderId === defenderId)) return false
   return recordDeclaration(state, attackerId, defenderId)
 }
 
 function considerWar(state: GameState, roll: Roll) {
   const ledger = state.warfare!
   const candidates = new Map<string, { attackerId: ID; defenderId: ID }>()
-  for (const { attackerId, defenderId } of borders(state)) {
+  for (const { attackerId, defenderId } of warFronts(state)) {
     const relation = diplomacyBetween(state, attackerId, defenderId)
     if (relation?.status !== 'hostile' && relation?.status !== 'neutral') continue
     if (!eligible(ledger, attackerId, defenderId)) continue
@@ -147,7 +134,7 @@ function canAssault(state: GameState, war: War, siege: Siege) {
 function startSiege(state: GameState, war: War, roll: Roll) {
   const ledger = state.warfare!
   const busy = new Set(ledger.wars.flatMap(other => other.siege ? [other.siege.fromId, other.siege.townId] : []))
-  const candidates = borders(state).filter(front =>
+  const candidates = warFronts(state).filter(front =>
     samePair(front.attackerId, front.defenderId, war.attackerId, war.defenderId) &&
     !busy.has(front.fromId) && !busy.has(front.townId) &&
     !war.captures.some(capture => capture.townId === front.townId) &&

@@ -6,6 +6,7 @@ import { CONTENT_VERSION, decodeSave, importSave, loadGame, saveGame, SCHEMA_VER
 import { adulthoodHour } from '../src/systems/dynasty'
 import { declareWar } from '../src/systems/warfare'
 import { currentWar, WARFARE } from '../src/systems/warfare-rules'
+import { legacyRandomGame } from './legacy-random'
 
 const DAY = BALANCE.time.hoursPerDay
 const savedAt = '2026-12-16T04:00:00Z'
@@ -42,7 +43,9 @@ function roundTrip(state: GameState) {
 
 describe('P4.1 战争存档与换代', () => {
   it.each(['classic', 'random'] as const)('%s 地图从 P3 保存当日接续原有战争、停战和个人资产，读取不覆盖旧档', mode => {
-    let original = start(mode)
+    let original = mode === 'random'
+      ? legacyRandomGame({ name: '经年', origin: 'warrior', seed: 62, worldSize: 'small', worldSeed: 93085 })
+      : start(mode)
     if (mode === 'classic') {
       original = play(original, { type: 'RECRUIT', npcId: 'home_aran' })
       original.npcs.home_aran.inventory = { grain: 3 }

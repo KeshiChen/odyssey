@@ -1,10 +1,11 @@
-import { currentWar, samePair, WARFARE } from './warfare-rules'
+import { currentWar, samePair, WARFARE, warFronts } from './warfare-rules'
 import { BALANCE, ITEMS, SKILLS } from '../content/catalog'
 import { statRequirementError } from '../core/equipment'
 import { clamp, countItem, log, removeItem } from '../core/shared'
 import type { GameState, ID, Region, WorldNode } from '../core/types'
 import { worldNode, worldNodes } from '../world/access'
 import { integerRoll, pick, randomStream, streamSeed } from '../world/generation-rng'
+import { initialConditions, initialRelations } from '../world/initial-chaos'
 import { CULTURES, FACTION_CHARTERS, NATIONS, RELATIONS, residentCultureRegion, townCultureMix } from '../world/politics-content'
 import type { Country, DiplomaticStatus, Faction, PoliticalIdentity, PoliticalState, TownState } from '../world/politics-types'
 
@@ -87,7 +88,17 @@ export function initializePolitics(state: GameState): void {
     countryReputation: zeroScores(countries), factionReputation: zeroScores(factions), factionLastWork: {}, orderChaos: 0,
     wanted: zeroScores(countries), lastWanted: {}, cases: {},
   }
-  for (const [left, right, status, attitude] of RELATIONS) setDiplomacy(state, NATIONS[left].id, NATIONS[right].id, status, attitude)
+  const world = state.world
+  if (world?.initialChaos !== undefined) {
+    const conditions = initialConditions(world.initialChaos)
+    for (const [id, town] of Object.entries(townStates)) {
+      conditions.apply(town, id === world.startNodeId || id === world.starterDelivery.targetNodeId)
+    }
+    const relations = initialRelations(world.initialChaos, seed, Object.keys(countries), warFronts(state), WARFARE.declaration.maxWars)
+    for (const { left, right, status, attitude } of relations) setDiplomacy(state, left, right, status, attitude)
+  } else {
+    for (const [left, right, status, attitude] of RELATIONS) setDiplomacy(state, NATIONS[left].id, NATIONS[right].id, status, attitude)
+  }
 
   // Legacy regional records belong to the nation of their original jurisdiction's capital.
   // The old regional scores remain stored for archives; P3 fines use only the new ledger.

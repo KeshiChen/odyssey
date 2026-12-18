@@ -51,11 +51,17 @@ describe('战争对城镇、商路和入境的影响', () => {
 
   it.each(['classic', 'random'] as const)('%s 初始战争仅影响参战国的价格和库存', worldMode => {
     const state = newGame({ name: '渡口商旅', origin: 'warrior', worldMode, seed: 62, worldSize: 'small', worldSeed: 72 })
+    const participants = new Set(state.warfare!.wars.flatMap(war => [war.attackerId, war.defenderId]))
+    expect(participants.size).toBe(2)
     const control = structuredClone(state)
     delete control.warfare
     refillMarkets(control)
     for (const [id, town] of Object.entries(state.politics!.towns)) {
-      if (!state.marketState[id] || ['iron_crown', 'oasis_compact'].includes(town.ownerCountryId)) continue
+      if (!state.marketState[id]) continue
+      if (participants.has(town.ownerCountryId)) {
+        expect(state.marketState[id]).not.toEqual(control.marketState[id])
+        continue
+      }
       expect(state.marketState[id]).toEqual(control.marketState[id])
       for (const item of Object.keys(state.marketState[id])) {
         expect(itemPrice(state, item, 'buy', id)).toBe(itemPrice(control, item, 'buy', id))

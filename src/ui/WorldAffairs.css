@@ -85,12 +85,27 @@
 .world-option b, .world-option small { overflow-wrap: anywhere; }
 .world-option small { color: var(--muted); font-size: 11px; }
 .world-seed, .world-choice .seed-field { margin-top: 9px; }
+.world-chaos {
+  margin-top: 4px;
+  padding: 9px 11px;
+  border: 1px solid #746a48;
+  border-radius: 6px;
+  background: #1a2119;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.world-chaos b { color: var(--gold); font-size: 14px; }
+.world-chaos-scale { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; }
+.world-chaos-scale input { width: 100%; min-width: 0; margin: 0; height: 32px; accent-color: var(--gold); cursor: pointer; }
+.world-chaos-scale input:disabled { cursor: default; }
+.world-chaos-scale, .world-chaos p span, .world-chaos:has(:disabled) b { color: var(--muted); }
 .world-fallback { padding: 10px 13px; margin: 0 0 14px; border: 1px solid #87724c; border-radius: 5px; background: #ab733c23; color: #eedbb9; font-size: 13px; }
 .atlas-terrain { image-rendering: auto; pointer-events: none; }
 .map-legend .world-ferry { border-color: #a6dddd; }
 .map-legend .world-border { border-color: #eead82; }
 
 @media (max-width: 760px) {
+  .world-chaos-scale input { height: 44px; }
   .world-profile { grid-template-columns: 1fr; }
   .world-relief-grid { grid-template-columns: 1fr; gap: 14px; }
   .world-relief button, .world-action-list button, .world-tabs button, .world-checkbox { min-height: 44px; }
@@ -109,6 +124,7 @@
 }
 
 @media (max-width: 430px) {
+  .world-choice .world-seed { grid-template-columns: minmax(0, 1fr); }
   .main-nav[data-world-affairs="true"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .world-place-link { min-height: 44px; }
 }

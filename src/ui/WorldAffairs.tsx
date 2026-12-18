@@ -8,6 +8,7 @@ import { actorIdentity, countryAt, diplomacyBetween, factionActions } from '../s
 import { warNews } from '../systems/warfare-news'
 import { reliefQuote, townConditions, worldNews } from '../systems/world-events'
 import { worldNode } from '../world/access'
+import { chaosBand } from '../world/initial-chaos'
 import { FACTION_CHARTERS } from '../world/politics-content'
 import type { DiplomaticStatus, LawProfile } from '../world/politics-types'
 import type { MilitaryState, WarPhase } from '../world/warfare-types'
@@ -349,6 +350,10 @@ export function WorldAffairs({ state, send, locate }: {
         {citizenship && <div><dt>国籍</dt><dd>{citizenship.name}</dd></div>}
         <div><dt>秩序与混沌</dt><dd>{stance(politics.orderChaos)}</dd></div>
         <div><dt>善恶</dt><dd>{state.alignment}</dd></div>
+        {state.world?.initialChaos !== undefined && <>
+          <div><dt>世界种子</dt><dd>{state.world.worldSeed}</dd></div>
+          <div><dt>世界初始混乱度</dt><dd>{state.world.initialChaos} · {chaosBand(state.world.initialChaos).label}</dd></div>
+        </>}
       </dl>
     </div>}
     <div className="world-tabs" role="group" aria-label="世界时局分类">

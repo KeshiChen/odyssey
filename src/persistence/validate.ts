@@ -473,7 +473,7 @@ function validateWorldState(value: unknown, version: number): boolean {
   const state = value as unknown as GameState;
   const simulationEnabled = state.settings.dynamicWorld ?? Boolean(world || state.settings.worldFallback || state.politics);
   if (simulationEnabled !== Boolean(state.politics) || simulationEnabled !== Boolean(state.worldSimulation) ||
-      (world && state.settings.worldFallback)) return false;
+      (world && state.settings.worldFallback) || (!simulationEnabled && world?.initialChaos !== undefined)) return false;
   return validatePolitics(state) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
     debt.countryId === undefined || Object.hasOwn(state.politics?.countries ?? {}, debt.countryId)) &&
     fallenCompanions(value.fallenCompanions, state, rules) && uniqueRelicOwnership(state);

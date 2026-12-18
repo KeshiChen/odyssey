@@ -30,6 +30,8 @@ export const WORLD_STREAMS = ['terrain', 'settlements', 'roads', 'politics', 're
 
 export interface WorldSnapshot {
   worldSeed: number
+  /** Only present on new simulated worlds. Never replay initialization on load. */
+  initialChaos?: number
   generatorVersion: number
   size: WorldSize
   startNodeId: ID

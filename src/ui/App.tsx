@@ -22,6 +22,7 @@ import { travelQuote } from '../systems/travel'
 import { facilityUnavailable } from '../systems/world-events'
 import { worldNode } from '../world/access'
 import { WORLD_SIZES } from '../world/generation-config'
+import { chaosBand, DEFAULT_INITIAL_CHAOS } from '../world/initial-chaos'
 import type { WorldSize } from '../world/world-types'
 import { art, Atlas, nodeArt } from './Atlas'
 import { BattleScreen } from './BattleScreen'
@@ -87,6 +88,26 @@ function Portrait({ look = '旅人' }: { look?: string }) {
   return <span className={`portrait look-${APPEARANCES.indexOf(look)}`}><Icon size={22} strokeWidth={1.55} /></span>
 }
 
+function InitialChaos({ value, enabled, onChange }: { value: number; enabled: boolean; onChange: (value: number) => void }) {
+  const id = useId()
+  const band = chaosBand(value)
+  return <div className="world-chaos">
+    <div className="world-panel-head">
+      <label htmlFor={id}>世界初始混乱度</label>
+      <b>{enabled ? `${value} · ${band.label}` : '未启用'}</b>
+    </div>
+    <div className="world-chaos-scale">
+      <span aria-hidden="true">0</span>
+      <input id={id} type="range" min={0} max={100} step={1} value={value} disabled={!enabled}
+        aria-valuetext={`${value}，${band.label}`} aria-describedby={`${id}-hint`}
+        onChange={event => onChange(event.currentTarget.valueAsNumber)} />
+      <span aria-hidden="true">100</span>
+    </div>
+    <p id={`${id}-hint`}>{enabled ? <>{band.description} <span>只影响开局，此后局势自行演变。</span></> :
+      '世界模拟已关闭，初始混乱度不生效。'}</p>
+  </div>
+}
+
 function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (options: CreateOptions) => void }) {
   const [name, setName] = useState('洛岚')
   const [originId, setOrigin] = useState('warrior')
@@ -96,13 +117,17 @@ function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (op
   const [worldMode, setWorldMode] = useState<'classic' | 'random'>('classic')
   const [worldSize, setWorldSize] = useState<WorldSize>('standard')
   const [dynamicWorld, setDynamicWorld] = useState(true)
+  const [initialChaos, setInitialChaos] = useState<number>(DEFAULT_INITIAL_CHAOS)
   const origin = ORIGINS[originId] ?? Object.values(ORIGINS)[0]
   const valid = name.trim().length > 0 && [...name.trim()].length <= 20 && (seed === '' || /^\d{1,10}$/.test(seed) && Number(seed) <= 4294967295)
   return <form className="creation" onSubmit={event => {
     event.preventDefault()
     if (!valid) return
     const worldSeed = seed === '' ? undefined : Number(seed)
-    create({ name: name.trim(), origin: origin.id, gender, appearance, seed: worldSeed, worldSeed, worldMode, worldSize, dynamicWorld })
+    create({
+      name: name.trim(), origin: origin.id, gender, appearance, seed: worldSeed, worldSeed, worldMode, worldSize, dynamicWorld,
+      ...(worldMode === 'random' && dynamicWorld ? { initialChaos } : {}),
+    })
   }}>
     <div className="creation-cover" style={{ backgroundImage: `url("${worldMode === 'random' ? art.continent : art.home}")` }}><Portrait look={appearance} /><span><MapPin size={14} /> {worldMode === 'random' ? '随机起点' : '溪桥村'}</span></div>
     <div className="creation-fields">
@@ -131,6 +156,7 @@ function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (op
         </div> :
           <details className="seed-field"><summary>世界种子</summary><label className="field">种子（留空随机）<input placeholder="0–4294967295" inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} /></label></details>}
         <label className="world-checkbox"><input type="checkbox" checked={dynamicWorld} onChange={event => setDynamicWorld(event.target.checked)} />启用世界模拟（国家、组织、战争与地方事件）</label>
+        {worldMode === 'random' && <InitialChaos value={initialChaos} enabled={dynamicWorld} onChange={setInitialChaos} />}
       </fieldset>
       <button className="primary wide" disabled={!valid} type="submit"><Compass size={17} /> 踏上旅途 <ArrowRight size={18} className="action-end" /></button>
       {!valid && <p className="danger">姓名须为 1–20 字，种子须为 0–4294967295 的整数。</p>}
@@ -316,6 +342,7 @@ function Saves({ state, load, saved, close }: { state: GameState | null; load: (
           {file.state.world ? ` · ${WORLD_SIZE_NAME[file.state.world.size]}随机世界 · 种子 ${file.state.world.worldSeed}` :
             file.state.settings.dynamicWorld !== undefined && ' · 经典地图'}
           {file.state.politics && ' · 世界模拟'}
+          {file.state.politics && file.state.world?.initialChaos !== undefined && ` · 初始混乱度 ${file.state.world.initialChaos}`}
         </small>}
       </div>
       <div className="card-actions">
@@ -547,7 +574,7 @@ export function App() {
         </> : page === 'affairs' ? <WorldAffairs state={game} send={send} locate={locate} /> :
           closedFacility ? <section className="journal-card world-panel"><h2>设施暂停服务</h2><p>{closedFacility}</p><button className="secondary" onClick={() => go('town')}>查看当前地点</button></section> :
             <Facilities key={page} state={game} screen={page} send={send} onLocate={locate} />}
-      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P4.1 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
+      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P4.1.1 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
     </main>
 
     {overlay === 'create' && <Modal title="创建冒险者" wide onClose={() => setOverlay(null)}><Create create={create} replacingAuto={hasSave} /></Modal>}

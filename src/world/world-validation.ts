@@ -1,6 +1,7 @@
 import { BALANCE, ENEMIES, ITEMS, ORIGINS, SPELLS } from '../content/catalog'
 import { WORLD_REGIONS, WORLD_SIZES } from './generation-config'
 import { crossesSea, gridPosition, surroundings } from './generated-terrain'
+import { validInitialChaos } from './initial-chaos'
 import { WORLD_STREAMS, type WorldSnapshot, type WorldSize } from './world-types'
 
 const TERRAINS = new Set(['water', 'river', 'plain', 'forest', 'mountain', 'desert'])
@@ -68,6 +69,7 @@ function validFloor(input: unknown, terminal: boolean) {
 
 export function validateWorldSnapshot(value: unknown): value is WorldSnapshot {
   if (!object(value) || !integer(value.worldSeed, 0, 0xffffffff) || !integer(value.generatorVersion, 1) || !isSize(value.size) ||
+      (value.initialChaos !== undefined && !validInitialChaos(value.initialChaos)) ||
       !object(value.nodes) || !Array.isArray(value.edges) || !object(value.npcTemplates) || !object(value.dungeons) ||
       !object(value.terrain) || !object(value.marketStock) || !object(value.starterDelivery) || !object(value.streamSeeds) ||
       typeof value.startNodeId !== 'string') return false

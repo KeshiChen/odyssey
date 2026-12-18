@@ -1,8 +1,10 @@
 import { BALANCE } from '../content/catalog'
+import { patrol } from '../content/initial-chaos.json'
 import templateData from '../content/world-events.json'
 import { clamp, countItem, dateText, log, removeItem } from '../core/shared'
 import type { Edge, Facility, GameState, ID, WorldNode } from '../core/types'
 import { worldEdge, worldEdges, worldNode, worldNodes } from '../world/access'
+import { initialConditions } from '../world/initial-chaos'
 import type { TownState } from '../world/politics-types'
 import { initializeWarfare, advanceWarfare } from './warfare'
 import { warNews } from './warfare-news'
@@ -124,13 +126,15 @@ function townState(state: GameState, nodeId: ID) {
 }
 
 export function initializeWorldSimulation(state: GameState) {
+  const opening = state.worldHour === 0 && state.world?.initialChaos !== undefined
+    ? initialConditions(state.world.initialChaos).stock : 1
   state.worldSimulation ??= {
     rngState: (state.world?.streamSeeds.events ?? ((state.seed ^ 0x6d2b79f5) >>> 0)) || 0x92d17,
     lastDay: currentDay(state), nextEventId: 1, events: [],
     cooldowns: {}, pending: {}, seenCrimes: [], lastReliefDay: {}, followUps: [],
   }
   initializeWarfare(state)
-  setMarketModifiers(state)
+  setMarketModifiers(state, opening)
 }
 
 function worldDraw(simulation: WorldSimulationState) {
@@ -202,7 +206,7 @@ function dailyTownUpdate(state: GameState, events: WorldEvent[], simulation: Wor
   simulation.pending = {}
 }
 
-function setMarketModifiers(state: GameState) {
+function setMarketModifiers(state: GameState, supply = 1) {
   const byTown = new Map<ID, MarketEffect>()
   for (const event of activeWorldEvents(state)) {
     const market = eventTemplates.get(event.templateId)?.market
@@ -216,7 +220,7 @@ function setMarketModifiers(state: GameState) {
     const strain = Math.max(0, town.unrest - 35) / 65
     town.marketModifiers = {
       ...town.marketModifiers,
-      worldStock: clamp((factor?.stock ?? 1) * (1 - strain * 0.33), 0.35, 1.6),
+      worldStock: clamp(supply * (factor?.stock ?? 1) * (1 - strain * 0.33), 0.35, 1.6),
       worldPrice: clamp((factor?.price ?? 1) * (1 + strain * 0.2), 0.75, 1.45),
       grainStock: clamp(factor?.grainStock ?? 1, 0.4, 1.5),
       grainPrice: clamp((factor?.grainPrice ?? 1) * (1 + strain * 0.2), 0.75, 1.55),
@@ -477,6 +481,15 @@ export function facilityUnavailable(state: GameState, nodeId: ID, facility: Faci
 export function worldRoadRisk(state: GameState, from: ID, to: ID, baseRisk = worldEdge(state, from, to)?.risk ?? 0) {
   if (!state.worldSimulation) return baseRisk
   const towns = [townState(state, from), townState(state, to)].filter((town): town is TownState => Boolean(town))
+  // Preserve classic and legacy road rules. Patrols depend only on the current
+  // conditions at the weaker end of the road, never on the slider value.
+  if (state.world?.initialChaos !== undefined && towns.length) {
+    const coverage = Math.min(...towns.map(town => Math.min(
+      (town.security - patrol.securityThreshold) / (100 - patrol.securityThreshold),
+      1 - town.unrest / patrol.unrestLimit,
+    )))
+    baseRisk *= 1 - Math.max(0, coverage) * patrol.maxReduction
+  }
   const baseline = towns.reduce((risk, town) =>
     Math.max(risk, Math.max(0, 55 - town.security) * 0.0023 + Math.max(0, town.unrest - 40) * 0.0016), 0)
   const temporary = activeWorldEvents(state).reduce((risk, event) => {

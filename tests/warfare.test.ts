@@ -10,6 +10,7 @@ import { currentWar, samePair, WARFARE } from '../src/systems/warfare-rules'
 import { validateWarfare } from '../src/systems/warfare-validation'
 import { advanceWorldSimulation, townConditions, worldNews } from '../src/systems/world-events'
 import { worldEdge } from '../src/world/access'
+import { legacyRandomGame } from './legacy-random'
 
 const river = 'oak_charter'
 const coast = 'tidal_league'
@@ -102,15 +103,18 @@ describe('P4.1 自主战争与领土交接', () => {
     expect(b.warfare!.wars.length).toBeGreaterThan(1)
   })
 
-  it.each([['classic', 42], ['random', 9]] as const)('%s 地图上只在旅店等待就会宣战、围城、易主并签约', (worldMode, seed) => {
-    let state = newGame({ name: '行云', origin: 'warrior', worldMode, seed, worldSize: 'small', worldSeed: seed })
+  it.each([
+    ['classic', 42, 20, 10], ['legacy', 9, 16, 6], ['random', 1, 25, 9],
+  ] as const)('%s 地图上只在旅店等待就会宣战、围城、易主并签约', (worldMode, seed, siegeDays, captureDays) => {
+    const options = { name: '行云', origin: 'warrior', seed, worldSize: 'small', worldSeed: seed } as const
+    let state = worldMode === 'legacy' ? legacyRandomGame(options) : newGame({ ...options, worldMode })
     const start = structuredClone(state)
     const wait = (days: number) => {
       const result = dispatch(state, { type: 'WAIT', days })
       if (!result.ok) throw new Error(result.error)
       state = result.state
     }
-    wait(worldMode === 'classic' ? 20 : 16)
+    wait(siegeDays)
     const war = state.warfare!.wars.find(item => item.siege)!
     expect(war.startedDay).toBeGreaterThan(0)
     expect(war.siege!.progress).toBeGreaterThan(0)
@@ -121,7 +125,7 @@ describe('P4.1 自主战争与领土交接', () => {
     expect(previousId).not.toBe(attackerId)
     expect(worldEdge(state, fromId, townId)).toBeDefined()
     expect(worldNews(state, townId).some(news => news.templateId === 'warfare')).toBe(true)
-    wait(worldMode === 'classic' ? 10 : 6)
+    wait(captureDays)
     const talks = currentWar(state, attackerId, previousId)!
     expect(talks.phase).toBe('negotiating')
     expect(talks.siege).toBeUndefined()
