@@ -14,7 +14,7 @@ export { validateWorldSnapshot } from './world-validation'
 const GENERATOR_VERSION = 1
 const MAX_ATTEMPTS = 20
 
-function attemptWorld(worldSeed: number, size: WorldSize, attempt: number): WorldSnapshot | undefined {
+function attemptWorld(worldSeed: number, size: WorldSize, attempt: number, dynamic: boolean): WorldSnapshot | undefined {
   const attemptSeed = streamSeed(worldSeed, `world-${size}-${attempt}`)
   const streamSeeds = Object.fromEntries(WORLD_STREAMS.map(stream => [stream, streamSeed(attemptSeed, stream)])) as WorldSnapshot['streamSeeds']
   const { terrain, land } = makeTerrain(randomStream(streamSeeds.terrain))
@@ -32,15 +32,15 @@ function attemptWorld(worldSeed: number, size: WorldSize, attempt: number): Worl
   }
   return {
     worldSeed, generatorVersion: GENERATOR_VERSION, size, startNodeId, nodes, edges,
-    npcTemplates: populateTowns(nodes, streamSeeds.residents, streamSeeds.politics), dungeons, terrain,
+    npcTemplates: populateTowns(nodes, streamSeeds.residents, streamSeeds.politics, dynamic), dungeons, terrain,
     marketStock: stockMarkets(nodes, terrain, streamSeeds.market), starterDelivery, streamSeeds,
   }
 }
 
-export function generateWorld(worldSeed: number, size: WorldSize): WorldSnapshot | undefined {
+export function generateWorld(worldSeed: number, size: WorldSize, dynamic = true): WorldSnapshot | undefined {
   if (!Number.isSafeInteger(worldSeed) || worldSeed < 0 || worldSeed > 0xffffffff || !Object.hasOwn(WORLD_SIZES, size)) return
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const snapshot = attemptWorld(worldSeed, size, attempt)
+    const snapshot = attemptWorld(worldSeed, size, attempt, dynamic)
     if (snapshot && validateWorldSnapshot(snapshot)) return snapshot
   }
 }

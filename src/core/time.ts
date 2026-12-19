@@ -4,7 +4,7 @@ import { nextLawBoundary, updateLaw } from '../systems/law'
 import { advanceDescendants } from '../systems/dynasty'
 import { advanceAging, advanceNpcSchedules, nextNpcBoundary } from '../systems/life'
 import { ensurePoliticalIdentities, updatePoliticalResidence } from '../systems/politics'
-import { replenishPopulation } from '../systems/population'
+import { replenishPopulation, replaceVacancies } from '../systems/population'
 import { advanceWorldSimulation, townMarketFactors } from '../systems/world-events'
 import { worldNodes } from '../world/access'
 import { marketAssortment } from './economy'
@@ -42,9 +42,9 @@ export function advanceTime(state: GameState, hours: number, skipOfferRefresh = 
     )
     state.worldHour = Math.min(target, midnight, ...boundaries)
     expireQuests(state)
+    if (state.worldHour === midnight) advanceWorldSimulation(state)
     advanceNpcSchedules(state)
     if (state.worldHour === midnight) {
-      advanceWorldSimulation(state)
       refillMarkets(state)
       if (!skipOfferRefresh) refreshOffers(state)
       if (midnight % (hoursPerDay * daysPerYear) === 0) {
@@ -53,9 +53,13 @@ export function advanceTime(state: GameState, hours: number, skipOfferRefresh = 
     }
     updateLaw(state)
     if (state.worldHour === midnight) {
-      advanceAging(state, id => onNpcDeath(state, id), () => endLife(state, 'old_age'))
+      const deaths: string[] = []
+      advanceAging(state, id => {
+        deaths.push(id)
+        onNpcDeath(state, id)
+      }, () => endLife(state, 'old_age'))
       if (!state.ending) {
-        if (replenishPopulation(state)) {
+        if (replenishPopulation(state) || (deaths.length && replaceVacancies(state, deaths))) {
           ensurePoliticalIdentities(state)
           if (!skipOfferRefresh) refreshOffers(state)
         }

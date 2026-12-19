@@ -1,5 +1,6 @@
 import { BALANCE } from '../content/catalog'
-import { changeAffinity, clamp, log } from '../core/shared'
+import { observeNpc } from './npc-intelligence'
+import { changeAffinity, clamp, log, npcIsLocal } from '../core/shared'
 import { advanceTime } from '../core/time'
 import type { BattleOutcome, GameState, ID, NPC, StoryEndingType } from '../core/types'
 import { worldNode, worldNodes } from '../world/access'
@@ -33,6 +34,7 @@ export interface StoryTrail {
 }
 
 interface Decision extends StoryChoice {
+  speakerId?: ID
   apply: (state: GameState, endStory: EndStory) => string | void
 }
 
@@ -97,10 +99,6 @@ function lastCompanionDeparture(state: GameState, id: ID) {
   }
 }
 
-function isHere(state: GameState, npc: NPC) {
-  return npc.alive && (npc.status === 'party' || (npc.status === 'alive' && npc.nodeId === state.location.nodeId))
-}
-
 function royalEligible(state: GameState) {
   return Object.values(state.regionalReputation).some(rep => rep >= BALANCE.stories.royalReputation)
 }
@@ -128,14 +126,14 @@ function mentorEvent(state: GameState): StoryEncounter | undefined {
     }
   }
   if (flags[MENTOR.record] && !flags[MENTOR.friend] && nodeId === 'iron') {
-    const canSpeak = archivist && isHere(state, archivist)
+    const canSpeak = archivist && npcIsLocal(state, archivist)
     return {
       id: 'mentor:friend', story: 'mentor', title: canSpeak ? '导师的故友' : '档案室的旧封套',
       text: canSpeak
         ? '埃斯本认出铜纽扣。他记得导师誊过一道钟铭，把后半句刻在古钟守卫的铜甲上，留待将来有人辨认。'
         : '埃斯本此刻无法接待来访者。铁岭旧档里还有他的封套，夹着一幅古钟铜甲的拓片和一枚未写完的名字。',
       choices: [{
-        id: 'investigate', label: canSpeak ? '请埃斯本辨认纽扣' : '查阅埃斯本的留档', hours: 1,
+        id: 'investigate', speakerId: canSpeak ? archivist.id : undefined, label: canSpeak ? '请埃斯本辨认纽扣' : '查阅埃斯本的留档', hours: 1,
         apply: game => {
           progress(game, MENTOR.friend, canSpeak
             ? '与导师的故友埃斯本核对旧信，得知遗失的钟铭在古钟守卫的铜甲上。'
@@ -324,7 +322,7 @@ function friendshipOpportunity(state: GameState, npc: NPC) {
   }
   if (npc.status !== 'alive' || !npc.alive || npc.affinity < reunionAffinity || flags[reunionFlag(npc.id)]) return
   const departure = lastCompanionDeparture(state, npc.id)
-  if (departure && state.worldHour - departure.hour >= reunionHours) return { nodeId: npc.nodeId, memorial: false }
+  if (npcIsLocal(state, npc) && departure && state.worldHour - departure.hour >= reunionHours) return { nodeId: npc.nodeId, memorial: false }
 }
 
 function friendshipEvents(state: GameState): StoryEncounter[] {
@@ -342,7 +340,7 @@ function friendshipEvents(state: GameState): StoryEncounter[] {
       id: `friendship:reunion:${npc.id}`, story: 'friendship', title: `重逢 · ${npc.name}`,
       text: `上次辞别后你们走了不同的路。眼下，你在${place}再次遇见${npc.name}，可以聊聊近况。`,
       choices: [{
-        id: 'talk', label: '叙叙旧', hours: 1,
+        id: 'talk', speakerId: npc.id, label: '叙叙旧', hours: 1,
         apply: game => {
           if (!game.npcs[npc.id]?.alive) return
           progress(game, reunionFlag(npc.id), `与昔日旅伴${npc.name}重逢，共叙旅途近况。`, [npc.id])
@@ -367,6 +365,7 @@ export function storyEvents(state: GameState): StoryEvent[] {
 export function chooseStory(state: GameState, id: ID, choice: ID, endStory: EndStory): string | undefined {
   const decision = encounters(state).find(event => event.id === id)?.choices.find(option => option.id === choice)
   if (!decision) return '这项人生事件现在不可执行。'
+  if (decision.speakerId) observeNpc(state, decision.speakerId)
   if (decision.hours) advanceTime(state, decision.hours)
   if (state.ending) return
   return decision.apply(state, endStory) || undefined

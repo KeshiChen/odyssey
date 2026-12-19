@@ -12,7 +12,7 @@ import { guestAssignments, questGuests } from '../core/quest-guests'
 import {
   activeQuest, age, calendar, dateText, deadlineConflicts, derived, durationText, REGION_NAME, STAT_NAME, town,
 } from '../core/shared'
-import type { Command, Dispatch, EndingType, Facility, GameState } from '../core/types'
+import type { Command, Dispatch, EndingType, Facility, GameState, NpcIntel } from '../core/types'
 import { browserExportSave, browserImportSave, browserListSaves, browserLoadGame, browserSaveGame } from '../persistence/browser-save'
 import { isSafeToSave, type SaveSlot, type SaveSlotInfo } from '../persistence/save'
 import { borderQuote, canUseBlackMarket, wantedAt } from '../systems/law'
@@ -47,7 +47,7 @@ const FACILITIES = {
   inn: { Icon: BedDouble, text: '恢复状态、等待时间' },
   shop: { Icon: Store, text: '购买装备与补给' },
   training: { Icon: Swords, text: '提升属性、学习武技与机关拆解' },
-  info: { Icon: BookOpen, text: '查找委托线索和人生传闻' },
+  info: { Icon: BookOpen, text: '查询行踪、委托线索与人生传闻' },
   square: { Icon: Landmark, text: '与居民交流、处理罚款' },
   blackmarket: { Icon: Flag, text: '隐秘生意与特别委托' },
   housing: { Icon: Home, text: '置业、储物、与家人相处' },
@@ -376,6 +376,7 @@ export function App() {
   const gameRef = useRef<GameState | null>(null)
   const [page, setPage] = useState<Page>('world')
   const [selected, setSelected] = useState('home')
+  const [mapIntel, setMapIntel] = useState<NpcIntel>()
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [toast, setToast] = useState<{ text: string; error: boolean; id: number } | null>(null)
   const [hasSave, setHasSave] = useState(false)
@@ -403,7 +404,8 @@ export function App() {
     })
   }, [notify])
 
-  const go = (destination: Page) => {
+  const go = (destination: Page, intel?: NpcIntel) => {
+    setMapIntel(intel)
     setPage(destination)
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
@@ -419,6 +421,7 @@ export function App() {
     const next = result.state
     setState(next)
     if (next.location.nodeId !== before.location.nodeId || next.location.kind !== before.location.kind) {
+      setMapIntel(undefined)
       setSelected(next.location.nodeId)
       setPage(next.guard || next.location.kind === 'travel' ? 'world' : 'town')
     }
@@ -512,7 +515,7 @@ export function App() {
   const activeFacility = page !== 'world' && page !== 'town' && page !== 'party' && page !== 'journal' && page !== 'affairs'
   const closedFacility = game && activeFacility ? facilityUnavailable(game, game.location.nodeId, page) : undefined
   const hasAffairs = Boolean(game?.politics || game?.worldSimulation)
-  const locate = (id: string) => { setSelected(id); go('world') }
+  const locate = (id: string, intel?: NpcIntel) => { setSelected(id); go('world', intel) }
   const subtitle = game?.ending ? dateText(game.ending.hour) :
     game?.combat ? `${town(game).name} · ATB 等待模式` :
     page === 'world' && game?.world ? `${WORLD_SIZE_NAME[game.world.size]}随机世界 · 种子 ${game.world.worldSeed}` :
@@ -565,7 +568,7 @@ export function App() {
       {game?.ending ? <Ending state={game} send={send} menu={menu} saves={() => setOverlay('saves')} create={() => setOverlay('create')} /> :
         game?.combat ? <BattleScreen state={game} send={send} /> :
         page === 'world' || !game ? <>
-          <Atlas state={game} selected={selected} select={setSelected} begin={() => setOverlay('create')} continueGame={hasSave ? continueGame : undefined}
+          <Atlas state={game} selected={selected} select={setSelected} intel={mapIntel} begin={() => setOverlay('create')} continueGame={hasSave ? continueGame : undefined}
             send={send} visit={() => go('town')} confirmTravel={id => { setSelected(id); setOverlay('travel') }} />
           <Chronicle state={game} openParty={() => go('party')} openJournal={() => go('journal')} />
         </> : page === 'town' ? <>
@@ -573,8 +576,8 @@ export function App() {
           {game.location.kind === 'town' && <Chronicle state={game} openParty={() => go('party')} openJournal={() => go('journal')} />}
         </> : page === 'affairs' ? <WorldAffairs state={game} send={send} locate={locate} /> :
           closedFacility ? <section className="journal-card world-panel"><h2>设施暂停服务</h2><p>{closedFacility}</p><button className="secondary" onClick={() => go('town')}>查看当前地点</button></section> :
-            <Facilities key={page} state={game} screen={page} send={send} onLocate={locate} />}
-      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P4.1.1 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
+            <Facilities key={page} state={game} screen={page} send={send} onLocate={locate} onLeave={() => go('town')} />}
+      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P4.2.1 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
     </main>
 
     {overlay === 'create' && <Modal title="创建冒险者" wide onClose={() => setOverlay(null)}><Create create={create} replacingAuto={hasSave} /></Modal>}

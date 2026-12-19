@@ -8,6 +8,7 @@ import type { GameState, ID, Segment } from '../core/types'
 import { worldEdge, worldNode, worldShortestPath } from '../world/access'
 import { startCombat } from './combat'
 import { borderQuote, borderRestriction, settleBorder, wantedAt } from './law'
+import { isNpcVisible, knownNpcIds, observeNpc } from './npc-intelligence'
 import { canPayShared, payShared, rewardParticipants } from './party-rewards'
 import { countryAt } from './politics'
 import { finishEscort, nextEscortQuest, offerNightWatcher } from './quests'
@@ -103,7 +104,15 @@ function placeAt(state: GameState, nodeId: ID, arrived: boolean) {
   state.location = { kind: node.kind, nodeId }
   moveQuestGuests(state, nodeId)
   if (!state.discovered.includes(nodeId)) state.discovered.push(nodeId)
-  if (node.kind === 'town') state.recentTown = nodeId
+  if (node.kind === 'town') {
+    state.recentTown = nodeId
+    // Refresh only acquaintances the protagonist actually sees on arriving.
+    if (arrived) {
+      for (const id of knownNpcIds(state)) {
+        if (isNpcVisible(state, id)) observeNpc(state, id)
+      }
+    }
+  }
   if (arrived) log(state, 'Arrived', `抵达${node.name}。`, [nodeId])
 }
 

@@ -3,7 +3,8 @@ import { worldNode } from '../world/access'
 import { inheritPoliticalIdentity } from './politics'
 import { activeQuest, derived, isNpcDetained, log, npcIsLocal } from '../core/shared'
 import type { Actor, Descendant, Dynasty, DynastyArchive, GameState, ID, NPC, Region } from '../core/types'
-import { actorAge, initializeLifespans, LIFE_RULES } from './life'
+import { observeNpc } from './npc-intelligence'
+import { actorAge, initializeLifespans, LIFE_RULES, startNpcRoute } from './life'
 import { settleCarriedRemains } from './party-estates'
 import { refreshOffers } from './quests'
 
@@ -57,6 +58,7 @@ export function addChild(state: GameState, name: string, origin: ID): string | u
     coParentId: bond.npcId,
     homeNodeId: bond.nodeId,
   }
+  observeNpc(state, bond.npcId)
   state.dynasty.children.push(child)
   log(state, 'ChildWelcomed', `你与${state.npcs[bond.npcId].name}在${worldNode(state, bond.nodeId).name}迎接了孩子${trimmed}。`, [child.id, bond.npcId])
 }
@@ -154,6 +156,8 @@ function archiveLife(state: GameState, gold: number) {
 }
 
 function clearPriorJourney(state: GameState, archived: DynastyArchive) {
+  state.knownNpcIds = []
+  state.npcIntel = {}
   settleCarriedRemains(state)
   for (const id of state.partyIds) {
     const npc = state.npcs[id]
@@ -164,10 +168,16 @@ function clearPriorJourney(state: GameState, archived: DynastyArchive) {
     npc.nodeId = state.recentTown
   }
   // A rescue outside the next protagonist's itinerary can be resolved by another resident.
-  for (const quest of Object.values(state.quests)) {
+  const contracts = Object.values(state.quests)
+  state.quests = {}
+  for (const quest of contracts) {
     if (!activeQuest(quest) || quest.templateId !== 'rescue' || !quest.targetNpcId) continue
     const npc = state.npcs[quest.targetNpcId]
-    if (npc?.alive && npc.nodeId === quest.targetNodeId) {
+    if (npc?.alive && npc.status === 'alive' && npc.nodeId === quest.targetNodeId) {
+      if (state.worldSimulation) {
+        startNpcRoute(state, npc, npc.homeNodeId, 'travel', 'return_home')
+        continue
+      }
       npc.nodeId = npc.homeNodeId
       npc.activity = { kind: 'rest' }
       log(state, 'QuestAlternate', `${npc.name}后来由别的旅人护送回了${worldNode(state, npc.homeNodeId).name}。`, [npc.id, quest.id])
@@ -184,7 +194,6 @@ function clearPriorJourney(state: GameState, archived: DynastyArchive) {
   state.partyIds = []
   state.settings.autoBattleIds = []
   state.partner = undefined
-  state.quests = {}
   state.questItems = {}
   state.debts = {}
   state.lastCrime = {}

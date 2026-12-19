@@ -19,6 +19,7 @@ import { rewardParticipants } from '../systems/party-rewards';
 import { canDeliverQuest, offeredQuests, questDestination, questDurationHours, questObjectiveAction, questReservesNpc, questTypeLabel } from '../systems/quests';
 import { getLifeRumor } from '../systems/stories';
 import { Housing } from './Housing';
+import { Intelligence, type Locate } from './Intelligence';
 import { Stories, StoryJournal } from './Stories';
 import './facilities.css';
 
@@ -159,7 +160,8 @@ interface FacilitiesProps {
   state: GameState;
   screen: FacilityName;
   send: Dispatch;
-  onLocate: (nodeId: ID) => void;
+  onLocate: Locate;
+  onLeave: () => void;
 }
 
 type PanelProps = Omit<FacilitiesProps, 'screen'> & { confirm: (prompt: Confirmation) => void };
@@ -834,11 +836,12 @@ function Training({ state, send, confirm, onLocate }: PanelProps) {
   );
 }
 
-function Info({ state, send, onLocate }: PanelProps) {
+function Info({ state, send, onLocate, onLeave }: PanelProps) {
   const rumor = [...state.history].reverse().find(event => event.type === 'LifeRumor');
   const active = Object.values(state.quests).filter(activeQuest);
   return (
     <div className="facility-stack">
+      <Intelligence state={state} onLocate={onLocate} agency={{ send, leave: onLeave }} />
       <h3 className="facility-section-title">委托线索</h3>
       {active.length === 0 && <Empty>接取委托后，可向这里的情报人打听目标。</Empty>}
       {active.map(quest => (
@@ -983,7 +986,7 @@ function BlackMarket(props: PanelProps) {
 
 function Journal(props: PanelProps) {
   const { state } = props;
-  const [section, setSection] = useState<'active' | 'archive' | 'history' | 'life'>('active');
+  const [section, setSection] = useState<'active' | 'archive' | 'history' | 'life' | 'characters'>('active');
   const quests = Object.values(state.quests);
   const active = quests.filter(activeQuest).sort((a, b) => (a.deadlineHour ?? Infinity) - (b.deadlineHour ?? Infinity));
   const archive = quests.filter(quest => !activeQuest(quest) && quest.acceptedHour !== undefined)
@@ -996,7 +999,9 @@ function Journal(props: PanelProps) {
         { id: 'archive', label: '委托旧档', count: archive.length },
         { id: 'history', label: '旅途记录' },
         { id: 'life', label: '人生线索' },
+        { id: 'characters', label: '人物档案' },
       ]} selected={section} select={setSection} />
+      {section === 'characters' && <Intelligence state={state} onLocate={props.onLocate} />}
       {section === 'life' && <StoryJournal state={state} onLocate={props.onLocate} />}
       {section === 'active' && (
         <div className="facility-stack">
@@ -1016,7 +1021,9 @@ function Journal(props: PanelProps) {
           {history.map(event => (
             <article className="facility-card facility-card-compact" key={event.id}>
               <p className="facility-copy">{event.text}</p>
-              <p className="facility-meta">{worldNode(state, event.locationId)?.name} · {dateText(event.hour, true)}</p>
+              <p className="facility-meta">
+                {!['NpcDied', 'Widowed'].includes(event.type) && <>{worldNode(state, event.locationId)?.name} · </>}
+                {dateText(event.hour, true)}</p>
             </article>
           ))}
         </div>

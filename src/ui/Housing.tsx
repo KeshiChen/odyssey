@@ -6,6 +6,7 @@ import { dateText, deadlineConflicts, hasBagSpace, npcIsLocal } from '../core/sh
 import type { Dispatch, GameState, ID, NPC } from '../core/types'
 import { actorAge, courtshipBlocker, housePrice, LIFE_RULES, separationBlocker } from '../systems/life'
 import { FamilyLine } from './Dynasty'
+import { familyWhereabouts } from './Intelligence'
 import './facilities.css'
 import './Housing.css'
 
@@ -142,13 +143,10 @@ function PartnerCard({ state, send, ask }: Props & { ask: (choice: ConfirmChoice
   const npc = state.npcs[relationship.npcId]
   const blocked = separationBlocker(state)
   const day = Math.floor(state.worldHour / BALANCE.time.hoursPerDay)
-  const routeEnd = npc.activity?.path?.at(-1)
-  const place = npc.status === 'party' ? '与你同行' :
-    npc.status === 'travel' && routeEnd ? `前往${worldNode(state, routeEnd).name}途中` : worldNode(state, npc.nodeId).name
   return <article className="facility-card">
     <div className="facility-card-head"><h3>{npc.name}</h3><span className="facility-badge">伴侣 · 好感 {npc.affinity}</span></div>
     <p className="facility-meta">家庭住处 {worldNode(state, relationship.nodeId).name} · {dateText(relationship.sinceHour)}结为伴侣</p>
-    <p className="facility-meta">近况 {place} · 上次相处 {dateText(relationship.lastContactDay * BALANCE.time.hoursPerDay)}</p>
+    <p className="facility-meta">{familyWhereabouts(state, npc.id)} · 上次相处 {dateText(relationship.lastContactDay * BALANCE.time.hoursPerDay)}</p>
     {relationship.neglectedAtDay !== undefined && <p className="facility-notice">分别已久。见面交谈或在家一起留宿可以重新相处。</p>}
     <div className="facility-actions">
       <HousingAction reason={blocked || (npc.lastTalkDay === day ? '今日已交谈' : undefined)}

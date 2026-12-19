@@ -225,8 +225,8 @@ export interface BorderQuote {
   contraband: ID[];
 }
 
-function entryRestriction(state: GameState, previous: Country | undefined, country: Country | undefined, to: ID) {
-  if (!previous || !country || previous.id === country.id || country.id === actorIdentity(state)?.citizenshipId) return;
+function entryRestriction(state: GameState, previous: Country | undefined, country: Country | undefined, to: ID, actorId?: ID) {
+  if (!previous || !country || previous.id === country.id || country.id === actorIdentity(state, actorId)?.citizenshipId) return;
   const status = diplomacyBetween(state, previous.id, country.id)?.status;
   const policy = country.lawProfile.entryPolicy;
   if (status === 'war' && currentWar(state, previous.id, country.id)?.siege?.townId === to) {
@@ -237,8 +237,8 @@ function entryRestriction(state: GameState, previous: Country | undefined, count
   }
 }
 
-export function borderRestriction(state: GameState, from: ID, to: ID) {
-  if (state.politics) return entryRestriction(state, countryAt(state, from), countryAt(state, to), to);
+export function borderRestriction(state: GameState, from: ID, to: ID, actorId?: ID) {
+  if (state.politics) return entryRestriction(state, countryAt(state, from), countryAt(state, to), to, actorId);
 }
 
 export function borderQuote(state: GameState, from: ID, to: ID): BorderQuote {

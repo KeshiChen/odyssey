@@ -6,7 +6,7 @@ import {
 import { ENEMIES, REGIONS } from '../content/catalog'
 import { detentionHours } from '../core/game'
 import { clamp, dateText, deadlineConflicts, durationText, REGION_NAME } from '../core/shared'
-import type { Dispatch, GameState, Region, WorldNode } from '../core/types'
+import type { Dispatch, GameState, NpcIntel, Region, WorldNode } from '../core/types'
 import { peacefulPassage, travelQuote } from '../systems/travel'
 import { fineCost, wantedAt } from '../systems/law'
 import { countryAt } from '../systems/politics'
@@ -14,6 +14,7 @@ import { townConditions } from '../systems/world-events'
 import { worldEdges, worldNode, worldNodes, worldShortestPath } from '../world/access'
 import type { WorldSnapshot } from '../world/world-types'
 import { terrainArt } from './terrain-art'
+import { intelLocation } from './Intelligence'
 
 export const art = {
   map: '/art/map.webp',
@@ -82,7 +83,9 @@ function GeneratedTerrain({ terrain, frame }: { terrain: WorldSnapshot['terrain'
   return <canvas className="map-tile atlas-terrain" ref={ref} aria-hidden="true" />
 }
 
-function Roads({ state, path, frame, region }: { state: GameState | null; path: string[]; frame: MapFrame; region: Region | 'all' }) {
+function Roads({ state, path, frame, region, intel }: Pick<Props, 'state' | 'intel'> & {
+  path: string[]; frame: MapFrame; region: Region | 'all'
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current
@@ -105,10 +108,19 @@ function Roads({ state, path, frame, region }: { state: GameState | null; path: 
         const crossBorder = state?.politics && countryAt(state, a.id)?.id !== countryAt(state, b.id)?.id
         const first = path.indexOf(a.id)
         const selected = first !== -1 && (path[first + 1] === b.id || path[first - 1] === b.id)
+        const reported = (intel?.nodeId === a.id && intel.nextNodeId === b.id) ||
+          (intel?.nodeId === b.id && intel.nextNodeId === a.id)
         if (region !== 'all' && a.region !== region && b.region !== region && !selected) continue
         ctx.beginPath()
         ctx.moveTo(width * (a.x - frame.x) / frame.width, height * (a.y - frame.y) / frame.height)
         ctx.lineTo(width * (b.x - frame.x) / frame.width, height * (b.y - frame.y) / frame.height)
+        if (reported) {
+          ctx.lineWidth = 5
+          ctx.strokeStyle = '#74e5c9'
+          ctx.setLineDash([])
+          ctx.stroke()
+          if (!selected) continue
+        }
         ctx.lineWidth = selected ? 2.5 : 1.55
         ctx.strokeStyle = selected ? '#ebc981' : ferry ? '#a6dddd' : crossBorder ? '#eead82' : 'rgba(232, 216, 175, .63)'
         ctx.setLineDash(selected ? [7, 5] : ferry ? [2, 6] : crossBorder ? [6, 3] : [3, 6])
@@ -121,12 +133,13 @@ function Roads({ state, path, frame, region }: { state: GameState | null; path: 
     observer.observe(canvas)
     paint()
     return () => observer.disconnect()
-  }, [state, path, frame, region])
+  }, [state, path, frame, region, intel])
   return <canvas ref={ref} className="map-roads" aria-hidden="true" />
 }
 
 interface Props {
   state: GameState | null
+  intel?: NpcIntel
   selected: string
   select: (id: string) => void
   begin: () => void
@@ -204,7 +217,7 @@ function boundMap(zoom: number, x: number, y: number): MapView {
   return { zoom, x: clamp(x, 1 - zoom, 0), y: clamp(y, 1 - zoom, 0) }
 }
 
-function MapViewport({ state, current, selected, select, path, region, nodes, frame }: Pick<Props, 'state' | 'selected' | 'select'> & {
+function MapViewport({ state, current, selected, select, path, region, nodes, frame, intel }: Pick<Props, 'state' | 'selected' | 'select' | 'intel'> & {
   current: string; path: string[]; region: Region | 'all'; nodes: WorldNode[]; frame: MapFrame
 }) {
   const [view, setView] = useState(FIT_MAP)
@@ -311,10 +324,11 @@ function MapViewport({ state, current, selected, select, path, region, nodes, fr
           width: `${100000 / frame.width}%`, height: `${100000 / frame.height}%`, objectFit: 'fill',
         }} />}
         <div className="map-shade" />
-        <Roads state={state} path={path} frame={frame} region={region} />
+        <Roads state={state} path={path} frame={frame} region={region} intel={intel} />
         {!state?.world && region === 'all' && Object.values(REGIONS).map(area => <span key={area.id} className={`region-label region-${area.id}`}>{area.name}</span>)}
         {nodes.map((point, index) => {
           const onCurrent = point.id === current && state?.location.kind !== 'travel'
+          const reported = point.id === intel?.nodeId || point.id === intel?.nextNodeId
           const x = (point.x - frame.x) / frame.width
           const y = (point.y - frame.y) / frame.height
           const marker = markers[index]
@@ -322,7 +336,7 @@ function MapViewport({ state, current, selected, select, path, region, nodes, fr
           return <button type="button" key={point.id} data-node={point.id} data-region={point.region} data-label-side={x > .72 ? 'left' : 'right'}
             data-anchor={across < .18 ? 'start' : across > .82 ? 'end' : undefined}
             data-above={view.y + view.zoom * y > .83}
-            className={['map-node', point.kind, selected === point.id ? 'selected' : '', onCurrent ? 'here' : ''].join(' ')}
+            className={['map-node', point.kind, selected === point.id ? 'selected' : '', onCurrent ? 'here' : '', reported ? 'reported' : ''].join(' ')}
             style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: marker?.hit, height: marker?.hit,
               transform: marker && `translate(-50%, -50%) scale(${1 / view.zoom})` }}
             aria-label={point.name} aria-pressed={selected === point.id} onClick={() => select(point.id)}
@@ -357,13 +371,16 @@ function MapViewport({ state, current, selected, select, path, region, nodes, fr
   </div>
 }
 
-export function Atlas({ state, selected, select, begin, continueGame, send, visit, confirmTravel }: Props) {
+export function Atlas({ state, selected, select, begin, continueGame, send, visit, confirmTravel, intel }: Props) {
   const graph = state ?? CLASSIC_WORLD
   const current = worldNode(graph, state?.location.nodeId ?? 'home')
   const node = worldNode(graph, selected) ?? current
   const locations = Object.values(worldNodes(graph))
   const maxDanger = Math.max(3, ...locations.map(place => place.danger))
-  const [region, setRegion] = useState<Region | 'all'>(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches ? node.region : 'all')
+  const [region, setRegion] = useState<Region | 'all'>(() => {
+    if (intel?.nextNodeId && worldNode(graph, intel.nextNodeId).region !== node.region) return 'all'
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches ? node.region : 'all'
+  })
   const mapNodes = region === 'all' ? locations : locations.filter(place => place.region === region)
   const frame = region === 'all' ? CONTINENT : regionFrame(mapNodes)
   const currentSelected = node.id === current.id
@@ -384,7 +401,11 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
         <button type="button" aria-pressed={region === 'all'} onClick={() => setRegion('all')}>全域</button>
         {Object.values(REGIONS).map(area => <button type="button" key={area.id} aria-pressed={region === area.id} onClick={() => setRegion(area.id as Region)}>{area.name}</button>)}
       </div>
-      <MapViewport key={region} state={state} current={current.id} selected={node.id} select={select} path={routePath} region={region} nodes={mapNodes} frame={frame} />
+      {intel && state && <div className="map-intel" role="status">
+        <strong><MapPin size={15} aria-hidden="true" /> {intel.name} · 最后已知位置 {intelLocation(state, intel)}</strong>
+        <span>情报获取日期 {dateText(intel.hour, true)}</span>
+      </div>}
+      <MapViewport key={region} state={state} current={current.id} selected={node.id} select={select} path={routePath} region={region} nodes={mapNodes} frame={frame} intel={intel} />
       <div className="map-legend">
         <span><i className="legend-current" /> 当前位置</span>
         <span><Castle size={14} /> 城镇</span>

@@ -1,6 +1,6 @@
 import { BALANCE, ORIGINS } from '../content/catalog'
 import { worldNode, worldResidents } from '../world/access'
-import { calendar, derived, initializeActorArsenal, log } from '../core/shared'
+import { calendar, derived, initializeActorArsenal, log, npcQuestLocks } from '../core/shared'
 import type { GameState, ID, NPC, NpcTemplate } from '../core/types'
 import { LIFE_RULES } from './life'
 
@@ -62,24 +62,57 @@ export function replenishPopulation(state: GameState): number {
   const marker = `populationYear/${year}`
   if (state.eventFlags[marker]) return 0
   state.eventFlags[marker] = true
+  return fillSlots(state, year)
+}
 
+function roleAt(townId: ID, recruitable: boolean) {
+  return townId + (recruitable ? '/recruit' : '/issuer')
+}
+
+// A death can affect the home settlement and the town where a visitor died.
+// Only fill a vacant template slot, never duplicate a living traveller or ally.
+export function replaceVacancies(state: GameState, deadIds: ID[]): number {
+  if (!state.settings.dynamicWorld || state.ending || state.worldHour % yearHours === 0) return 0
+  const missing = new Set<string>()
+  for (const id of deadIds) {
+    const npc = state.npcs[id]
+    if (!npc || npc.alive || npc.status !== 'dead') continue
+    missing.add(roleAt(npc.homeNodeId, npc.recruitable))
+    missing.add(roleAt(npc.nodeId, npc.recruitable))
+  }
+  return missing.size ? fillSlots(state, calendar(state.worldHour).year, missing) : 0
+}
+
+function fillSlots(state: GameState, year: number, missing?: Set<string>) {
+  const locks = missing && npcQuestLocks(state)
   const occupied = new Set<ID>()
   const names = new Set<string>([state.player.name])
   for (const npc of Object.values(state.npcs)) {
     names.add(npc.name)
-    if (npc.alive && npc.status !== 'dead') occupied.add(settlerId.exec(npc.id)?.[1] ?? npc.id)
+    if (!npc.alive || npc.status === 'dead') continue
+    occupied.add(settlerId.exec(npc.id)?.[1] ?? npc.id)
+    if (missing && locks && npc.nodeId === npc.homeNodeId && npc.status === 'alive' && !state.eventFlags[`custody:${npc.id}`] &&
+        !locks.detained.has(npc.id) && !(npc.recruitable && locks.reserved.has(npc.id))) {
+      missing.delete(roleAt(npc.nodeId, npc.recruitable))
+    }
   }
+  if (missing?.size === 0) return 0
 
   const arrivals: ID[] = []
   for (const template of Object.values(worldResidents(state))) {
     if (occupied.has(template.id)) continue
+    const role = roleAt(template.homeNodeId, template.recruitable)
+    if (missing && !missing.has(role)) continue
     const id = `settler/${year}/${template.id}`
     if (Object.hasOwn(state.npcs, id)) continue
     const npc = makeSettler(state, id, template, names)
     names.add(npc.name)
     state.npcs[id] = npc
     arrivals.push(id)
+    missing?.delete(role)
   }
-  if (arrivals.length) log(state, 'PopulationSettled', `新年有 ${arrivals.length} 位居民在各地定居，接手了空缺的差事。`, arrivals)
+  if (arrivals.length) log(state, 'PopulationSettled', missing
+    ? `有 ${arrivals.length} 位新居民到来，接手了当地急缺的差事。`
+    : `新年有 ${arrivals.length} 位居民在各地定居，接手了空缺的差事。`, arrivals)
   return arrivals.length
 }

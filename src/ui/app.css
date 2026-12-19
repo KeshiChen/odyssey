@@ -342,6 +342,21 @@ button.heading-back:hover { color: var(--gold); }
 .map-node.here .node-pin, .map-node.selected .node-pin { background: #d9b972; color: #30291a; border-color: #ffe0a1; box-shadow: 0 0 0 4px #e7ca8542, 0 2px 12px #152017; }
 .map-node.dungeon.selected .node-pin { background: #d7ab78; border-color: #ffd39b; }
 .map-node.selected .node-name { background: #2f2d20; border-color: #d6b777; color: #f6db9f; }
+.map-node.reported .node-pin { outline: 3px solid #74e5c9; outline-offset: 2px; }
+.map-intel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 11px 14px;
+  color: #bee0d7;
+  font-size: 12px;
+  background: #162e29;
+  border-bottom: 1px solid #47776c;
+}
+.map-intel strong { color: #86edd2; font-size: 13px; overflow-wrap: anywhere; }
+.map-intel svg { vertical-align: -.16em; }
 .map-node:hover .node-name { border-color: #e9cd8c; }
 .atlas-stage[data-overview="true"] .map-node {
   display: grid;

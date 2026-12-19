@@ -5,6 +5,7 @@ import { BALANCE, ORIGINS } from '../content/catalog'
 import { dateText } from '../core/shared'
 import type { Descendant, Dispatch, DynastyArchive, GameState } from '../core/types'
 import { adulthoodHour, birthBlocker, currentChildren, DYNASTY_RULES, heirOptions } from '../systems/dynasty'
+import { familyWhereabouts } from './Intelligence'
 import './facilities.css'
 import './Dynasty.css'
 
@@ -65,10 +66,7 @@ function DescendantCard({ child, state }: { child: Descendant; state: GameState 
   const npc = state.npcs[child.id]
   const adult = state.worldHour >= adulthoodHour(child)
   const age = Math.floor((state.worldHour - child.birthHour) / YEAR)
-  const routeEnd = npc?.activity?.path?.at(-1)
-  const residence = npc?.status === 'party' ? '与你同行' :
-    npc?.status === 'travel' && routeEnd ? `前往${worldNode(state, routeEnd).name}途中` :
-    worldNode(state, npc?.nodeId ?? child.homeNodeId).name
+  const residence = npc ? familyWhereabouts(state, npc.id) : worldNode(state, child.homeNodeId).name
   return <article className="facility-card">
     <div className="facility-card-head"><h3>{child.name}</h3><span className="facility-badge">{npc?.status === 'dead' ? '已离世' : `${age} 岁`}</span></div>
     <p className="facility-meta">{ORIGINS[child.origin].name} · {residence}</p>

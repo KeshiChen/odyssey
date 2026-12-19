@@ -1,13 +1,14 @@
 import type { Actor, Descendant, DynastyArchive, GameState, LifeEnding, Location, NPC, Region } from '../core/types';
 import questTemplates from '../content/quest-templates.json';
+import travelRules from '../content/npc-travel.json';
 import { BALANCE, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog';
 import { itemSlot } from '../core/equipment';
-import { maxStamina } from '../core/shared';
+import { activeQuest, maxStamina, npcQuestLocks } from '../core/shared';
 import { dungeonLayouts, dungeonFloor, isDungeonBoss, validateDungeonPosition } from '../systems/dungeon';
 import { validatePolitics } from '../systems/politics';
 import { validateWarfare } from '../systems/warfare-validation';
 import { validateWorldSimulation } from '../systems/world-events';
-import { worldEdge, worldNodes } from '../world/access';
+import { worldEdge, worldEdges, worldNodes } from '../world/access';
 import { validateWorldSnapshot } from '../world/generation';
 import type { WorldSnapshot } from '../world/world-types';
 
@@ -48,6 +49,9 @@ const forbiddenKeys = new Set(['__proto__', 'prototype', 'constructor']);
 const statKeys = ['STR', 'AGI', 'INT', 'SPI'];
 const questStatuses = new Set(['offered', 'accepted', 'objectiveComplete', 'reported', 'expired', 'abandoned']);
 const personalities = new Set(['正直', '逐利', '勇敢', '谨慎', '重情']);
+const travelPurposes = new Set(['visit', 'explore', 'trade', 'seek_work', 'return_home', 'avoid_danger', 'quest']);
+const journeyKinds = new Set(['departure', 'arrival', 'return_home', 'interrupted', 'rerouted', 'cancelled']);
+const intelStatuses = new Set(['resident', 'work', 'rest', 'travel', 'party', 'detained', 'unavailable', 'dead', 'interrupted']);
 const legacyEndingTypes = new Set(['retirement', 'death']);
 const currentEndingTypes = new Set([...legacyEndingTypes, 'old_age', 'ennobled', 'underworld', 'guardian', 'spirit_destroyed']);
 const p0NodeIds = new Set(['home', 'oak', 'port', 'iron', 'frost', 'cave', 'ruin']);
@@ -168,18 +172,57 @@ function actor(value: unknown, rules: SaveRules): value is Fields {
       value.skills.every(skill => SKILLS[skill]?.kind === 'physical')));
 }
 
-function npcActivity(value: unknown, rules: SaveRules, travelingFrom?: string): boolean {
+function travelPurpose(value: unknown): boolean {
+  return id(value) && travelPurposes.has(value);
+}
+
+function npcActivity(value: unknown, rules: SaveRules, worldHour: number, travelingFrom?: string): boolean {
   if (!fields(value) || !id(value.kind) || !['work', 'travel', 'rest', 'quest'].includes(value.kind)) return false;
-  if (travelingFrom !== undefined) {
-    if ((value.kind !== 'travel' && value.kind !== 'quest') || !idList(value.path) || value.path.length < 2 ||
-        !integer(value.edgeIndex, 0, value.path.length - 2) || !integer(value.arrivalHour) ||
-        value.path[value.edgeIndex] !== travelingFrom) return false;
+  const { path, edgeIndex, arrivalHour, purpose, originId, destinationId, departureHour, estimatedArrivalHour,
+    lastEvaluationHour, replans } = value;
+  const legacy = [purpose, originId, destinationId, departureHour, estimatedArrivalHour, lastEvaluationHour, replans]
+    .every(field => field === undefined);
+  if (travelingFrom === undefined) {
+    return value.kind !== 'travel' && legacy && path === undefined && edgeIndex === undefined && arrivalHour === undefined;
   }
-  const path = value.path;
-  return (path === undefined || (idList(path) && path.every((point, index) =>
-    node(point, rules) && (index === 0 || !!worldEdge(rules, path[index - 1], point))))) &&
-    (value.edgeIndex === undefined || integer(value.edgeIndex)) &&
-    (value.arrivalHour === undefined || integer(value.arrivalHour));
+  if ((value.kind !== 'travel' && value.kind !== 'quest') || !idList(path) || !integer(edgeIndex, 0, path.length - 2) ||
+      path[edgeIndex] !== travelingFrom || !integer(arrivalHour, worldHour + 1) || new Set(path).size !== path.length ||
+      !path.every(point => node(point, rules)) || !town(path.at(-1), rules)) return false;
+
+  let elapsed = 0, segment = 0, remaining = 0;
+  for (let index = 0; index < path.length - 1; index++) {
+    const road = worldEdge(rules, path[index], path[index + 1]);
+    if (!road) return false;
+    if (index < edgeIndex) elapsed += road.hours;
+    else if (index === edgeIndex) segment = road.hours;
+    else remaining += road.hours;
+  }
+  // v0.5.2 stored only the next arrival time. Preserve in-flight progress until the next road.
+  if (legacy) return arrivalHour <= worldHour + segment;
+  return travelPurpose(purpose) && (value.kind === 'quest') === (purpose === 'quest') &&
+    node(originId, rules) && destinationId === path.at(-1) && originId !== destinationId &&
+    integer(departureHour, 0, worldHour) && integer(lastEvaluationHour, departureHour + elapsed, worldHour) &&
+    lastEvaluationHour + segment === arrivalHour && integer(estimatedArrivalHour) && estimatedArrivalHour === arrivalHour + remaining &&
+    integer(replans, 0, travelRules.maxReplans) &&
+    (replans > 0 ? lastEvaluationHour >= departureHour + elapsed + replans :
+      originId === path[0] && lastEvaluationHour === departureHour + elapsed);
+}
+
+function journeyHistory(value: unknown, rules: SaveRules, worldHour: number): boolean {
+  if (!Array.isArray(value) || value.length > travelRules.historyLimit) return false;
+  let previousHour = 0;
+  for (const event of value) {
+    if (!fields(event) || !id(event.kind) || !journeyKinds.has(event.kind) || !travelPurpose(event.purpose) ||
+        !integer(event.hour, previousHour, worldHour) || !integer(event.departureHour, 0, event.hour) ||
+        !node(event.nodeId, rules) || !town(event.destinationId, rules)) return false;
+    if (event.kind === 'departure' && (event.hour !== event.departureHour || event.nodeId === event.destinationId)) return false;
+    if (event.kind === 'arrival' || event.kind === 'return_home') {
+      if (event.nodeId !== event.destinationId || event.hour <= event.departureHour ||
+          (event.kind === 'return_home') !== (event.purpose === 'return_home')) return false;
+    }
+    previousHour = event.hour;
+  }
+  return true;
 }
 
 function courtship(value: unknown): boolean {
@@ -187,7 +230,7 @@ function courtship(value: unknown): boolean {
     (value.nextProposalHour === undefined || integer(value.nextProposalHour));
 }
 
-function npc(value: unknown, key: string, rules: SaveRules): boolean {
+function npc(value: unknown, key: string, rules: SaveRules, worldHour: number): boolean {
   return actor(value, rules) && value.id === key && town(value.homeNodeId, rules) && node(value.nodeId, rules) &&
     idList(value.personality) && value.personality.every(label => personalities.has(label)) &&
     integer(value.alignment, -100, 100) && integer(value.affinity, -100, 100) && integer(value.gold) &&
@@ -197,8 +240,12 @@ function npc(value: unknown, key: string, rules: SaveRules): boolean {
     idList(value.memory) && dictionary(value.relationships, amount => integer(amount, -100, 100)) &&
     (value.lastTalkDay === undefined || integer(value.lastTalkDay, -1)) &&
     (value.lastGiftDay === undefined || integer(value.lastGiftDay, -1)) &&
+    value.alive === (value.status !== 'dead') &&
     (value.activity === undefined ? value.status !== 'travel' :
-      npcActivity(value.activity, rules, value.status === 'travel' ? value.nodeId : undefined)) &&
+      npcActivity(value.activity, rules, worldHour, value.status === 'travel' ? value.nodeId : undefined)) &&
+    (value.travelHistory === undefined || journeyHistory(value.travelHistory, rules, worldHour)) &&
+    (value.travelCooldownUntil === undefined ||
+      integer(value.travelCooldownUntil, 0, worldHour + travelRules.cooldownDays * BALANCE.time.hoursPerDay)) &&
     (value.interactionDays === undefined || (Array.isArray(value.interactionDays) &&
       value.interactionDays.every(day => integer(day)) && new Set(value.interactionDays).size === value.interactionDays.length)) &&
     (value.courtship === undefined || courtship(value.courtship)) &&
@@ -304,10 +351,12 @@ function regionValues(value: unknown, regions: ReadonlySet<string>, minimum: num
 }
 
 function validateBaseState(value: unknown, rules: SaveRules): value is Fields {
-  if (!fields(value) || value.schemaVersion !== rules.version ||
+  if (!fields(value) || !integer(value.worldHour)) return false;
+  const worldHour = value.worldHour;
+  if (value.schemaVersion !== rules.version ||
       !integer(value.seed, -0x80000000, 0xffffffff) || !integer(value.rngState, -0x80000000, 0xffffffff) ||
-      !integer(value.worldHour) || !actor(value.player, rules) || value.player.id !== 'player' ||
-      !dictionary(value.npcs, (entry, key) => npc(entry, key, rules)) ||
+      !actor(value.player, rules) || value.player.id !== 'player' ||
+      !dictionary(value.npcs, (entry, key) => npc(entry, key, rules, worldHour)) ||
       !idList(value.partyIds) || value.partyIds.length > 3 ||
       new Set(value.partyIds).size !== value.partyIds.length ||
       !value.partyIds.every(member => Object.hasOwn(value.npcs as Fields, member)) ||
@@ -462,6 +511,77 @@ function uniqueRelicOwnership(state: GameState): boolean {
   return [...quantities.values()].every(quantity => quantity <= 1);
 }
 
+function npcLocations(state: GameState): boolean {
+  const { reserved, detained } = npcQuestLocks(state);
+  const guests = new Set<string>();
+  for (const quest of Object.values(state.quests)) {
+    if (activeQuest(quest)) reserved.add(quest.issuerId);
+    if (quest.status !== 'accepted' || !quest.escorting || !quest.targetNpcId ||
+        (quest.templateId !== 'escort' && quest.templateId !== 'rescue')) continue;
+    if (guests.has(quest.targetNpcId)) return false;
+    guests.add(quest.targetNpcId);
+  }
+  return Object.values(state.npcs).every(npc => {
+    if (state.partyIds.includes(npc.id) !== (npc.status === 'party')) return false;
+    const guest = guests.has(npc.id);
+    const custody = state.eventFlags[`custody:${npc.id}`] || detained.has(npc.id);
+    if (((guest || custody) && npc.status === 'party') || (guest && custody)) return false;
+    if (npc.status !== 'travel') return true;
+    if (npc.hp <= 0 || custody) return false;
+    const activity = npc.activity!;
+    // Earlier versions could assign solo routes to escort/rescue guests. Only that
+    // conflict is repaired by normalizeQuestGuests. Other reservations remain binding.
+    if (guest && !activity.purpose) return true;
+    if (reserved.has(npc.id)) return false;
+    if (activity.purpose) return Boolean(state.worldSimulation);
+    // Legacy journeys must have had time to reach this edge since the world's
+    // first hour. Otherwise upgrading at the next crossing creates an invalid ETA.
+    const path = activity.path!;
+    let departure = activity.arrivalHour!;
+    for (let i = 0; i <= activity.edgeIndex!; i++) departure -= worldEdge(state, path[i], path[i + 1])!.hours;
+    return departure >= 0;
+  });
+}
+
+function intelLabel(value: unknown): boolean {
+  return text(value) && value.length < 500 && value.trim().length > 0 && !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value);
+}
+
+function intelligence(value: unknown, key: string, state: GameState, rules: SaveRules, maxTravelHours: number): boolean {
+  if (!fields(value) || value.npcId !== key || !Object.hasOwn(state.npcs, key) ||
+      !integer(value.hour, 0, state.worldHour) || (value.source !== 'agency' && value.source !== 'encounter') ||
+      !id(value.status) || !intelStatuses.has(value.status) || !intelLabel(value.name) || !intelLabel(value.role) ||
+      !town(value.homeNodeId, rules) || (value.citizenshipId !== undefined &&
+        (!id(value.citizenshipId) || !Object.hasOwn(state.politics?.countries ?? {}, value.citizenshipId)))) return false;
+
+  // A report records the world at purchase/observation. Its ETA may now be past, and the
+  // referenced character may have moved, died or ceased to be a quest contact.
+  const { nodeId, nextNodeId, originId, destinationId, purpose, estimatedArrivalHour, deathHour, status } = value;
+  if ([nodeId, nextNodeId, originId, destinationId].some(ref => ref !== undefined && !town(ref, rules))) return false;
+  if (deathHour !== undefined && (status !== 'dead' || !integer(deathHour, 0, value.hour))) return false;
+  if (status === 'travel') {
+    return id(nodeId) && id(originId) && id(destinationId) && originId !== destinationId && travelPurpose(purpose) &&
+      integer(estimatedArrivalHour, value.hour + 1, value.hour + maxTravelHours) &&
+      (nextNodeId === undefined || (id(nextNodeId) && !!worldEdge(rules, nodeId, nextNodeId)));
+  }
+  if (nextNodeId !== undefined || estimatedArrivalHour !== undefined) return false;
+  if (status === 'interrupted') return id(nodeId) && (purpose === undefined || travelPurpose(purpose));
+  if (purpose !== undefined || originId !== undefined || destinationId !== undefined) return false;
+  if (status === 'unavailable') return nodeId === undefined;
+  return nodeId !== undefined || status === 'party' || status === 'dead' || status === 'detained';
+}
+
+function npcKnowledge(state: GameState, rules: SaveRules): boolean {
+  const { knownNpcIds, npcIntel } = state;
+  if (knownNpcIds !== undefined && (!idList(knownNpcIds) || new Set(knownNpcIds).size !== knownNpcIds.length ||
+      !knownNpcIds.every(key => Object.hasOwn(state.npcs, key)))) return false;
+  if (npcIntel === undefined) return true;
+  // Historical routes need not be legal today, but a simple path cannot take
+  // longer than traversing every road in this immutable map once.
+  const maxHours = worldEdges(rules).reduce((sum, edge) => sum + edge.hours, 0);
+  return dictionary(npcIntel, (entry, key) => intelligence(entry, key, state, rules, maxHours));
+}
+
 function validateWorldState(value: unknown, version: number): boolean {
   if (!fields(value)) return false;
   const world = value.world;
@@ -476,6 +596,7 @@ function validateWorldState(value: unknown, version: number): boolean {
       (world && state.settings.worldFallback) || (!simulationEnabled && world?.initialChaos !== undefined)) return false;
   return validatePolitics(state) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
     debt.countryId === undefined || Object.hasOwn(state.politics?.countries ?? {}, debt.countryId)) &&
+    npcLocations(state) && npcKnowledge(state, rules) &&
     fallenCompanions(value.fallenCompanions, state, rules) && uniqueRelicOwnership(state);
 }
 

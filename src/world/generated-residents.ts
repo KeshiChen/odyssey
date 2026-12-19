@@ -18,7 +18,7 @@ const TRAVELER_ROLES = [
   { role: '随行医师', origin: 'priest', item: 'potion' },
 ] as const
 
-export function populateTowns(nodes: Record<ID, WorldNode>, seed: number, politicsSeed: number) {
+export function populateTowns(nodes: Record<ID, WorldNode>, seed: number, politicsSeed: number, dynamic: boolean) {
   const npcTemplates: Record<ID, NpcTemplate> = {}
   const usedNames = new Set<string>()
   for (const town of Object.values(nodes)) {
@@ -37,7 +37,9 @@ export function populateTowns(nodes: Record<ID, WorldNode>, seed: number, politi
       const temperament = pick(PERSONALITIES, roll)
       const personality = [temperament, pick(PERSONALITIES.filter(trait => trait !== temperament), roll)]
       npcTemplates[id] = {
-        id, name, homeNodeId: town.id, recruitable: !anchored, origin: identity.origin,
+        // Larger dynamic settlements have one independent traveller in addition
+        // to the clerk and three potential recruits. No extra random draws.
+        id, name, homeNodeId: town.id, recruitable: !anchored && !(dynamic && index === 4), origin: identity.origin,
         gender: pick(['女', '男', '其他'], roll), role: identity.role,
         alignment: anchored ? integerRoll(roll, 8, 36) : index === 2 ? integerRoll(roll, -22, 0) : integerRoll(roll, -14, 38),
         personality, preferredItem: identity.item,

@@ -1,3 +1,4 @@
+import { observeNpc, purchaseNpcIntel } from '../systems/npc-intelligence'
 import { BALANCE, ENEMIES, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog'
 import { actCombat, setCombatAutoBattle, startCombat, tickCombat } from '../systems/combat'
 import { disarmTrap, enterDungeon, interactDungeon, isDungeonBoss, moveDungeon, observeDungeon, resolveDungeonCombat } from '../systems/dungeon'
@@ -66,7 +67,7 @@ export function newGame(options: CreateOptions): GameState {
   const { initialChaos = DEFAULT_INITIAL_CHAOS } = options
   if (useChaos && !validInitialChaos(initialChaos)) throw new Error('世界初始混乱度须为 0 到 100 之间的整数。')
   const seed = (options.seed ?? options.worldSeed ?? crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0 || 0x91e10da5
-  const world = options.worldMode === 'random' ? generateWorld(options.worldSeed ?? seed, options.worldSize ?? 'standard') : undefined
+  const world = options.worldMode === 'random' ? generateWorld(options.worldSeed ?? seed, options.worldSize ?? 'standard', useChaos) : undefined
   const { gold, age, potion } = BALANCE.start
   const nodeId = world?.startNodeId ?? BALANCE.start.nodeId
   const regional = () => Object.fromEntries(Object.keys(REGIONS).map(region => [region, 0])) as Record<Region, number>
@@ -271,6 +272,7 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
   const npc = localNpc(state, npcId)
   if (!npc) return '这位旅人现在不在此处。'
   const day = Math.floor(state.worldHour / 24)
+  if (type === 'TALK' || type === 'GIFT') observeNpc(state, npcId)
   if (type === 'TALK') {
     if (npc.lastTalkDay === day) return '今天已经与这位旅人交谈过了。'
     npc.lastTalkDay = day
@@ -320,6 +322,7 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
       state.settings.autoBattleIds = state.settings.autoBattleIds.filter(id => id !== npcId)
       log(state, 'CompanionLeft', `${npc.name}留在${town(state).name}。`, [npcId])
     }
+    observeNpc(state, npcId)
   }
 }
 
@@ -558,6 +561,7 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'DELIVER_QUEST_ITEM': return deliverQuest(state, command.questId)
     case 'REPORT_QUEST': return reportQuest(state, command.questId)
     case 'ABANDON_QUEST': return abandonQuest(state, command.questId)
+    case 'QUERY_NPC_INTEL': return purchaseNpcIntel(state, command.category, command.npcId)
     case 'QUERY_INTEL': return queryIntel(state, command.questId)
     case 'QUEST_OBJECTIVE': return actQuestObjective(state, command.questId, advanceTime)
     case 'CLAIM_CAPTURE_LOOT': return claimCaptureLoot(state, state.quests[command.questId])
@@ -667,7 +671,7 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
   const safe = !state.travel && !state.combat && !state.guard
   const autosave = safe && (Boolean(previous.travel || previous.combat || state.ending) ||
     (command.type === 'WAIT' && state.settings.dynamicWorld !== undefined) ||
-    ['BUY_ITEM', 'SELL_ITEM', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
+    ['BUY_ITEM', 'SELL_ITEM', 'QUERY_NPC_INTEL', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
       'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN', 'FACTION_ACTION', 'TOWN_RELIEF',
       'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
     events.some(event => ['Arrived', 'BattleWon', 'BattleEscaped', 'BossLootRecovered',

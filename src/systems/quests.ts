@@ -1,3 +1,4 @@
+import { observeNpc } from './npc-intelligence';
 import { BALANCE, DUNGEON_LAYOUTS, ENEMIES, ITEMS, NODES, shortestPath } from '../content/catalog';
 import templates from '../content/quest-templates.json';
 import { itemPrice } from '../core/economy';
@@ -198,6 +199,7 @@ function joinQuestGuest(state: GameState, quest: Quest, npc: NPC) {
   quest.escorting = true;
   npc.nodeId = state.location.nodeId;
   npc.activity = { kind: 'rest' };
+  observeNpc(state, npc.id);
   log(state, 'QuestGuestJoined', `${npc.name}暂时加入了你的队伍。`, [npc.id, quest.id]);
 }
 
@@ -434,7 +436,9 @@ export function refreshOffers(state: GameState) {
     const reliefId = reliefEventId(quest);
     const closedRelief = reliefId !== undefined && !liveRelief.has(reliefId);
     if (reliefId && !closedRelief) existingRelief.add(reliefId);
-    if (quest.status === 'offered' && (closedRelief ||
+    const issuer = state.npcs[quest.issuerId];
+    const absent = state.worldSimulation && (issuer?.status !== 'alive' || issuer.nodeId !== quest.originNodeId);
+    if (quest.status === 'offered' && (closedRelief || absent ||
         (!quest.special && !quest.chainId && !acceptsLivingTarget(state, quest, locks)))) {
       quest.status = 'expired';
       quest.settled = true;
@@ -544,6 +548,7 @@ export function acceptQuest(state: GameState, id: ID): string | undefined {
     return '同一座迷宫的普通委托宝箱已被你正在进行的寻宝委托占用。';
   }
 
+  if (npcIsLocal(state, state.npcs[quest.issuerId])) observeNpc(state, quest.issuerId);
   quest.status = 'accepted';
   quest.acceptedHour = state.worldHour;
   quest.deadlineHour = state.worldHour + questDurationHours(quest, state);
@@ -592,6 +597,7 @@ export function deliverQuest(state: GameState, id: ID): string | undefined {
   const blocker = canDeliverQuest(state, quest);
   if (blocker) return blocker;
 
+  observeNpc(state, quest.targetNpcId!);
   if (quest.templateId === 'purchase') removeItem(state, quest.itemId!, quest.quantity);
   else delete state.questItems[id];
   if (quest.templateId === 'contraband') {
@@ -632,6 +638,7 @@ export function reportQuest(state: GameState, id: ID): string | undefined {
   const gift = clockmakerRescued ? awardLoot(state, 'clock_charm') : undefined;
   if (gift?.unclaimed) return '队伍需要为定针护符腾出背包空间。';
 
+  if (npcIsLocal(state, state.npcs[quest.issuerId])) observeNpc(state, quest.issuerId);
   quest.status = 'reported';
   quest.settled = true;
   delete state.questItems[id];
@@ -677,7 +684,9 @@ function returnNpcHome(state: GameState, npc: NPC) {
   if (!startNpcRoute(state, npc, npc.homeNodeId, 'travel')) npc.activity = { kind: 'rest' };
 }
 
-function releaseQuestGuest(state: GameState, quest: Quest) {
+function endReservation(state: GameState, quest: Quest, status: 'expired' | 'abandoned') {
+  const accepted = quest.status === 'accepted';
+  quest.status = status;
   quest.handoffReady = undefined;
   if (!quest.targetNpcId) return;
   const npc = state.npcs[quest.targetNpcId];
@@ -685,11 +694,15 @@ function releaseQuestGuest(state: GameState, quest: Quest) {
   if ((quest.templateId === 'escort' || quest.templateId === 'rescue') && quest.escorting) {
     npc.nodeId = state.location.kind === 'town' ? state.location.nodeId : state.recentTown;
     npc.activity = { kind: 'rest' };
+    quest.escorting = undefined;
+    observeNpc(state, npc.id);
     log(state, 'QuestGuestLeft', `${npc.name}结束同行，在${nodeName(state, npc.nodeId)}歇脚。`, [npc.id, quest.id]);
     if (quest.templateId === 'rescue' && npc.nodeId !== npc.homeNodeId) returnNpcHome(state, npc);
-  } else if (quest.templateId === 'rescue' && quest.status === 'accepted' && npc.nodeId === quest.targetNodeId) {
+  } else if (quest.templateId === 'rescue' && accepted && npc.nodeId === quest.targetNodeId) {
     returnNpcHome(state, npc);
-    log(state, 'QuestAlternate', `${npc.name}另寻旅客护送，沿道路返回${nodeName(state, npc.homeNodeId)}。`, [npc.id, quest.id]);
+    log(state, 'QuestAlternate', npc.status === 'travel'
+      ? `${npc.name}另寻旅客护送，沿道路返回${nodeName(state, npc.homeNodeId)}。`
+      : `${npc.name}的归途受阻，正在等待通行。`, [npc.id, quest.id]);
   }
 }
 
@@ -697,8 +710,7 @@ function failQuest(state: GameState, quest: Quest, status: 'expired' | 'abandone
   if (!activeQuest(quest) || quest.settled) return;
   const region = worldNode(state, quest.originNodeId)!.region;
   const amount = Math.ceil(quest.rewardGold / 2);
-  releaseQuestGuest(state, quest);
-  quest.status = status;
+  endReservation(state, quest, status);
   quest.escorting = undefined;
   quest.settled = true;
   delete state.questItems[quest.id];
@@ -922,11 +934,13 @@ export function actQuestObjective(state: GameState, id: ID, advanceTime: (state:
   if (action.reason) return action.reason;
   const target = state.npcs[quest.targetNpcId!];
 
+  if (target) observeNpc(state, target.id);
   if (quest.handoffReady) {
     const rescue = quest.templateId === 'rescue';
     target.activity = { kind: 'rest' };
     changeAffinity(state, target.id, rescue ? 8 : 5, rescue ? '安全救援' : '安全护送');
     completeObjective(state, quest);
+    observeNpc(state, target.id);
     log(state, 'QuestGuestLeft', `已在${nodeName(state, target.nodeId)}交接${target.name}。请到${nodeName(state, quest.originNodeId)}的酒馆报告。`, [target.id, id]);
     return;
   }
@@ -971,6 +985,7 @@ export function actQuestObjective(state: GameState, id: ID, advanceTime: (state:
         quest.escorting = true;
         log(state, 'QuestProgressed', `${target.name}已列入跟随标记，需返回发布地交接。`, [id, target.id]);
       }
+      observeNpc(state, target.id);
       break;
     case 'assassination':
       markFictionalCrime(state, quest, 'assassination');
@@ -995,6 +1010,7 @@ export function resolveQuestBattle(state: GameState, id: ID, outcome: BattleOutc
     state.eventFlags[`custody:${target.id}`] = true;
     target.hp = Math.max(1, target.hp);
     target.activity = { kind: 'rest' };
+    observeNpc(state, target.id);
     log(state, 'QuestProgressed', `${target.name}已被当地卫兵拘捕。`, [id, target.id]);
     completeObjective(state, quest);
     return;
@@ -1015,8 +1031,7 @@ export function markRescuesAtExit(state: GameState) {
 }
 
 function closeUnavailableQuest(state: GameState, quest: Quest, reason: string) {
-  releaseQuestGuest(state, quest);
-  quest.status = quest.status === 'offered' ? 'expired' : 'abandoned';
+  endReservation(state, quest, quest.status === 'offered' ? 'expired' : 'abandoned');
   quest.settled = true;
   quest.escorting = undefined;
   delete state.questItems[quest.id];

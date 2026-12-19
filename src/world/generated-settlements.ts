@@ -46,6 +46,7 @@ export function placeSettlements(size: WorldSize, terrain: WorldTerrain, land: W
     const facilities = [...BASE_FACILITIES]
     if (center || safe || settlement !== 'village') facilities.push('training')
     if (center || settlement === 'city') facilities.push('temple', 'info')
+    if (safe && settlement === 'village') facilities.push('info')
     if (center && (cell.region === 'north' || cell.region === 'south')) facilities.push('blackmarket')
     return register(cell, {
       id, name: placeName(usedNames, cell.region, SETTLEMENT_SUFFIXES[settlement], roll),

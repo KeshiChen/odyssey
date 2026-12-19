@@ -1,8 +1,12 @@
 import { BALANCE, ITEMS } from '../content/catalog'
 import { worldEdge, worldNode, worldNodes, worldShortestPath } from '../world/access'
-import { addItem, derived, log, npcIsLocal, npcQuestLocks, party, removeItem } from '../core/shared'
+import { activeQuest, addItem, derived, log, npcIsLocal, npcQuestLocks, party, removeItem } from '../core/shared'
 import { questGuests } from '../core/quest-guests'
-import type { Actor, Command, GameState, ID, NPC } from '../core/types'
+import type { Actor, Command, GameState, ID, NPC, TravelPurpose } from '../core/types'
+import { streamSeed } from '../world/generation-rng'
+import { decideNpcAction, NPC_TRAVEL } from './npc-decisions'
+import { advanceJourney, dynamicSchedules, embark, nearestShelter, npcRoutes, recordJourney } from './npc-routes'
+import { knownNpcIds, observeNpc } from './npc-intelligence'
 import { isCloseRelative } from './dynasty'
 import { recordFallenCompanion } from './party-estates'
 
@@ -54,6 +58,7 @@ export function nextNpcBoundary(state: GameState): number | undefined {
 function arriveNpc(state: GameState, npc: NPC) {
   const route = npc.activity
   if (!route?.path || route.edgeIndex === undefined || route.arrivalHour === undefined || route.arrivalHour > state.worldHour) return
+  if (dynamicSchedules(state)) return advanceJourney(state, npc)
   const nextIndex = route.edgeIndex + 1
   npc.nodeId = route.path[nextIndex]
   const nextEdge = worldEdge(state, npc.nodeId, route.path[nextIndex + 1])
@@ -68,7 +73,32 @@ function arriveNpc(state: GameState, npc: NPC) {
   npc.activity = { kind: route.kind === 'quest' ? 'quest' : 'work' }
 }
 
-export function startNpcRoute(state: GameState, npc: NPC, destination: ID, kind: 'travel' | 'quest') {
+function scheduleLocks(state: GameState) {
+  const { reserved, detained } = npcQuestLocks(state)
+  for (const quest of Object.values(state.quests)) {
+    if (activeQuest(quest) || (quest.status === 'offered' && (quest.special || quest.chainId))) {
+      reserved.add(quest.issuerId)
+      if (quest.status === 'offered' && quest.targetNpcId) reserved.add(quest.targetNpcId)
+    }
+  }
+  return { reserved, detained }
+}
+
+interface DailyPlan {
+  routes: ReturnType<typeof npcRoutes>
+  reserved: ReadonlySet<ID>
+}
+
+export function startNpcRoute(state: GameState, npc: NPC, destination: ID, kind: 'travel' | 'quest',
+  purpose?: TravelPurpose, plan?: DailyPlan) {
+  if (!npc.alive || npc.hp <= 0 || npc.status !== 'alive' || state.partyIds.includes(npc.id) ||
+      state.eventFlags[`custody:${npc.id}`] || destination === npc.nodeId) return false
+  if (dynamicSchedules(state)) {
+    if ((plan?.reserved ?? scheduleLocks(state).reserved).has(npc.id)) return false
+    const route = (plan?.routes ?? npcRoutes(state, npc)).get(destination)
+    const intent = kind === 'quest' ? 'quest' : purpose ?? (destination === npc.homeNodeId ? 'return_home' : 'visit')
+    return Boolean(route && embark(state, npc, route, intent))
+  }
   const path = worldShortestPath(state, npc.nodeId, destination)?.path
   const first = path && worldEdge(state, path[0], path[1])
   if (!path || !first) return false
@@ -86,12 +116,67 @@ function settleRest(actor: Actor) {
   actor.alive = true
 }
 
+function decideDailySchedules(state: GameState, day: number, residents: NPC[]) {
+  const { reserved, detained } = scheduleLocks(state)
+  // Preserve a board issuer and a recruit wherever available. Resolve competition
+  // for the last place by stable ID, independent of save object iteration order.
+  const available = new Map<ID, { recruits: number; issuers: number }>()
+  const due: NPC[] = []
+  const seed = state.world?.streamSeeds.residents ?? state.seed
+  for (const npc of residents) {
+    if (npc.status !== 'alive' || !npc.alive || npc.hp <= 0 || state.partyIds.includes(npc.id) ||
+        state.eventFlags[`custody:${npc.id}`] || detained.has(npc.id) || (npc.lifespanHour ?? Infinity) <= state.worldHour) continue
+    if (npc.nodeId === npc.homeNodeId) {
+      const count = available.get(npc.nodeId) ?? { recruits: 0, issuers: 0 }
+      if (!npc.recruitable) count.issuers++
+      else if (!reserved.has(npc.id)) count.recruits++
+      available.set(npc.nodeId, count)
+    }
+    if ((npc.travelCooldownUntil ?? 0) <= state.worldHour &&
+        streamSeed(seed, `schedule/${npc.id}`) % NPC_TRAVEL.intervalDays === day % NPC_TRAVEL.intervalDays) due.push(npc)
+  }
+  due.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  for (const npc of due) {
+    const count = npc.nodeId === npc.homeNodeId ? available.get(npc.nodeId) : undefined
+    const group = npc.recruitable ? 'recruits' : 'issuers'
+    const returning = state.partner?.npcId === npc.id && state.partner.nodeId !== npc.nodeId
+    if (reserved.has(npc.id)) continue
+    const movable = !NPC_TRAVEL.stationaryIds.includes(npc.id) &&
+      npc.role !== '镇务文书' && (!count || count[group] > 1 || returning)
+    let paths: ReturnType<typeof npcRoutes> | undefined
+    const routes = () => paths ??= (movable ? npcRoutes(state, npc) : new Map())
+    // A rescued or legacy traveller cut off outside a town heads directly for
+    // shelter on the next eligible day. No dungeon activities or instant moves.
+    if (worldNode(state, npc.nodeId).kind === 'dungeon') {
+      const exit = nearestShelter(state, npc, npcRoutes(state, npc))
+      if (exit) embark(state, npc, exit, exit.path.at(-1) === npc.homeNodeId ? 'return_home' : 'avoid_danger')
+      continue
+    }
+    const action = decideNpcAction(state, npc, routes)
+    if (action.kind === 'travel' && movable) {
+      const kind = action.purpose === 'quest' ? 'quest' : 'travel'
+      if (startNpcRoute(state, npc, action.destinationId, kind, action.purpose, { routes: routes(), reserved })) {
+        if (count) count[group]--
+        continue
+      }
+    }
+    npc.activity = { kind: action.kind === 'rest' ? 'rest' : 'work' }
+    if (action.kind === 'rest') settleRest(npc)
+  }
+}
+
 export function advanceNpcSchedules(state: GameState) {
   const day = Math.floor(state.worldHour / DAY)
+  const residents = Object.values(state.npcs)
+  if (dynamicSchedules(state)) {
+    for (const npc of residents) if (npc.status === 'travel') arriveNpc(state, npc)
+    if (day > 0 && state.worldHour % DAY === 0) decideDailySchedules(state, day, residents)
+    return
+  }
   const weekly = day > 0 && state.worldHour % DAY === 0 && day % LIFE_RULES.scheduleDays === 0
   const towns = weekly ? Object.values(worldNodes(state)).filter(node => node.kind === 'town') : []
   const locks = weekly ? npcQuestLocks(state) : undefined
-  for (const npc of Object.values(state.npcs)) {
+  for (const npc of residents) {
     if (npc.status === 'travel') {
       arriveNpc(state, npc)
       continue
@@ -123,6 +208,9 @@ export function loseCompanion(state: GameState, npcId: ID, reason: string) {
   const npc = state.npcs[npcId]
   if (!npc || npc.status === 'dead') return
   const place = npc.status === 'party' ? state.location.nodeId : npc.nodeId
+  if (npc.status === 'travel' && npc.activity?.purpose) recordJourney(state, npc, 'cancelled')
+  const witnessed = npc.status === 'party' || questGuests(state).includes(npc) ||
+    (npcIsLocal(state, npc) && knownNpcIds(state).includes(npc.id))
   recordFallenCompanion(state, npc)
   npc.status = 'dead'
   npc.nodeId = place
@@ -133,6 +221,7 @@ export function loseCompanion(state: GameState, npcId: ID, reason: string) {
   state.settings.autoBattleIds = state.settings.autoBattleIds.filter(id => id !== npcId)
   const event = log(state, 'NpcDied', `${npc.name}${reason}。`, [npc.id])
   event.locationId = place
+  if (witnessed) observeNpc(state, npc.id)
   npc.memory.push(event.id)
   if (state.partner?.npcId === npcId) {
     state.partner = undefined
@@ -161,6 +250,7 @@ function reduceWithAge(state: GameState, actor: Actor) {
 export function registerInteraction(state: GameState, npcId: ID, day = Math.floor(state.worldHour / DAY)) {
   const npc = state.npcs[npcId]
   if (!npc || !npc.alive) return
+  observeNpc(state, npcId)
   const dates = npc.interactionDays ??= []
   if (dates.length < LIFE_RULES.courtship.interactionDays && !dates.includes(day)) dates.push(day)
   if (state.partner?.npcId === npcId) {
@@ -341,6 +431,7 @@ export function houseCommand(state: GameState, command: Command, advanceTime: (s
       const blocker = separationBlocker(state)
       if (blocker) return blocker
       const npc = state.npcs[state.partner!.npcId]
+      observeNpc(state, npc.id)
       state.partner = undefined
       npc.courtship = { interested: false, nextProposalHour: state.worldHour + LIFE_RULES.courtship.refusalDays * DAY }
       npc.memory.push(log(state, 'Separated', `你与${npc.name}商定分开，各自继续生活。`, [npc.id]).id)

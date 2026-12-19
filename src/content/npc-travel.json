@@ -1,0 +1,42 @@
+{
+  "intervalDays": 7,
+  "maxRoadRisk": 0.7,
+  "stationaryIds": ["iron_esben", "iron_soren"],
+  "cooldownDays": 3,
+  "maxReplans": 3,
+  "historyLimit": 10,
+  "candidateLimit": 8,
+  "localCandidates": 4,
+  "poorBelowGold": 25,
+  "dangerThreshold": 0.52,
+  "returnWeight": 46,
+  "fleeWeight": 200,
+  "repeatPenalty": 0.22,
+  "diplomacy": { "friendly": 1.2, "neutral": 1, "truce": 0.8, "hostile": 0.4, "war": 0.12 },
+  "professions": [
+    {
+      "id": "soldier", "keywords": ["士兵","卫士","军人","守卫","护卫","巡卫","护路","守桥","守夜","护队","值官"],
+      "work": 53, "rest": 18, "visit": 5, "explore": 3, "trade": 1, "seek_work": 4, "quest": 16, "rangeDays": 5
+    },
+    {
+      "id": "merchant", "keywords": ["商人","商贩","行商","海商","摊主","铺主","定价","验货","商贾","店主","账房","记账"],
+      "work": 35, "rest": 16, "visit": 6, "explore": 3, "trade": 34, "seek_work": 4, "quest": 2, "rangeDays": 7
+    },
+    {
+      "id": "scholar", "keywords": ["学者","文书","抄写","档案","测绘","抄图","抄士","史学","术士","记员"],
+      "work": 48, "rest": 20, "visit": 15, "explore": 7, "trade": 1, "seek_work": 4, "quest": 5, "rangeDays": 6
+    },
+    {
+      "id": "traveller", "keywords": ["旅人","旅行","游方","寻路","信使","行者","医师","行医","驿丁","信脚","旅客"],
+      "work": 27, "rest": 18, "visit": 20, "explore": 20, "trade": 4, "seek_work": 5, "quest": 6, "rangeDays": 12
+    },
+    {
+      "id": "adventurer", "keywords": ["冒险","游侠","佣兵","猎人","斥候","巡林","猎手","弓手","剑士","捕手"],
+      "work": 32, "rest": 16, "visit": 5, "explore": 26, "trade": 2, "seek_work": 4, "quest": 15, "rangeDays": 8
+    },
+    {
+      "id": "resident", "keywords": [""],
+      "work": 60, "rest": 22, "visit": 8, "explore": 2, "trade": 2, "seek_work": 5, "quest": 1, "rangeDays": 2
+    }
+  ]
+}

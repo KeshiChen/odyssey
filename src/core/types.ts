@@ -66,9 +66,24 @@ export interface Actor {
   equipment: Partial<Record<Slot, ID>>; spells: ID[]; alive: boolean
   lifespanHour?: number; skills?: ID[]; sp?: number; trapTraining?: boolean
 }
+export type TravelPurpose = 'visit' | 'explore' | 'trade' | 'seek_work' | 'return_home' | 'avoid_danger' | 'quest'
+export interface NpcJourneyEvent {
+  kind: 'departure' | 'arrival' | 'return_home' | 'interrupted' | 'rerouted' | 'cancelled'
+  hour: number; nodeId: ID; destinationId: ID; purpose: TravelPurpose; departureHour: number
+}
+export type IntelCategory = 'known' | 'quest'
+export interface NpcIntel {
+  npcId: ID; hour: number; source: 'agency' | 'encounter'
+  status: 'resident' | 'work' | 'rest' | 'travel' | 'party' | 'detained' | 'unavailable' | 'dead' | 'interrupted'
+  name: string; role: string; homeNodeId: ID; citizenshipId?: ID
+  nodeId?: ID; nextNodeId?: ID; purpose?: TravelPurpose; originId?: ID; destinationId?: ID
+  estimatedArrivalHour?: number; deathHour?: number
+}
 export interface NpcActivity {
   kind: 'work' | 'travel' | 'rest' | 'quest'
   path?: ID[]; edgeIndex?: number; arrivalHour?: number
+  purpose?: TravelPurpose; originId?: ID; destinationId?: ID; departureHour?: number
+  estimatedArrivalHour?: number; lastEvaluationHour?: number; replans?: number
 }
 export interface NPC extends Actor {
   homeNodeId: ID; personality: Personality[]; alignment: number; affinity: number; gold: number
@@ -76,6 +91,8 @@ export interface NPC extends Actor {
   preferredItem: ID; dialogue: string; lastTalkDay?: number; lastGiftDay?: number
   memory: ID[]; relationships: Record<ID, number>
   activity?: NpcActivity
+  travelHistory?: NpcJourneyEvent[]
+  travelCooldownUntil?: number
   interactionDays?: number[]
   courtship?: { interested: boolean; nextProposalHour?: number }
   inventory?: Record<ID, number>
@@ -164,8 +181,11 @@ export interface GameState {
   politics?: PoliticalState
   worldSimulation?: WorldSimulationState
   warfare?: WarfareState
+  knownNpcIds?: ID[]
+  npcIntel?: Record<ID, NpcIntel>
 }
 export type Command =
+  | { type: 'QUERY_NPC_INTEL'; category: IntelCategory; npcId: ID }
   | { type: 'TRAVEL_TO'; nodeId: ID }
   | { type: 'FACTION_ACTION'; factionId: ID; action: 'join' | 'leave' | 'work' | 'learn' }
   | { type: 'TOWN_RELIEF'; mode: 'gold' | 'grain' | 'patrol' | 'agitation' }
