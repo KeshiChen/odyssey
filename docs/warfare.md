@@ -1,10 +1,74 @@
+<a name="en"></a>
+
+# P4.1 Warfare and territorial conflict
+
+**English** · [简体中文](#zh-cn)
+
+Wars advance with the in-game calendar. You can wait at an inn, travel, train, or let the next generation carry on the adventure. No time passes in the simulation while the game is closed.
+
+## Try it in the game
+
+Open `dist/Odyssey.html`, create a character, and leave **Enable world simulation** (启用世界模拟) checked. In **World Affairs** (世界时局), select **Wars** (战争) or open the latest war report under **Regional notices** (各地公告). In the classic world, the Kingdom of Ironridge (铁脊王国) and the Red Mesa Water League (赤台水盟) start at war. No road directly connects their towns, so they can make peace without a siege. Since P4.1.1, a random world's starting diplomatic relations depend on the seed and [initial world chaos](initial-chaos.md).
+
+Start at the inn and wait for the intervals shown below. Each column gives the additional days to wait after the previous step. Providing relief, intervening in world events, or choosing a different seed can change how the war unfolds.
+
+| Map and seed | First wait | Second wait | Final wait |
+| --- | --- | --- | --- |
+| Classic world `42` | 24 days. The Duchy of White Oak (白橡公领) has besieged Red Cedar Town (赤杉镇). Siege progress is 40%. | 6 days. Red Cedar Town falls to the duchy and peace talks begin. | 3 days. The two sides sign a 40-day truce. |
+| Small random world `1`, chaos `50` | 25 days. Cedar Trail (杉痕道镇) is under siege. | 9 days. The town changes hands and peace talks begin. | 3 days. The truce takes effect. |
+| Small random world `9` saved in v0.5.1 | 16 days. Far Sail Road (远帆道镇) is under siege. | 6 days. The town changes hands and peace talks begin. | 3 days. The truce takes effect. |
+
+Select the town name on a siege card to see who controls the town, how far the siege has progressed, and how to get there. You can save during a siege, reload, and follow the same war. **Military readiness** (军备状况) under **Countries and cultures** (国家与文化) shows all five military indicators even for countries at peace.
+
+## Daily simulation
+
+`advanceTime()` processes each midnight in sequence. `advanceWorldSimulation()` calls `advanceWarfare()` before applying local pressures, expiring events, and generating new events. The regular update cycle then handles shop stock, quests, residents, and law enforcement. Each day is processed once, even if you split it across several actions.
+
+The game uses `streamSeed(seed, 'warfare')` with the classic starting seed or the random world's `worldSeed`. It derives separate random streams by day and war ID, with a dedicated daily stream for declarations of war. Loading a save resumes from the stored seed and `lastDay`. Warfare leaves the random streams for adventures and P3 events untouched. Player choices can still affect the outcome through shared inputs such as diplomacy and town conditions.
+
+| Stage | Rules |
+| --- | --- |
+| Declaration | Each day at most one pair of neutral or hostile neighbors with a valid attack route can go to war. The base chances are 16% for hostile neighbors and 3.5% for neutral neighbors, multiplied by `1 - attitude / 100`. Both countries need at least 40 each in military strength, manpower, and supplies, with war exhaustion at or below 30. New declarations are limited to two simultaneous wars worldwide and one per country. |
+| Mobilization | The armies muster for 4 days. Each day mobilization rises by 20 points, military strength, manpower, and supplies fall, and war exhaustion builds. |
+| Active warfare | Either side can launch a siege. Each war can have only one siege target at a time. The towns must be directly connected on the map, including by ferry in random worlds. Neither capital can fall. |
+| Siege | Progress depends on both armies' strength, mobilization, manpower, supplies, and exhaustion, the town garrison, and a daily random roll. A siege can advance by up to 30 points per day. It ends if supplies run short, the staging town falls, or the target changes hands. The attackers also withdraw after 12 days if they have failed to take the town. |
+| Capture | At 100 progress, the game rechecks ownership, road access, capital protection, and the number of towns remaining before calling `changeTownOwner()`. At most one town can change hands per war. The transfer updates the town's owner and both countries' lists of towns. |
+| Peace talks | After 9 days of war, talks begin if the capture limit has been reached, either side has at least 75 war exhaustion, or a peace roll succeeds while no siege is underway. Talks must begin by day 32. Both sides lift any siege and halt attacks, although they remain formally at war. |
+| Truce | After 3 days of talks, the two sides sign a truce and keep their current territory. Neither side can restart the war for 40 days. Relations then return to neutral and the usual declaration checks resume. |
+
+`setDiplomacy()` updates relations in both directions. A war record must exist before relations can change to war, and peace talks must conclude before that status can end. The P3 **Border truce** (边境停战) event applies only to hostile relations. Local events cannot override an active war or truce. Wars from earlier saves still progress through mobilization, resource consumption, and peace talks even if the participants share no border.
+
+## Effects on the world
+
+- Roads crossing the border between warring countries gain 9 percentage points of risk. Roads leading to a besieged town gain 16 percentage points. Where both apply, the larger increase wins. Total road risk remains capped at 88%. Travelers arriving from enemy territory cannot enter a besieged town, though citizens returning to their own country may pass. Both route planning and border checks use current territorial control. A change en route can force travelers to turn back.
+- Prices and restocking depend on mobilization, active warfare, whether the town is a staging point or under siege, and peace talks. Each town applies only the strongest war effect. During a siege, prices use a multiplier of 1.35 and restocking uses 0.55. After local events, the total multipliers are capped at 0.7–1.75 for prices and 0.3–1.6 for restocking. Each day the game recalculates supplies from the original stock levels and brings each item due for restocking up to at least 1 unit. The black market retains its usual rules.
+- Sieges raise unrest and weaken security. War pressure stops reducing security at 30 and stops raising unrest at 65. Local events and crime still affect both independently. In peacetime or during peace talks, a town with no local event and prosperity below 35 regains 0.5 prosperity per day, up to 35.
+- A transfer of control preserves the town ID, residents, houses, personal property, relationships, quests, and handoff targets. The current jurisdiction governs new transactions and border crossings. Existing cases stay with the original jurisdiction. Existing travel risks and quest deadlines remain in effect.
+- All five military indicators are integers from 0 to 100. During war, military strength, manpower, and supplies have a floor of 12 and update once per country per day. Outside war, armies gradually demobilize. Recovery of strength, supplies, and other resources depends on the size of the country's holdings and its garrisons. Military spending uses abstract resources, so it cannot steadily drain the treasury or the player's purse.
+
+## Configuration, saves, and verification
+
+- [Warfare parameters](../src/content/warfare.json) control phase lengths, declaration thresholds, force recovery, combat, and history limits. [Warfare effects](../src/content/warfare-effects.json) govern trade routes, markets, and pressure on towns. Review legacy save migration whenever you change durations or numeric limits that the save validator enforces.
+- The game uses save format 5 and content version `1.4.0`. When reading a v0.4.1 save in format 4 with content version `1.3.0`, it first validates the original world, then registers wars and truces from the saved diplomatic relations. Earlier saves lack war start dates, remaining truce durations, and the identity of the aggressor. The game uses the in-game day at load time as the starting point and sorts the two participants by country ID for display. It skips any retroactive simulation of past fighting. Worlds with simulation disabled have no military state. P0–P2 saves follow their respective migration paths.
+- Succession preserves wars, truce periods, and borders. The simulation continues day by day while an underage heir grows up. Loading a save or attempting an invalid import leaves the existing slot intact. The game rejects new-format saves that lack required warfare data. Keep a separate JSON backup that your earlier version can read.
+- `state.warfare` retains all active wars and the last 12 concluded wars. Reports stay with their wars. Regional notices show up to 24 recent reports, and the Wars page shows up to 12. Daily war reports stay out of the character's life story. The validator checks the sequence of reports for mobilization, sieges, captures, negotiations, and truces. It also verifies borders, participating countries, dates, reciprocal diplomatic relations, and numeric bounds.
+- Run `npm ci`, `npm test`, and `npm run build` in the project directory. To run just the warfare-related tests, use `npm test -- tests/warfare*.test.ts tests/world-events.test.ts`. After building, you can repeat the two new-game walkthroughs above offline.
+
+Countries make their own decisions in this release. Players can influence events through existing local actions. Real-time army units, tactical siege battles, multinational alliances, country elimination, and endgame crises are outside its scope.
+
+---
+
+<a name="zh-cn"></a>
+
 # P4.1 战争与领土冲突
+
+[English](#en) · **简体中文**
 
 战争随游戏日历推进。玩家可以在旅店等待、旅行、训练或交给下一代继续冒险。离开游戏不会按现实时间结算战争。
 
 ## 试玩路线
 
-打开 `dist/Odyssey.html`，新建角色，保留「启用世界模拟」。在「世界时局」点「战争」，或从「各地公告」的最新战报进入。经典世界中，开局铁脊王国与赤台水盟已交战。两国没有直接相连的城镇，因此这场战争可以不发生攻城就议和。P4.1.1 起，随机世界按[世界初始混乱度](initial-chaos.md)和种子决定开局外交。
+打开 `dist/Odyssey.html`，新建角色，保留「启用世界模拟」。在「世界时局」点「战争」，或从「各地公告」的最新战报进入。经典世界中，开局铁脊王国与赤台水盟已交战。两国没有直接相连的城镇，因此这场战争可以不发生攻城就议和。P4.1.1 起，随机世界按[世界初始混乱度](initial-chaos.md#zh-cn)和种子决定开局外交。
 
 下表按新开局连续在旅店等待计算，每一列是相对上一步增加的天数。主动赈济、改变世界事件或选择其他种子可能改变后续战况。
 

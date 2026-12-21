@@ -1,4 +1,50 @@
+<a name="en"></a>
+
+# P4.2.1 Information Agency and character records
+
+**English** · [简体中文](#zh-cn)
+
+## Try it in the game
+
+1. Start a Classic World (经典世界). Talk to Aran (阿兰) in the square (广场) in Creekbridge Village (溪桥村), then accept **A Letter to White Oak** (送往白橡的信) at the tavern (酒馆).
+2. Stay in Creekbridge Village. Before delivering the letter, visit the **Information Agency** (情报所). Under **Query category** (查询对象), choose **Quest-related characters** (任务相关角色). Find the recipient under **Select character** (选择角色). An active quest lets you ask about the recipient even if you have never met.
+3. Switch to **Known characters** (已认识的角色), choose Aran, and compare **Gold held** (持有金币) with the **Consultation fee** (查询费用). Select **Query whereabouts** (查询行踪). Each successful query costs 10 G by default. Choose **Locate on map** (地图定位) to see the town or road segment where Aran was at the time of the report.
+4. Wait several weeks at the inn (旅店). Open **Quest Log → Character Records** (委托日志 → 人物档案) and compare the **Report date** (情报获取日期) with **Time elapsed** (距今时间). If Aran has moved on, her record still shows her last known location. Buy another report or travel to the town where she is staying and talk to her.
+5. In a separate game, take the same quest, reach White Oak Town (白橡镇) before the deadline, deliver the letter, and return to report back. When the quest closes, characters linked only to that quest disappear from **Quest-related characters**. The recipient you met stays on your list of known characters.
+
+In the Classic World, Creekbridge Village, White Oak Town, Red Cedar Town (赤杉镇), and other settlements have an Information Agency. New random worlds also provide one at the starting settlement, each regional center, and every city. You can still buy reports with world simulation disabled. Missing details, such as citizenship, appear as **Unknown** (不详).
+
+## Sources and freshness
+
+| Source | What you can learn |
+| --- | --- |
+| Seen in person (亲眼所见) | Current information about acquaintances present with you, regular party members, and escort or rescue guests traveling with you. |
+| Encounter record (相遇记录) | What you observed during your last direct interaction or when you saw an acquaintance on arrival in town. |
+| Agency report (情报所记录) | Name, profession, citizenship, hometown, status, and any location details the agency could share when you last paid. |
+
+- **Known characters** includes people you have spoken to or given gifts to, former companions, your partner, close relatives, and quest characters you have met personally. A mention in world news alone does not add someone to the list.
+- **Quest-related characters** includes the issuers and identified targets of accepted quests and quests awaiting a final report. Each person appears once, even if several quests involve them. Buying a report about a stranger leaves them outside your list of acquaintances.
+- A travel report records the origin, destination, purpose, and estimated arrival as of the query date. [Autonomous travelers](npc-travel.md) may reroute or encounter delays. The map marks the recorded position and lets you preview a route there. It does not track later movements.
+- When a route passes through a dungeon, the map points only to the last town visited. Reports on people still awaiting rescue conceal hidden locations, floor numbers, and quest solutions. **Quest clues** (委托线索) remain a separate service.
+- For detained, missing, or deceased characters, reports include only confirmed facts. Changes far away leave existing reports intact. A time of death appears only when an existing death record supplies it.
+- A consultation consumes no in-game time, triggers no quest handoff, and completes no objectives. Only the player character pays. Each successful purchase updates that person's record. Invalid selections and insufficient funds incur no charge.
+
+## Configuration and saves
+
+- The `info` facility provides this service. The Classic World defines its locations in `src/content/world.json`. Random worlds assign it through `src/world/generated-settlements.ts`. In `src/content/npc-intelligence.json`, `consultationGold` sets the fee per query.
+- `src/systems/npc-intelligence.ts` builds the lists and sorts them by Chinese name. Professions, hometowns, and sequence numbers where necessary distinguish people with identical names. The `QUERY_NPC_INTEL` command checks the character ID and category, then verifies the facility, current eligibility, and the player's gold before charging.
+- `knownNpcIds` tracks the people the current player character has met. `npcIntel` keeps the latest report per character ID. Each report copies the relevant values and timestamp without retaining references to live characters, activities, or routes. Save validation checks character and town references, road connectivity, and timestamps. An old report may contain an estimated arrival time that has already passed.
+- If an older save, including v0.5.2, lacks a list of acquaintances, the game reconstructs it from the current generation's interactions, relationships, and family records. For someone elsewhere with no reliable location record, the game displays “No whereabouts report yet. Visit an Information Agency to ask.” (暂无行踪情报，请前往情报所查询。) An heir starts out knowing their close relatives. The previous character's private contact list and reports stay behind when the heir receives the estate. Residents and journeys continue in the same world.
+
+Run `npm test -- tests/npc-intelligence.test.ts` to check queries, character lists, historical map locations, and succession rules in isolation.
+
+---
+
+<a name="zh-cn"></a>
+
 # P4.2.1 情报所与人物档案
+
+[English](#en) · **简体中文**
 
 ## 试玩路线
 
@@ -20,7 +66,7 @@
 
 - 「已认识的角色」包括交谈或赠礼的对象、曾经的同伴、伴侣、近亲和亲自接触的委托人物。只在世界新闻中出现过的人不会自动进入名册。
 - 「任务相关角色」汇总已接取与待报告委托的发布人和已明确身份的目标。同一人关联多项委托时合并显示。购买记录不会使陌生人成为熟人。
-- 旅行情报会列出当时的出发地、目的地、旅行目的和预计抵达时间。[自主旅行](npc-travel.md)途中可能改道或受阻。地图用原记录标注位置，保留路线预览，无法追踪后续移动。
+- 旅行情报会列出当时的出发地、目的地、旅行目的和预计抵达时间。[自主旅行](npc-travel.md#zh-cn)途中可能改道或受阻。地图用原记录标注位置，保留路线预览，无法追踪后续移动。
 - 路段经过地下城时，定位只指向此前经过的城镇。营救目标尚未获救时，不显示隐藏位置、楼层或解法。调查「委托线索」仍使用原有独立交互。
 - 人物被拘押、行踪不明或死亡时，仅报告可确认的信息。远处人物的变化不会改写旧记录。死亡时间以已有离世记录为准。
 - 咨询不消耗旅历时间，不会触发任务交接或完成目标，也不会使用队友财产。每次成功购买都会更新这一人的记录。无效选择或金币不足时不收费。

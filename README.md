@@ -1,6 +1,126 @@
+<a name="en"></a>
+
+# Odyssey — An Adventurer’s Life
+
+**English** · [简体中文](#zh-cn)
+
+Odyssey is an original, single-player sandbox RPG set on the continent of Ailsran. Take on quests, explore dungeons, settle down in a town, or pass the adventure to the next generation in the same world. Countries declare war, besiege towns, and negotiate peace on their own. Residents leave home to trade, visit family and friends, look for work, or escape a war.
+
+[Play online](https://endless-odyssey-playtest.saltysheep9.chatgpt.site) · [Game design document v1.1](docs/game-design.md) · [Information Agency walkthrough](docs/information-agency.md)
+
+The game interface is in Simplified Chinese. The English guides include the labels you’ll see on screen. This README covers the playable release. The design document also covers planned features.
+
+## Playing offline and building from source
+
+If you have the standalone build, open `dist/Odyssey.html` in Chrome or Chromium. The file contains the scripts, styles, maps, and illustrations you need to play offline.
+
+To build from source, use Node.js 18 or later. The dependency versions are pinned in `package-lock.json`.
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+npm run preview
+```
+
+The development and preview servers both use port 3000. Stop the development server before starting the preview. The build produces `dist/index.html`, the web assets, and the standalone offline file.
+
+## World and character progression
+
+- **Explore the map.** The Classic World spans the Central River Valley, Northern Frontier, Western Woodlands, Eastern Coast, and Southern Wastes. It starts with 24 towns, 18 dungeons, 56 floors, 69 roads, and 132 named residents. Wide screens show the continent by default. Narrow screens open on your current region. Switch views at any time, zoom in and drag with a finger or mouse, or select a location to see its danger level, travel time, costs, and encounter risk.
+- **Find work.** Recruit companions at a tavern (酒馆) and take on deliveries, procurement, hunts, treasure searches, escorts, missing-person cases, debt collection, arrests, rescues, and abstract black market jobs. After completing an objective, return to the town that issued the quest to report back. Shop prices vary with region, date, stock, and reputation.
+- **Train.** Standard training takes five days per session and raises an individual stat up to 40. Once it reaches 40, towns with specialist training can raise it to 80 in ten-day sessions. Training halls also teach physical skills. Temples offer spells and lifespan readings. Each party member can learn separately.
+- **Escort a guest.** Escort clients join you when you accept the quest. Win the escort battle at the destination before handing them over. A rescued character joins at the start of the rescue battle. Lead them out of the dungeon and back to the town that issued the quest. Select **Hand over** (交接) in town or in the Quest Log to let the guest leave, then report to the issuing tavern for payment. You can visit other towns, stay overnight, or reload before the handoff. Temporary guests have their own HP and battle commands. If a guest dies, the quest fails. Older saves with completed objectives can proceed directly to reporting.
+- **Make an arrest.** Targets fight with their own stats, equipment, and skills. Defeating a target captures them alive and transfers their gold and equipment to the party. If your bags are full, return to the arrest location and claim the remaining equipment through the Quest Log.
+- **Explore a dungeon.** Move with the arrow keys, WASD, or the touch controls. Use E, Space, or **Interact** (互动) for mechanisms and stairs. Choose **Observe** (观察) to read a description of what you can see. The field log records the results of interactions. Near a trap, the most capable party member can attempt to disarm it. Agility, intelligence, and the **Trap Disarm** skill (机关拆解) taught at training halls affect the chance of success. The character earns XP and potential on success. Failure triggers the trap.
+- **Explore the lower floors.** Moss Stone Cave (苔石洞), Ringing Iron Mine (鸣铁旧矿), and Starfall Pit (星陨深坑) have 4, 5, and 6 floors respectively. Deeper floors bring stronger groups. Even familiar enemies have higher stats and yield greater rewards. Existing saves retain boss and quest locations on earlier floors. Ordinary supply chests refill 14 days after opening.
+
+## P4.2.1 Autonomous NPC travel and the Information Agency (v0.6.0)
+
+- With world simulation enabled, residents choose destinations based on health, wealth, family, occupation, personality, and current conditions. They follow roads one segment at a time. Border closures, wars, and changing road conditions can force a detour. Turning off the simulation preserves the original schedules and access to the agency.
+- Visit the **Information Agency** (情报所) in Creekbridge Village (溪桥村) in the Classic World or at the starting settlement of a new Random World. First meet someone in the square (广场), or accept a quest with a named contact or recipient. Choose **Known characters** (已认识的角色) or **Quest-related characters** (任务相关角色), select a person, and press **Query whereabouts** (查询行踪). Each successful query costs the protagonist 10 G.
+- Open **Quest Log → Character Records** (委托日志 → 人物档案) to see the last report and its date. **Locate on map** (地图定位) marks the town or road segment in that report. Reports can go out of date. Meet the character again or buy a new report to refresh one.
+- Residents traveling in v0.5.2 saves continue from their current road segment. Succession preserves the world and ongoing journeys. The new protagonist starts with knowledge of their own family.
+- [Travel rules and configuration](docs/npc-travel.md) · [Information Agency and Character Records](docs/information-agency.md) · [Six ten-year simulations and benchmarks](docs/npc-simulation.md)
+
+## P4.1.1 Initial world chaos (v0.5.2)
+
+- When starting a journey, choose **Random World** (随机世界) and leave **Enable world simulation** (启用世界模拟) checked. Set **Initial world chaos** (世界初始混乱度) to an integer from 0 to 100. The default is 50. The slider explains each range. World Affairs and the save list retain the initial value.
+- Try a small world with seed `42` at both `0` and `100`. The map, residents, and first letter delivery are identical. At the first setting all countries are friendly. At the second, two wars are underway. Check **World Affairs → Wars** (世界时局 → 战争), then compare local security, shop stock, and ambush risk on ordinary trade routes.
+- Chaos sets the starting conditions. Diplomacy, warfare, security, and markets then respond to time and actions. The first outbound letter delivery is safe at departure. The Classic World keeps its original setup. Disabling simulation disables the slider. Loading a save preserves existing conditions, and succession carries progress forward.
+- See the [seven chaos ranges and generation rules](docs/initial-chaos.md).
+
+## P4.1 Warfare and territory
+
+- Enable world simulation during character creation. Open **World Affairs → Wars** to compare military strength, manpower, supplies, mobilization, and war exhaustion. Check siege progress, truce dates, and recent reports. Select a place name in a report to see its jurisdiction and route on the map.
+- Sieges affect road danger, border restrictions, local security, prices, and restocking. An attacker must control a town with a direct road to the enemy target. Capitals are protected. At most one town changes hands per war. A peace agreement begins a 40-day truce.
+- To see a siege, start a Classic World with seed `42`. Wait 24 days at the inn in Creekbridge Village. The Duchy of White Oak (白橡公领) will be besieging Red Cedar Town (赤杉镇). Wait another 6 days for the town to change hands and talks to begin, then 3 more days for the truce. You can watch the entire war without accepting a quest.
+- See the [warfare guide](docs/warfare.md) for the rules, configuration, save format, and verification steps.
+
+## P3 World simulation
+
+- Choose the classic map or generate a small, standard, or large world from a seed. These sizes contain 12–16, 24–36, and 48–64 towns respectively, with roughly seven dungeons for every ten towns. The same size and seed reproduce the map. Each generation attempt validates roads, dungeons, and a safe starting route. If all 20 attempts fail, the game explains why and opens the classic map.
+- World simulation is enabled by default on both map types. Turn it off during character creation to keep the chosen map, regional law enforcement, and the original life systems while disabling countries, organizations, changing town conditions, world events, and warfare.
+- Random world saves store the terrain, towns, roads, resident templates, dungeons, and baseline market data. Loading restores that snapshot. The starting tavern offers a low-risk delivery to a nearby town. Stories tied to fixed people and locations, including the mentor storyline, appear only on the classic map.
+- Countries have territory, capitals, laws, tariffs, treasuries, and diplomatic relations. Each jurisdiction tracks its own wanted level. Culture and citizenship are independent, and organizations can operate across borders. Moral alignment is separate from order and chaos. Join an organization to take on exclusive work, earn reputation and rank, and learn special abilities.
+- Each day, towns update their security, unrest, prosperity, garrison, and supplies. **World Affairs** (世界时局) lists regional notices, wars, countries and cultures, and organizations. Twelve kinds of world events can occur far away and affect roads, diplomacy, markets, and quests. Donate gold or food, patrol, encourage a protest, or let residents respond on their own.
+- Each of the four organizations teaches one exclusive ability, for a total of two physical skills and two spells. Join at its headquarters, take on assignments, and meet the training requirements.
+
+## Companions, property, and training
+
+- The protagonist and each regular companion have a personal purse and a 60-item bag. Equipping, unequipping, and using consumables affect that character’s inventory. Quest items are stored separately.
+- In shops and black markets, use **Trading party member** (交易队员) to choose the protagonist or a regular companion who can act. Buyers pay from their own purse and receive their purchases. Sellers see only their own eligible items and keep the proceeds. The selection persists when switching between buying and selling. Every completed trade triggers an autosave. Shop prices reflect local warfare, and a change of control brings the new jurisdiction’s sales tax.
+- Eligible regular party members split gold from combat, quests, and dungeon chests. They also share travel costs. Party order settles leftover whole coins. For each piece of equipment, members roll 1–100. The highest roller with room wins, with ties decided by party order. The combat log shows the winner and winning roll.
+- Select a companion in **Party** (冒险队伍) to give gold, items, or equipment, or ask them to transfer property voluntarily. The first gift to each companion each day raises affinity. You can make one request per companion per day. The chance of agreement depends on your relationship, their personality, and the value of the property.
+- After a regular companion dies, you can recover their estate at the place of death. The first transfer costs 5 points of moral alignment and 4 affinity with good-aligned companions. Carry the body to town for burial or bury it on the spot. Burial in the wilderness or a dungeon costs 3 alignment and 2 affinity with good-aligned companions.
+- When the protagonist trains a stat, companions with enough gold and potential train at the same time according to their individual preferences. Each pays their own fee and spends their own potential. Set preferences in the party screen or training hall. Members who cannot afford a session skip it.
+- The protagonist can also use auto-battle. Configure it before combat or toggle individual characters under **Automatic actions** (自动行动) during a battle.
+
+## P2 Combat
+
+- The game includes 70 pieces of equipment for seven slots covering the main hand, off hand, head, body, hands, feet, and accessories. Two-handed weapons occupy the off hand as well. Shields can block. Gear has stat requirements, quality, and resistances. The 45 other items include supplies, combat scrolls, materials, trade goods, keys, and quest items. Each relic has its own identity and acquisition location.
+- The 30 spells and 25 physical skills share the Active Time Battle (ATB) and effect systems. Abilities have targets, costs, and cooldowns. Physical skills consume stamina. Basic attacks restore 5 points and rest refills it. Poison, freezing, shields, and other effects resolve as characters act. Each side can have one temporary summon in battle.
+- The 50 enemy templates and 3 dedicated summon templates cover different regions and dungeon floors. Danger and local ecology determine encounters. Enemies choose actions based on behavior and remaining resources. Some flee or surrender, and bosses can change phases mid-battle. The enemies you defeat determine loot and potential.
+- Content data controls equipment stats, stock, learning requirements, damage parameters, encounter budgets, and drops. Weight is for display. Bags use item-count limits, and durability is off by default. See [content packs](docs/content-packs.md) to add content.
+
+Shops stock different goods by town. Some equipment, keys, and materials drop in road or dungeon battles. If your bags are full, guaranteed boss loot remains where the boss fell. You can save and return for it later.
+
+Temples in White Oak Town, Ironridge City (铁岭城), Red Cedar Town, and Tidegate City (潮门城) each teach a local selection of spells. Expand **Courses in other towns** (其他城镇的课程) to see lessons and locate them on the map. Start with Firebolt (炽弹) in White Oak, learn Poison Pod (毒荚) or Summon Forest Wolf (唤林狼) in Red Cedar, or visit Tidegate for Chain Lightning (连电) and Bone Bell (骨钟).
+
+## Family and succession
+
+After buying a home, you can live with a consenting adult partner once you meet the relationship requirements. You can welcome children at your shared home. Children appear in their hometown when they reach adulthood. Vacant resident roles are filled at the start of the year.
+
+When a life ends, choose an heir on the family screen. If the heir is underage, you can confirm a time advance to adulthood. The next generation keeps the world date, history, houses, and stored possessions. The heir receives half of the previous protagonist’s gold and starts with the stats and equipment of the chosen origin. Read earlier biographies in the family chronicle.
+
+## Save compatibility
+
+The save menu in the upper-right corner offers three manual slots, one autosave, and JSON import and export. New saves use IndexedDB when available and fall back to localStorage. Slots that have yet to migrate still read their original localStorage data.
+
+Saves from P0 through P3 can migrate to format 5. Dynamic worlds from v0.4.1 retain their maps and diplomacy. Existing wars and truces are registered on the day the save loads. Earlier static worlds and saves with simulation disabled keep those settings. Loading an older save leaves the original manual slot intact. Failed imports preserve existing slots. Legacy weapons, armor, and accessories move to their corresponding main-hand, body, and accessory slots. The protagonist receives the old shared bag. Companions keep their own gold and equipped gear.
+
+New games use expanded combat by default. P0 and P1 saves gain the expanded map and family features while retaining classic combat. After loading, select **Enable expanded combat** (启用扩展战斗) from the current location, world map, or settings to add the P2 encounters, items, spells, and physical skills to the current journey. The save list shows each slot’s combat mode. The page footer shows the game version.
+
+The online and offline versions use separate browser storage. Transfer a save between them by exporting and importing JSON. Finish combat, a journey, or a guard interception before saving.
+
+## Verification
+
+`npm test` covers quests, combat, the economy, training, relationships, saves, map generation, jurisdictions, daily events, warfare, territorial changes, truce protection, war save validation, and inheritance. It also checks autonomous travel, resident replacement, intelligence purchases, and report persistence.
+
+---
+
+<a name="zh-cn"></a>
+
 # 无尽旅途：冒险者的一生
 
+[English](#en) · **简体中文**
+
 艾尔岚大陆的原创离线单机沙盒 RPG。玩家可接委托、探索迷宫、在城镇安家，或让下一代接续同一世界。国家会自主宣战、围城、议和。居民也会出门经商、拜访亲友、寻找工作或避开战火。
+
+[在线试玩](https://endless-odyssey-playtest.saltysheep9.chatgpt.site) · [游戏设计文档 v1.1](docs/game-design.md#zh-cn) · [情报所试玩指南](docs/information-agency.md#zh-cn)
+
+游戏界面使用简体中文，英文指南在操作步骤中附有中文按钮名称。本页介绍已实装的玩法，设计文档还包含后续规划。
 
 ## 试玩与构建
 
@@ -16,7 +136,7 @@ npm run build
 npm run preview
 ```
 
-开发与预览使用 3000 端口。构建输出 `dist/index.html`、网页资源和离线单文件版。
+开发与预览使用 3000 端口。启动预览前，请先停止开发服务器。构建输出 `dist/index.html`、网页资源和离线单文件版。
 
 ## 世界与成长
 
@@ -34,21 +154,21 @@ npm run preview
 - 经典世界从溪桥村、新随机世界从起点就可以进入「情报所」。先在广场与居民交谈，或接下一份有明确联系人或收件人的委托。选择「已认识的角色」或「任务相关角色」，再选择人物，点击「查询行踪」。每次成功查询由主角支付 10 G。
 - 在「委托日志 → 人物档案」查看最后已知消息和获取日期。「地图定位」标示消息中的城镇或路段。消息会过时，再次遇见对方或购买新情报可刷新。
 - v0.5.2 在途居民可从原路段继续。家族继承保留世界和居民行程，新主角从自己的亲属关系开始积累消息。
-- [旅行规则与配置](docs/npc-travel.md) · [情报所与人物档案](docs/information-agency.md) · [六组十年模拟与性能对照](docs/npc-simulation.md)
+- [旅行规则与配置](docs/npc-travel.md#zh-cn) · [情报所与人物档案](docs/information-agency.md#zh-cn) · [六组十年模拟与性能对照](docs/npc-simulation.md#zh-cn)
 
 ## P4.1.1 世界初始混乱度（v0.5.2）
 
 - 开始旅程时选择「随机世界」，保留「启用世界模拟」，即可把「世界初始混乱度」设为 0–100 的整数，默认 50。滑块会显示当前档位和开局提示。世界时局与存档列表均可回看初始值。
 - 可选小型世界，种子填 `42`，分别尝试 `0` 和 `100`。两次的地图、居民和首封驿信相同。前者各国交好，后者有两场战争。查看「世界时局 → 战争」，再比较当地治安、商铺库存和普通商路的遇袭风险。
 - 混乱度只设定开局。此后外交、战争、治安与市场随时间和行动发展。首封驿信的去程在启程时保持安全。经典世界沿用原设定，关闭模拟时滑块停用。旧存档不重新生成局势，换代保留已有进度。
-- 详见[七档说明与生成规则](docs/initial-chaos.md)。
+- 详见[七档说明与生成规则](docs/initial-chaos.md#zh-cn)。
 
 ## P4.1 战争与领土
 
 - 创建角色时勾选「启用世界模拟」。进入「世界时局 → 战争」比较双方军力、兵源、补给、动员度与厌战度，查看围城进度、停战期限与近期战报。点战报里的地名可以在地图上查看辖区与路线。
 - 围城会影响道路风险、入境限制、治安、物价和补货。交战双方只能从己方城镇沿一条直接相连的道路进攻敌方非首都城镇。每场战争最多易主一城，签约后双方停战 40 天。
 - 快速试玩可选经典世界，种子填 `42`。从开局在溪桥村旅店等待 24 天，会看到白橡公领围攻赤杉镇。再等待 6 天查看易主和议和，最后等待 3 天查看停战协定。整个过程无需接取任务。
-- 规则、参数、存档和验证方法见 [战争系统说明](docs/warfare.md)。
+- 规则、参数、存档和验证方法见 [战争系统说明](docs/warfare.md#zh-cn)。
 
 ## P3 世界模拟
 
@@ -64,7 +184,7 @@ npm run preview
 - 主角和每位正式旅伴都有个人钱包和 60 件容量的背包。装备、取下装备和使用消耗品都从行动者的背包结算。任务物品单独存放。
 - 在商铺和黑市，点选「交易队员」可指定主角或能行动的正式旅伴买卖。买入由所选队员付款并收货，卖出只列出该队员的可售物品，收入归本人。切换买卖时保留人选，每笔成交后自动存档。商铺按当地战况报价，城镇易主后按新辖区结算交易税。
 - 战斗、委托和迷宫宝箱的金币由符合条件的正式队员均分，旅费也按人分摊。余下的整数金币按队伍顺序结算。装备逐件掷 1–100 点，点数最高且能收纳者获得，同点按队伍顺序。战斗记录可查看归属和赢家点数。
-- 在「队伍」选择旅伴后，可赠送金币、物品或装备，也可征求对方同意来转让财物。每天送给同一位旅伴的第一份礼物增加好感。请求成功率受关系、性格和财物价值影响，每位旅伴每天可请求一次。
+- 在「冒险队伍」选择旅伴后，可赠送金币、物品或装备，也可征求对方同意来转让财物。每天送给同一位旅伴的第一份礼物增加好感。请求成功率受关系、性格和财物价值影响，每位旅伴每天可请求一次。
 - 正式旅伴阵亡后，可到死亡地点接管遗产。首次实际接管使善恶减少 5 点，善良旅伴的好感减少 4 点。可携带遗体前往城镇安葬，也可原地安葬。野外或迷宫安葬使善恶减少 3 点，善良旅伴的好感减少 2 点。
 - 主角参加属性训练时，能负担课程的旅伴会同时按个人偏好训练，各自支付学费并消耗潜能。可在「队伍」或训练所设置偏好。课堂时间并行计算，学费或潜能不足的成员会跳过课程。
 - 主角也可开启自动战斗。可在开战前配置，也可在战斗中的「自动行动」区域逐人开启或取消。
@@ -74,7 +194,7 @@ npm run preview
 - 70 件装备分为主手、副手、头部、身体、手部、脚部、饰品七个槽位。双手武器占用副手，盾牌可格挡，装备自带属性门槛、品质和抗性。45 件非装备物品包括补给、战斗卷轴、材料、贸易货物、钥匙和任务物品。遗物有独立实例和取得地点。
 - 30 个法术和 25 个物理技能使用同一套 ATB 与效果结算。技能有目标、消耗和冷却。物理技能消耗体力，普攻恢复 5 点，休息补满。中毒、冻结、护盾等效果随行动结算，每方同场可有一个临时召唤。
 - 50 个敌人模板与 3 个专用召唤模板覆盖各地区与楼层。危险度和生态表决定遭遇。敌人按行为和剩余资源选招，部分敌人会逃跑或投降，首领可在战斗中进入新阶段。掉落与潜能按实际击败的敌人结算。
-- 装备属性、物品库存、学习条件、伤害参数、遭遇预算和掉落均可通过内容数据调整。重量仅用于展示，背包沿用件数上限，耐久默认关闭。新增内容的方法见 [内容包说明](docs/content-packs.md)。
+- 装备属性、物品库存、学习条件、伤害参数、遭遇预算和掉落均可通过内容数据调整。重量仅用于展示，背包沿用件数上限，耐久默认关闭。新增内容的方法见 [内容包说明](docs/content-packs.md#zh-cn)。
 
 商店按城镇进货。部分装备、钥匙和材料来自道路或迷宫的战斗掉落。若背包空间不足，首领的必掉战利品会留在击败首领的位置，存档后仍可回来拾取。
 
@@ -96,4 +216,4 @@ npm run preview
 
 ## 验证
 
-`npm test` 覆盖原有任务、战斗、经济、训练、关系与存档，以及地图生成、司法辖区、每日事件、战争进程、领土变动、停战保护、战争存档校验与继承。
+`npm test` 覆盖原有任务、战斗、经济、训练、关系与存档，以及地图生成、司法辖区、每日事件、战争进程、领土变动、停战保护、战争存档校验与继承。还会检查居民自主旅行、岗位补员、情报购买与快照存读档。

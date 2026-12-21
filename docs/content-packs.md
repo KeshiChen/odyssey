@@ -1,4 +1,58 @@
+<a name="en"></a>
+
+# Ailsran content packs
+
+**English** · [简体中文](#zh-cn)
+
+Place UTF-8 JSON files in `src/content/packs/` and run `npm run build`. The build reads packs in filename order and validates the merged data. Files can reference one another. Both the web game and the standalone offline file include all content that passes validation.
+
+This example adds a celadon cup to the shop in Tidegate City (潮门城).
+
+```json
+{
+  "id": "harbor-ceramics",
+  "formatVersion": 1,
+  "items": [
+    {
+      "id": "celadon_cup",
+      "name": "潮青釉杯",
+      "type": "trade",
+      "price": 26,
+      "description": "潮门炉匠烧成的小杯，釉下有像浪痕一样的细纹。",
+      "towns": ["harbor"],
+      "stock": 3
+    }
+  ]
+}
+```
+
+| Field | Format and purpose |
+| --- | --- |
+| `id`, `formatVersion` | Give each pack a unique ID. The current format version is the integer `1`. Record IDs must start with a lowercase English letter. Subsequent characters may be lowercase English letters, digits, hyphens or underscores. |
+| `regions` | An object keyed by region ID. Each entry includes an `id` matching its key, a `name` and a `description`. The map supports five region slots, `river`, `north`, `west`, `coast` and `south`. |
+| `nodes` | An array of towns or dungeons. Coordinates `x` and `y` are integers from 0 to 1000. Each town needs at least two recruitable characters and one permanent resident. Dungeon nodes declare `floors`. |
+| `edges` | Undirected roads such as `{"a":"home","b":"outpost","hours":24,"risk":0.12}`. Risk ranges from 0 to 1. Travel time must be a positive, even number of hours so that the midpoint falls on a whole hour. Every location must be reachable from Creekbridge Village (溪桥村). |
+| `items` | Define prices, descriptions, equipment stats, quality, slots, requirements, stack limits and effects. Use `towns` and `stock` to specify which towns carry an item and how many units they stock. Each listed town must have a shop. |
+| `enemies` | Define combat stats, behavior weights, morale, skills, boss phases and `loot`. Each drop specifies an item ID, a probability from 0 to 1 and an optional quantity. |
+| `skills` | Define costs, cooldowns, targets and effects for spells or physical skills. Use `availableAt` to specify which towns teach the skill. |
+| `npcs` | Define names, hometowns, backgrounds, personalities, preferences and dialogue. Use existing IDs for hometowns, backgrounds, gifts and spells. |
+| `dungeons` | An object keyed by dungeon node ID. Each value is an array of floors. Each floor includes `name` and `rows`, plus an optional `boss` ID. |
+
+Each dungeon floor must be at least 12×12 tiles with rows of equal width. Every walkable tile must be reachable from `<`. Every floor except the last also needs a `>`. Use a paired `K` and `D` for a key and a locked door, and `^` for a trap. Each random tile `?` must border a fixed walkable tile. A floor with a `boss` needs one `B`. Mark tiles with `H` or `Q` to make them eligible for procedurally generated hunts or treasure hunts respectively. An `E` draws enemies from the floor's encounter table.
+
+A skill's `resourceType` may be `mp` or `sp`. Both `resourceCost` and `cooldown` must be nonnegative integers. Effects resolve in array order. A `status` effect requires a status ID and a positive integer `duration`. If `stackRule` is `stack`, also specify `maxStacks`. A summon effect's `summonId` must reference an existing enemy template. Elemental resistance on enemies and equipment ranges from −0.50 to 0.75. The core `skills.json` and each pack's `skills` array use the same format. The core still supplies the original IDs for Spark, Ice Spike, Heal and Ward.
+
+IDs must be unique across the entire catalog within each record type. Build errors identify the pack or the location of the invalid data. Correct the file and rebuild. Keep published IDs stable because existing quests and save files retain references to them.
+
+`southern-wastes.json` adds towns, roads, characters and items to the Southern Wastes. `southern-dungeons.json` supplies the corresponding dungeon layouts. In code, use `PACKS` to list packs and `CONTENT_PROVENANCE` to look up the source ID of each record.
+
+---
+
+<a name="zh-cn"></a>
+
 # 艾尔岚内容包
+
+[English](#en) · **简体中文**
 
 将 UTF-8 JSON 文件放入 `src/content/packs/`，之后运行 `npm run build`。构建器按文件名顺序读取内容包，然后检查合并结果。文件之间可以互相引用，游戏和可双击打开的离线版都会包含通过检查的内容。
 

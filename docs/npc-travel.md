@@ -1,4 +1,75 @@
+<a name="en"></a>
+
+# P4.2.1 Autonomous NPC travel
+
+**English** · [简体中文](#zh-cn)
+
+## See residents travel in the game
+
+Start a Classic World (经典世界) with **Enable world simulation** (启用世界模拟) checked. Expand **World seed** (世界种子) and enter `42`. In Creekbridge Village (溪桥村), go to the square (广场) and talk to Aran (阿兰) and Tovin (托温). Ask about Aran at the Information Agency (情报所), then wait 21 days at the inn (旅店). Open **Quest Log → Character Records** (委托日志 → 人物档案) to check the old report before buying an update at the agency.
+
+With this seed, Aran sets out for home from Fern Hollow Town (蕨坳镇) while Tovin stays in White Oak Town (白橡镇). Accepting quests that involve these characters, recruiting them, or changing local conditions can affect the outcome.
+
+In a new Random World (随机世界) with simulation enabled, each city starts with a town clerk, three potential companions, and one independent traveler. Smaller settlements have a clerk and two potential companions. Existing random worlds keep the map and resident templates in their saves. With simulation disabled, recruitable residents follow their original seven-day schedule and the Information Agency remains open.
+
+## How a journey works
+
+1. `src/core/time.ts` advances to the earliest of midnight, a quest deadline, a legal event, or the time returned by `nextNpcBoundary()`. At midnight, the world updates before residents attempt crossings or start journeys. Time already spent on a road segment carries over past midnight.
+2. In `src/systems/life.ts`, `advanceNpcSchedules()` handles both arrivals and decisions. With simulation enabled, the world's resident seed and each character's stable ID spread weekly decisions across different days. Residents due to decide on the same day act in ID order. Scheduling leaves the random streams for player adventures and warfare untouched.
+3. `src/systems/npc-decisions.ts` makes a weighted choice among rest, work, and the different reasons to travel. Only a resident considering travel requests a route table from the current node. The scheduler reuses that table throughout the decision. The shortlist includes nearby places and places with social ties, then samples other destinations. By default, up to eight places receive detailed scores. Separate deterministic draws govern the activity, the candidate sample, and the final destination.
+4. `src/systems/npc-routes.ts` reuses `worldRoutesFrom()`, `worldRoadRisk()`, and `borderRestriction()`. Border checks use the resident's own political identity, the country that controls the territory, entry policies, wars, and sieges. The player's wanted status, reputation, and assets have no bearing on admission. NPC travel never charges the player customs duties or travel expenses.
+5. `startNpcRoute()` records the route and its timing. While the resident has `travel` status, `nodeId` identifies the last node legally reached and `edgeIndex` points to the start of the current segment. `arrivalHour` is when that segment ends. `estimatedArrivalHour` is the expected end of the whole journey. Residents in transit are unavailable for conversation or recruitment in towns along the way.
+6. At the end of each segment, `arriveNpc()` checks whether the resident can enter the next node. If the crossing has closed, the elapsed time still counts and the resident stays at the last legal node. The next segment also requires a check before departure. If necessary, the resident reroutes from the current node, preserving the original departure time. If no route is available or the reroute limit has been reached, the resident cancels the journey and rests.
+7. On arrival, the resident is present in town again and eligible for local encounters, recruitment, or quests as appropriate. The same character object retains its equipment, personal property, relationships, and memories. Completing an independent quest journey earns the original schedule's 5 G arrival reward. An unfinished journey pays nothing.
+
+## Travel purposes
+
+| ID | In-game label | What influences the choice |
+| --- | --- | --- |
+| `visit` | Visit (拜访) | Loyalty to loved ones, friends and relatives, and the family home |
+| `explore` | Explore (游历) | Adventurers favor unfamiliar places. Travelers are more willing to go farther. |
+| `trade` | Trade (经商) | Shops, market supply, prosperity, and a taste for profit |
+| `seek_work` | Seek work (寻找工作) | Low funds, a struggling local economy, and prosperity at the destination |
+| `return_home` | Return home (返回故乡) | Hometown or shared marital home. Danger makes a hometown less attractive. |
+| `avoid_danger` | Flee danger (逃离危险) | Security, unrest, war, and sieges. Safer towns take priority. |
+| `quest` | Pursue a quest (执行任务) | Profession, personality, and taverns. These journeys are separate from quests the player accepts. |
+
+Scholars favor large cities, Information Agencies, and training facilities that are open. Soldiers prefer their own country's territory. Unrecognized professions use ordinary residents' preferences. Serious injury or exhaustion makes rest the priority. Destination scores account for risk on each road, hours of travel, number of segments, diplomatic relations, and recent journeys. Initial world chaos influences travel indirectly through actual conditions in the world.
+
+## Keeping essential roles and quests available
+
+- Party members, deceased or detained residents, travelers already on the road, and characters reserved as quest targets cannot set off independently. Escort and rescue guests still move with the temporary party system. Quest givers remain available until the player reports back. If an unaccepted posting loses its issuer or a required target, the next board refresh removes it and tries to offer a replacement.
+- Town clerks in generated worlds and key characters in the classic storyline stay at their posts. Before allowing a departure, the scheduler counts local residents present to keep a quest giver and a recruit available. A visitor cannot fill the last local slot. Player recruitment, detention, quest commitments, and family arrangements can still affect who is available.
+- When a natural death leaves an essential role vacant, `src/systems/population.ts` uses the vacant resident template to fill the position early. Travelers and party members still occupy their template slots. Annual replenishment checks those slots to prevent duplicates. Each new resident gets an individual political identity and schedule.
+- New autonomous journeys use roads and ferry routes between connected towns. Ordinary residents cannot reach places on a random map that require passage through a dungeon. Residents returning from a rescue or already traveling in a legacy save can follow roads out of a dungeon. If blocked, they try to reach an accessible town. If all exits are closed, they wait until their next decision day.
+- Spouses prioritize the family home. Other residents continue traveling during succession. The heir starts without the previous character's private intelligence. See [Information Agency and Character Records](information-agency.md).
+
+## Configuration, compatibility, and testing
+
+`src/content/npc-travel.json` defines profession keywords and weights, danger thresholds, diplomatic weights, and the following limits.
+
+| Parameter | Default | Meaning |
+| --- | ---: | --- |
+| `intervalDays` | 7 | Days between decisions for each resident |
+| `cooldownDays` | 3 | Minimum rest period in days after arrival or cancellation |
+| `maxReplans` | 3 | Maximum reroutes per journey |
+| `maxRoadRisk` | 0.7 | Residents temporarily avoid roads above this risk level |
+| `candidateLimit` | 8 | Maximum destinations scored in detail |
+| `historyLimit` | 10 | Recent travel events retained per resident |
+
+Travel history records only departures, arrivals, returns home, interruptions, reroutes, and cancellations. Each decision and crossing check uses current world conditions. The scheduler does not cache crossing permissions across days. The player character's intelligence table stores purchased reports separately.
+
+Save schema version 5 remains in use. Existing journeys keep their path, progress, and next arrival time. When dynamic simulation first resolves that segment, it infers the travel purpose and full timetable. Save validation checks road connectivity, chronological order, conflicting character states, destinations, and history limits. Existing worlds retain their generation snapshot, politics, territory, wars, markets, and quests.
+
+Run `npm test` to check scheduling, decisions, population, intelligence, persistence, and existing gameplay. See the [ten-year simulation report](npc-simulation.md) for long-term tests and performance comparisons. In this release, trade and danger avoidance affect travel choices only. Merchandise circulation, permanent migration, roadside combat, and autonomous dungeon exploration remain outside the simulation.
+
+---
+
+<a name="zh-cn"></a>
+
 # P4.2.1 居民自主旅行
+
+[English](#en) · **简体中文**
 
 ## 在游戏里观察
 
@@ -36,7 +107,7 @@
 - 生成世界的镇务文书和经典剧情的关键人物留守。决定是否能出发时，按本地在场人数保留发布人和可招募对象。来访旅客不能代替最后一个本地名额。玩家主动招募、拘押、任务占用和个人家庭安排仍会影响实际可用人选。
 - `src/systems/population.ts` 在自然死亡引起必要岗位空缺时，使用空出的原居民模板提前补员。外出与入队者仍占其模板名额，年初补员也会检查占用，避免重复生成。新居民获得自己的政治身份和日程。
 - 新的自主行程只沿相连城镇之间的道路和航线规划。随机地图中若某处只能经地牢通行，普通居民不会借道进入。营救返程和旧存档中的在途人物可以沿路离开地牢。受阻时尝试前往可达城镇，完全封锁时等待下一个决策日。
-- 配偶以家庭住宅为优先目的地。继承期间其他居民照常旅行，原角色的私人情报不传给继承人。详见[情报所与人物档案](information-agency.md)。
+- 配偶以家庭住宅为优先目的地。继承期间其他居民照常旅行，原角色的私人情报不传给继承人。详见[情报所与人物档案](information-agency.md#zh-cn)。
 
 ## 配置、兼容与验证
 
@@ -55,4 +126,4 @@
 
 沿用存档架构版本 5。旧行程保留原路径、进度和下一段的到期时间，动态模拟首次结算该路段时再推断目的和完整时刻。存档校验会检查道路相连、时间顺序、人物身份冲突、目的地与历史上限。已有世界的生成快照、政治、领地、战争、市场和委托随原存档继续。
 
-运行 `npm test` 检查日程、决策、人口、情报、持久化以及原有玩法。长期测试与性能对照见[十年模拟报告](npc-simulation.md)。本版经商和避险只改变旅行选择，不模拟商品流转、永久迁移、路边战斗或自主地牢探索。
+运行 `npm test` 检查日程、决策、人口、情报、持久化以及原有玩法。长期测试与性能对照见[十年模拟报告](npc-simulation.md#zh-cn)。本版经商和避险只改变旅行选择，不模拟商品流转、永久迁移、路边战斗或自主地牢探索。

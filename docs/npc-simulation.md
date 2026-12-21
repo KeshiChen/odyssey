@@ -1,4 +1,95 @@
+<a name="en"></a>
+
+# P4.2.1 Long-term NPC travel simulation
+
+**English** · [简体中文](#zh-cn)
+
+## Reproducing the results
+
+Install the dependencies specified in the lockfile, then run the [test script](../scripts/npc-simulation.ts) from the project root. It uses an in-memory save slot and leaves browser saves untouched. The first command runs the one-year benchmark. The second runs all ten-year simulations.
+
+```sh
+NPC_BENCH=1 node_modules/.bin/vite-node scripts/npc-simulation.ts
+node_modules/.bin/vite-node scripts/npc-simulation.ts
+```
+
+The script prints one line of JSON per case. Set `NPC_CASE=3` to run only the ten-year simulation for the large world. Cases are numbered from 0 in table order. Every case enables world simulation and uses the same seed for the character and the map. The Classic World keeps its fixed opening conditions. Both the map and initial world chaos vary across the Random World cases, so these comparisons cannot isolate the effect of chaos on travel frequency.
+
+## One-year performance comparison
+
+The baseline is `0582941` (v0.5.2). To repeat the baseline measurement, copy the same script into the `scripts` directory of a baseline checkout and run the first command above.
+
+Each version ran in three separate processes using Node.js 24.22.3 with a two-core CPU quota. Each process first simulated 30 days in the Classic World to warm up. Each timing column shows the median of three runs. The timer covers one call to `advanceTime` advancing 360 days, including quest board updates, markets, aging, politics and warfare. It excludes world generation, rendering, saving and loading. Process CPU time includes helper threads. Other workloads on a shared machine can affect elapsed time.
+
+| World, seed / chaos | Baseline elapsed (ms) | New elapsed (ms) | Change | Baseline CPU (ms) | New CPU (ms) | Baseline year-end save (bytes) | New year-end save (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic 42 / — | 838 | 1082 | +29.1% | 1144 | 1525 | 342,525 | 480,549 |
+| Small 9 / 0 | 497 | 617 | +24.1% | 683 | 929 | 345,487 | 393,355 |
+| Standard 37 / 25 | 761 | 1076 | +41.4% | 974 | 1276 | 437,408 | 505,664 |
+| Large 42 / 50 | 3515 | 4144 | +17.9% | 3050 | 4252 | 737,890 | 876,204 |
+| Small 72 / 75 | 340 | 456 | +34.1% | 381 | 470 | 337,956 | 372,797 |
+| Standard 42 / 100 | 984 | 1428 | +45.1% | 1070 | 1545 | 484,542 | 568,033 |
+
+Median elapsed time for one year increased by 17.9% to 45.1% over the baseline. Advancing a full year in the large world took about 4.14 seconds. Skipping several years on the main thread can cause a noticeable pause, particularly on phones. Year-end saves grew by 34,841 to 138,314 bytes compared with the baseline. This difference reflects both the new journey fields and differences in how quests, local events and other systems evolved.
+
+## Ten-year simulations
+
+The player character talks to a recruitable resident in their hometown, buys a report on that resident from the Information Agency (情报所) and stays in town. Each case runs from the start of the game through the end of day 3,600, a total of 86,400 in-game hours. The timings below include checks on each road segment, assertions and save/load verification. The one-year benchmarks above use a narrower timing window.
+
+| World, seed / chaos | Departures | Completed | Interrupted | Reroutes | Cancelled | In transit | Mean hours | Travellers (non-recruitable) | Elapsed (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic 42 / — | 18188 | 17994 | 205 | 33 | 172 | 22 | 89.96 | 119 (49) | 13.37 |
+| Small 9 / 0 | 7166 | 7134 | 26 | 0 | 26 | 6 | 72.68 | 40 (4) | 5.90 |
+| Standard 37 / 25 | 12391 | 12355 | 33 | 2 | 31 | 5 | 50.06 | 58 (6) | 12.73 |
+| Large 42 / 50 | 27455 | 27416 | 28 | 0 | 28 | 11 | 38.28 | 133 (10) | 60.45 |
+| Small 72 / 75 | 6272 | 6253 | 15 | 0 | 15 | 4 | 48.22 | 30 (3) | 5.88 |
+| Standard 42 / 100 | 15420 | 15402 | 13 | 0 | 13 | 5 | 35.81 | 71 (5) | 15.27 |
+
+Completed journeys include returns home. The script counts each interrupted journey once by character and original departure time, and counts every reroute. A journey can be interrupted, rerouted and completed. Cancellations include deaths in transit. Mean duration covers completed journeys only. Each traveller counts once, including residents who joined the world during the ten years.
+
+| World, seed / chaos | Towns (with agencies) | Final population | Lowest count | No recruits | No issuer | Empty board days (longest streak) | Wars | Initial save (bytes) | Final save (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic 42 / — | 24 (16) | 2 / 3.5 / 12 | 2 | 0 | 0 | 21 (21) | 100 | 159,316 | 1,570,607 |
+| Small 9 / 0 | 16 (6) | 2 / 3 / 5 | 2 | 0 | 0 | 0 (0) | 95 | 168,778 | 1,547,362 |
+| Standard 37 / 25 | 27 (7) | 2 / 3 / 5 | 2 | 0 | 0 | 0 (0) | 74 | 252,864 | 1,614,563 |
+| Large 42 / 50 | 63 (10) | 2 / 3 / 7 | 2 | 0 | 0 | 287 (34) | 94 | 526,304 | 2,033,220 |
+| Small 72 / 75 | 15 (6) | 2 / 3 / 5 | 2 | 0 | 0 | 0 (0) | 50 | 165,821 | 1,442,612 |
+| Standard 42 / 100 | 33 (9) | 2 / 3 / 5 | 2 | 0 | 0 | 224 (32) | 52 | 311,184 | 1,679,971 |
+
+Final population gives the minimum, median and maximum number of residents present in each town at the end of the run. It excludes travellers in transit and deceased residents. The lowest count is the smallest population recorded in any single town at any midnight.
+
+Each town contributes at most one count per day to each of the no-recruit, no-issuer and empty-board columns. For towns with a tavern, the script checks whether the board has any unexpired public quests. The number in parentheses gives the longest consecutive stretch of empty days in a single town. Wars are counted by unique war ID. Save sizes cover the entire world and history, measured in UTF-8 bytes of compact JSON in the in-memory slot.
+
+Across the six worlds, 451 residents travelled, including 77 who could not be recruited. The runs recorded 86,892 departures, 86,554 completions, 285 cancellations and 53 journeys still in progress at the end. Travellers crossed 143,815 road segments. In all, 320 journeys were interrupted and there were 35 reroutes. Completed journeys took a weighted average of about 53.82 hours, with a maximum of 480 hours. The six runs took 113.60 seconds in total.
+
+All 640,800 daily checks across 178 towns found at least one recruitable resident and one non-recruitable resident. Public quest boards were temporarily empty on 532 checks (about 0.08%), with a longest streak of 34 days. Quest issuers were still present. Generating a quest also depends on conditions such as an open route in both directions. All six worlds generated new quests every year. No board stayed empty for a full year.
+
+Each resident's travel history held at most 10 entries, and each run retained at most one intelligence report. All 60 annual saves loaded successfully and matched the saved state. These runs used a single paid query and in-memory storage. The [Information Agency tests](../tests/npc-intelligence.test.ts) cover multiple characters and repeat purchases. Actual storage quotas vary by device and browser.
+
+## Waiting for an heir to come of age
+
+```sh
+NPC_SUCCESSION=1 node_modules/.bin/vite-node scripts/npc-simulation.ts
+```
+
+This test uses a large Random World with simulation enabled, seed 42 and initial world chaos 50. The script sets up a home, a partner and the affinity and alignment levels needed for both partners to agree to have a child. It then runs the game commands to welcome a child, retire and pass the estate to the newborn. The timer covers only the final `dispatch` call for `SUCCEED`. Warfare and NPC activity continue at every midnight during the wait. Quest boards refresh together at the end.
+
+One isolated run in the same environment advanced 6,480 days (18 years) in 10.418 seconds, using 11.525 seconds of process CPU time. At succession, 18 residents were still travelling. The script separately verified that the chosen child became the player character, the generation and war simulation date were correct, new quests appeared, the 3,066,690-byte save loaded successfully, and advancing the original and reloaded states by 7 days produced identical results. Saving, loading and those extra days were outside the timed interval. Long succession waits still run synchronously and may cause a pause on the player's device.
+
+## Checks performed
+
+- At each segment deadline and at midnight, check character IDs, locations, life and party status, road connectivity and travel times. A character may move to the next node only when the current segment ends. A blocked traveller may stay in place or reroute. The next segment deadline must lie in the future. Each journey must take less than a year and allow at most three reroutes.
+- Read each resident's rolling history and verify that total departures equal completed journeys plus cancellations plus journeys still in progress. Check daily for duplicate roster entries, the number of reports, valid NPC references and acquisition times. Each year, verify that the original paid report has stayed unchanged. Check any deaths witnessed in the same town separately.
+- Check inns, taverns, shops, town squares and Information Agencies daily, along with potion stock, the war simulation date and population distribution. Every town must retain residents, no quest board may stay empty for a year, and new quests must appear each year.
+- Save and reload every year and compare the entire serialized state. In years 5 and 10, advance a copy of the pre-save state and a copy of the reloaded state by 7 days and compare all persisted data again. These checks run on copies and do not contribute to the main statistics.
+
+---
+
+<a name="zh-cn"></a>
+
 # P4.2.1 居民旅行长期模拟
+
+[English](#en) · **简体中文**
 
 ## 复现
 
