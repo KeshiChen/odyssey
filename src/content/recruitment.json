@@ -1,0 +1,14 @@
+{
+  "minimumFee": 8,
+  "baselinePrimary": 42,
+  "baselineCombat": 80,
+  "primary": 0.15,
+  "combat": 0.06,
+  "block": 8,
+  "learnedSkill": 1.5,
+  "stealthLevel": 1.2,
+  "trapTraining": 1,
+  "equipmentValue": 0.05,
+  "backpackValue": 0.04,
+  "personalGold": 0.18
+}

@@ -588,7 +588,7 @@ export function App() {
         </> : page === 'affairs' ? <WorldAffairs state={game} send={send} locate={locate} /> :
           closedFacility ? <section className="journal-card world-panel"><h2>设施暂停服务</h2><p>{closedFacility}</p><button className="secondary" onClick={() => go('town')}>查看当前地点</button></section> :
             <Facilities key={page} state={game} screen={page} send={send} onLocate={locate} onLeave={() => go('town')} />}
-      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · P4.2.2 v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
+      <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
     </main>
 
     {overlay === 'create' && <Modal title="创建冒险者" wide onClose={() => setOverlay(null)}><Create create={create} replacingAuto={hasSave} /></Modal>}

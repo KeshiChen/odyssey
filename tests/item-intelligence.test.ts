@@ -148,12 +148,41 @@ describe('情报所 · 物品持有人', () => {
     expect(query(dead, 'charm').itemIntel![0].holders.some(holder => holder.npcId === npcId)).toBe(false)
   })
 
+  it('查出新世界居民实际携带的稀有装备，偷走后存读档物品守恒，原情报保留至复查', () => {
+    const state = newGame({ name: '寻物者', origin: 'warrior', seed: 14 })
+    const npc = state.npcs.home_ida
+    const itemId = Object.keys(npc.inventory!).find(id => ITEMS[id].slot && ITEMS[id].rarity === 'rare')!
+    expect(itemId).toBeDefined()
+    expect(npc.inventory![itemId]).toBe(1)
+    expect(state.inventory[itemId]).toBeUndefined()
+    expect(Object.values(npc.equipment)).not.toContain(itemId)
+    expect(knownNpcIds(state)).not.toContain(npc.id)
+    state.rngState = 1 // A guaranteed successful theft, without modifying generated possessions.
+    const report = query(state, itemId)
+    const historical = structuredClone(report.itemIntel!)
+    const holder = historical[0].holders.find(row => row.npcId === npc.id)
+    expect(holder).toMatchObject({ carried: 1, equipped: 0, nodeId: 'home', hour: 0 })
+    const stolen = play(report, { type: 'NPC_ACTION', action: 'theft', npcId: npc.id, itemId })
+    const expectedBag = { ...npc.inventory }
+    delete expectedBag[itemId]
+    const loaded = reload(stolen)
+    for (const after of [stolen, loaded]) {
+      expect(after.npcs[npc.id].inventory).toEqual(expectedBag)
+      expect(after.npcs[npc.id].equipment).toEqual(npc.equipment)
+      expect(after.inventory).toEqual({ ...state.inventory, [itemId]: 1 })
+      expect(after.itemIntel).toEqual(historical)
+    }
+    expect(query(loaded, itemId).itemIntel![0].holders)
+      .toEqual(historical[0].holders.filter(row => row.npcId !== npc.id))
+  })
+
   it('世界模拟中的持有人走完路段后，地图仍标记原报告的两端和查询日期', () => {
     const state = newGame({ name: '旅行者', origin: 'ranger', seed: 42, worldMode: 'classic', dynamicWorld: true })
     const week = play(state, { type: 'WAIT', days: 7 })
-    const saved = reload(query(week, 'sword'))
-    const intel = saved.itemIntel![0].holders.find(holder => holder.npcId === 'thorn_aldren')!
-    expect(intel).toMatchObject({ nodeId: 'oak', nextNodeId: 'ford', status: 'travel', equipped: 1 })
+    const traveler = week.npcs.thorn_aldren
+    const saved = reload(query(week, traveler.equipment.mainHand!))
+    const intel = saved.itemIntel![0].holders.find(holder => holder.npcId === traveler.id)!
+    expect(intel).toMatchObject({ nodeId: 'oak', nextNodeId: 'ford', status: 'travel', equipped: 1, carried: 0 })
     const later = play(saved, { type: 'WAIT', days: 7 })
     expect(later.npcs[intel.npcId].nodeId).not.toBe(intel.nodeId)
     const map = renderToStaticMarkup(createElement(Atlas, {

@@ -1,16 +1,16 @@
 <a name="en"></a>
 
-# P4.2.2 Information Agency, item holders and character records
+# Information Agency, item holders and character records · v0.8.0
 
 **English** · [简体中文](#zh-cn)
 
 ## Try it in the game
 
-1. Start a Classic World (经典世界). Talk to Aran (阿兰) in the square (广场) in Creekbridge Village (溪桥村), then accept **A Letter to White Oak** (送往白橡的信) at the tavern (酒馆).
-2. Stay in Creekbridge Village. Before delivering the letter, visit the **Information Agency** (情报所). Under **Query category** (查询对象), choose **Quest-related characters** (任务相关角色). Find the recipient under **Select character** (选择角色). An active quest lets you ask about the recipient even if you have never met.
+1. Start a new Classic World (经典世界) with seed `42`, world simulation enabled and a warrior (战士). Talk to Aran (阿兰) in the square (广场) in Creekbridge Village (溪桥村), then accept **A Letter to White Oak** (送往白橡的信) at the tavern (酒馆).
+2. Stay in Creekbridge Village. Before delivering the letter, visit the **Information Agency** (情报所). Under **Query category** (查询对象), choose **Quest-related characters** (任务相关角色). Find the recipient, Fenn (斐恩), under **Select character** (选择角色). An active quest lets you ask about the recipient even if you have never met.
 3. Switch to **Known characters** (已认识的角色), choose Aran, and compare **Gold held** (持有金币) with the **Consultation fee** (查询费用). Select **Query whereabouts** (查询行踪). Each successful query costs 10 G by default. Choose **Locate on map** (地图定位) to see the town or road segment where Aran was at the time of the report.
-4. Wait several weeks at the inn (旅店). Open **Quest Log → Character Records** (委托日志 → 人物档案) and compare the **Report date** (情报获取日期) with **Time elapsed** (距今时间). If Aran has moved on, her record still shows her last known location. Buy another report or travel to the town where she is staying and talk to her.
-5. In a separate game, take the same quest, reach White Oak Town (白橡镇) before the deadline, deliver the letter, and return to report back. When the quest closes, characters linked only to that quest disappear from **Quest-related characters**. The recipient you met stays on your list of known characters.
+4. Save in a manual slot. To see how a report ages, wait 21 days at the inn (旅店). **This will expire the delivery quest.** Open **Quest Log → Character Records** (委托日志 → 人物档案) and compare the **Report date** (情报获取日期) with **Time elapsed** (距今时间). The report still places Aran in Creekbridge Village. Buy an update to see her traveling home on the road from 蕨坳镇 to 榆溪村.
+5. Reload the manual save, reach White Oak Town (白橡镇) before the deadline, deliver the letter, and return to report back. When the quest closes, characters linked only to that quest disappear from **Quest-related characters**. Fenn stays on your list of known characters.
 
 In the Classic World, Creekbridge Village, White Oak Town, Red Cedar Town (赤杉镇), and other settlements have an Information Agency. New random worlds also provide one at the starting settlement, each regional center, and every city. You can still buy reports with world simulation disabled. Missing details, such as citizenship, appear as **Unknown** (不详).
 
@@ -21,7 +21,15 @@ In the Classic World, Creekbridge Village, White Oak Town, Red Cedar Town (赤�
 3. Each card shows one person's name, profession, status, total quantity, last known location and report date. **Backpack** (背包) counts carried copies that can be targeted for theft when the person is accessible. **Equipped** (已装备) counts worn gear, which cannot be stolen. Use **Previous page** (上一页) and **Next page** (下一页) to browse six holders per page. **Locate on map** marks the recorded town or road.
 4. **Recent reports** (近期记录) reopens the last five distinct item searches for free. A repeat purchase replaces the report for that item. Later changes in ownership, equipment, location, wanted status or life status do not change an old report, even after you personally meet the holder. Finding someone this way gives you no other personal details and does not add them to your acquaintances.
 
-To see a traveling holder, start a Classic World with seed `42` and world simulation enabled. Wait seven days at the inn in Creekbridge Village. Search **Weapons → Short sword** (武器 → 短剑). Aldren (阿尔德伦) is on the road from White Oak Town to Shallowford Town (浅川镇). Wait another seven days and reopen the old report. The map still highlights the original road. Buy an update to check where he went.
+### Searches to try
+
+Each resident receives their own gear and backpack at creation. Search results reflect actual holdings, which can vary by seed even for residents with the same profession. Start the first two searches in a fresh game with the same settings as above.
+
+- **Rare equipment.** Before waiting, search **Armor → Bronze mirror shield** (防具 → 铜镜法盾). Runa (露娜) and Melira (梅莉拉) each have one equipped. Their reports show **背包 ×0** and **已装备 ×1**.
+- **A traveling holder.** Wait seven days at the inn in Creekbridge Village. Search **Weapons → Road saber** (武器 → 驿路短刀). Aldren (阿尔德伦) has one equipped and is on the road from White Oak Town to Shallowford Town (浅川镇). Wait another seven days and reopen the old report. The map still highlights the original road. A paid update now shows him working in Shallowford Town.
+- **An item changing hands.** Start a separate game with seed `7` and follow the [theft walkthrough](npc-interactions.md). Search **Consumables → Dried fruit** (消耗品 → 余火晾果) before the first theft. After the successful check, reopen the report. Tovin still has two fruits in that report. Pay for an update and his count drops to one.
+
+Searches read saved equipment and backpack contents, including those of newly arrived replacement residents. Opening the agency never restocks anyone. Loading a pre-v0.8.0 save preserves that world's possessions and existing item reports, so the examples above may differ there.
 
 ## Sources and freshness
 
@@ -52,17 +60,17 @@ Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts`
 
 <a name="zh-cn"></a>
 
-# P4.2.2 情报所、物品持有人与人物档案
+# 情报所、物品持有人与人物档案 · v0.8.0
 
 [English](#en) · **简体中文**
 
 ## 试玩路线
 
-1. 在经典世界的溪桥村广场与阿兰交谈，到酒馆接取「送往白橡的信」。
-2. 留在溪桥村。在交信前进入「情报所」，从「查询对象」选择「任务相关角色」，再从「选择角色」找到收件人。即使双方从未见面，也能凭正在进行的委托打听此人的行踪。
+1. 新建经典世界，种子填 `42`，选择战士出身，启用世界模拟。在溪桥村广场与阿兰交谈，到酒馆接取「送往白橡的信」。
+2. 留在溪桥村。在交信前进入「情报所」，从「查询对象」选择「任务相关角色」，再从「选择角色」找到收件人斐恩。即使双方从未见面，也能凭正在进行的委托打听此人的行踪。
 3. 切换到「已认识的角色」，选择阿兰，查看主角持有的金币和费用，点「查询行踪」。默认每次收取 10 G。点击「地图定位」查看当时所在的城镇或路段。
-4. 在旅店等待数周，打开「委托日志」中的「人物档案」，对照获取日期和距今时间。若阿兰已离开原地，档案仍然保留上次得知的位置。可以再次付费查询，也可以在旅途中到达她所在的城镇并与她交谈。
-5. 另开一局，在送信期限内前往白橡镇，交信后返回报告。委托结案后，专属于这份委托的角色会从「任务相关角色」移除，见过面的收件人仍在熟人名册中。
+4. 先手动存档，再到旅店等待 21 天，观察情报如何过时。**等待这么久会让送信委托过期。** 打开「委托日志」中的「人物档案」，对照获取日期和距今时间。旧报告仍显示阿兰在溪桥村。再次付费查询，可看到她正在从蕨坳镇前往榆溪村的路上，准备返回故乡。
+5. 读取刚才的手动存档，在送信期限内前往白橡镇，交信后返回报告。委托结案后，专属于这份委托的角色会从「任务相关角色」移除，斐恩仍在熟人名册中。
 
 经典世界的溪桥村、白橡镇、赤杉镇等地设有情报所。新随机世界的起点、各地区中心和城市也有这项设施。关闭动态世界模拟后仍可查询，缺少国籍等资料时显示「不详」。
 
@@ -73,7 +81,15 @@ Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts`
 3. 每张卡片列出一位持有人的姓名、职业、状态、持有总数、最后已知位置和情报日期。「背包」显示随身携带的数量，实际接触到本人时可尝试偷窃。「已装备」显示穿戴中的数量，无法偷取。每页最多六人，用「上一页」「下一页」翻页。点击「地图定位」查看当时的城镇或路段。
 4. 「近期记录」可免费回看最近查询的五种物品。再次付费查询同一种物品会替换该物品的旧记录。此后即使物品转手、换装、人物移动、通缉状态变化、人物离世或亲自见面，旧报告仍保留查询时的信息。查出陌生人不会获得其他个人资料，也不会使对方进入熟人名册。
 
-想查看旅途中的持有人，可开启经典世界，种子填 `42`，启用世界模拟。在溪桥村旅店等待七天，到情报所查询「武器 → 短剑」。阿尔德伦正从白橡镇前往浅川镇。再等七天后打开旧报告，地图依然标出原来的道路。再次付费查询可以查看后来的行踪。
+### 查询示例
+
+居民创建时各自获得装备和背包物品。查询结果取自个人实际财物，即使职业相同，换个种子也可能查到不同的物品。前两项查询用上文的设置重新开局。
+
+- **稀有装备。** 开局先不等待，查询「防具 → 铜镜法盾」。露娜和梅莉拉各装备了一面，报告都显示「背包 ×0」「已装备 ×1」。
+- **在途持有人。** 在溪桥村旅店等待七天，查询「武器 → 驿路短刀」。阿尔德伦装备着一把，正从白橡镇前往浅川镇。再等七天后打开旧报告，地图依然标出原来的道路。再次付费查询，可以看到他正在浅川镇工作。
+- **物品转手。** 另用种子 `7` 按[偷窃示例](npc-interactions.md#zh-cn)的步骤操作。第一次偷窃前先查询「消耗品 → 余火晾果」。偷窃成功后重看旧报告，托温仍有两份晾果。再次付费查询，持有量才会变成一份。
+
+查询会读取居民实际保存的装备和背包，包括后续补充的新居民。打开情报所不会补充任何人的物品。读取 v0.8.0 之前的旧档会保留原有财物和物品情报，结果可能与上面的新开局示例不同。
 
 ## 消息来源与时效
 

@@ -10,6 +10,7 @@ import { abstractCrime, adjustAlignment, adjustReputation, canUseBlackMarket, ch
 import { houseCommand, initializeLifespans, loseCompanion, registerInteraction } from '../systems/life'
 import { buryFallenCompanion, carryFallenCompanion, recoverFallenEstate } from '../systems/party-estates'
 import { awardLoot, goldShareText, lootAwardText, shareGold } from '../systems/party-rewards'
+import { recruitmentCost } from '../systems/recruitment'
 import { countryAt, initializePolitics, runFactionAction } from '../systems/politics'
 import { claimCaptureLoot, takeCaptureAssets } from '../systems/quest-capture'
 import { claimBounty, initializeBounties } from '../systems/bounties'
@@ -33,13 +34,13 @@ import { skillLearningError } from './skill-learning'
 import { advanceTime, refillMarkets } from './time'
 import { trainingPlan } from './training'
 import { stealthTrainingQuote } from '../systems/stealth'
-import { initialResidentInventory } from '../systems/population'
+import { generateResident } from '../systems/resident-generation'
 import { worldNode, worldResidents } from '../world/access'
 import { generateWorld } from '../world/generation'
-import { randomStream, streamSeed } from '../world/generation-rng'
+import { streamSeed } from '../world/generation-rng'
 import { DEFAULT_INITIAL_CHAOS, validInitialChaos } from '../world/initial-chaos'
 import type { WorldSize } from '../world/world-types'
-import type { Actor, Command, Facility, GameState, HistoryEvent, ID, NPC, Region } from './types'
+import type { Actor, Command, Facility, GameState, HistoryEvent, ID, Region } from './types'
 
 export { advanceTime }
 
@@ -90,7 +91,6 @@ export function newGame(options: CreateOptions): GameState {
   if (world) state.world = useChaos ? { ...world, initialChaos } : world
   else if (options.worldMode === 'random') state.settings.worldFallback = true
   seedResidents(state)
-  for (const npc of Object.values(state.npcs)) npc.inventory = initialResidentInventory(state, npc)
   initializeLifespans(state)
   if (options.dynamicWorld !== undefined || options.worldMode !== undefined) {
     state.settings.dynamicWorld = options.dynamicWorld ?? true
@@ -114,18 +114,12 @@ export function newGame(options: CreateOptions): GameState {
 
 function seedResidents(state: GameState) {
   for (const template of Object.values(worldResidents(state))) {
-    const roll = state.world ? randomStream(streamSeed(state.world.streamSeeds.residents, template.id)) : () => random(state)
-    const age = 20 + Math.floor(roll() * 32)
-    const gold = 25 + Math.floor(roll() * 41)
-    if (state.npcs[template.id]) continue
-    const base = makeActor(template.id, template.name, template.origin, template.gender, '旅人', age)
-    base.birthHour += state.worldHour
-    const npc: NPC = {
-      ...base, ...template, spells: [...new Set([...base.spells, ...(template.spells ?? [])])],
-      personality: [...template.personality], status: 'alive', affinity: 0, nodeId: template.homeNodeId,
-      gold, memory: [], relationships: {},
+    // Preserve the classic adventure/quest RNG position formerly used by age and gold.
+    if (!state.world) {
+      random(state)
+      random(state)
     }
-    state.npcs[npc.id] = npc
+    if (!state.npcs[template.id]) state.npcs[template.id] = generateResident(state, template)
   }
 }
 
@@ -324,7 +318,7 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
       if (state.partyIds.length >= BALANCE.party.maxActors - 1) return '队伍已经满员。'
       if (questReservesNpc(state, npcId)) return `${npc.name}正在等候委托交接。`
       if (npc.personality.includes('正直') && state.alignment < -25) return `${npc.name}拒绝了你的邀请。`
-      const fee = npc.affinity >= BALANCE.party.recruitAffinity ? 0 : BALANCE.party.recruitGold
+      const fee = recruitmentCost(npc)
       if (state.gold < fee) return `招募费用为 ${fee} G。`
       state.gold -= fee
       npc.status = 'party'

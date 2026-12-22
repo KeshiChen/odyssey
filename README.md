@@ -20,6 +20,7 @@ To build from source, use Node.js 18 or later. The dependency versions are pinne
 npm ci
 npm run dev
 npm test
+npm run audit:residents
 npm run build
 npm run preview
 ```
@@ -35,6 +36,16 @@ The development and preview servers both use port 3000. Stop the development ser
 - **Make an arrest.** Targets fight with their own stats, equipment, and skills. Defeating a target captures them alive and transfers their gold and equipment to the party. If your bags are full, return to the arrest location and claim the remaining equipment through the Quest Log.
 - **Explore a dungeon.** Move with the arrow keys, WASD, or the touch controls. Use E, Space, or **Interact** (互动) for mechanisms and stairs. Choose **Observe** (观察) to read a description of what you can see. The field log records the results of interactions. Near a trap, the most capable party member can attempt to disarm it. Agility, intelligence, and the **Trap Disarm** skill (机关拆解) taught at training halls affect the chance of success. The character earns XP and potential on success. Failure triggers the trap.
 - **Explore the lower floors.** Moss Stone Cave (苔石洞), Ringing Iron Mine (鸣铁旧矿), and Starfall Pit (星陨深坑) have 4, 5, and 6 floors respectively. Deeper floors bring stronger groups. Even familiar enemies have higher stats and yield greater rewards. Existing saves retain boss and quest locations on earlier floors. Ordinary supply chests refill 14 days after opening.
+
+## Individual residents and recruitment (v0.8.0)
+
+Residents can share a profession and still differ in strengths, techniques, spells, stealth, trap training, equipment and savings. A trained fighter may carry little gold. A shopkeeper may keep an heirloom in a backpack. The protagonist keeps the chosen background’s starting stats.
+
+- Try Classic World seed `7`. Open **Tavern → Travelers and companions → View attributes and hiring conditions** (酒馆 → 旅人和同伴 → 查看属性与招募条件). Aran has 13 agility, level 2 stealth and a 46 G fee. With seed `42` she costs 25 G.
+- Fees reflect current abilities and belongings. At affinity 10 the invitation is free. Companions retain ownership of their money, equipment and bags. Dismissing and rehiring someone never refills their bag.
+- The **Information Agency** distinguishes worn items from carried goods. Only backpack items are eligible for theft. A purchased report stays dated until you query again.
+- The changes apply to new worlds and replacement residents. Save format 5 stays unchanged. Existing residents retain their current stats, abilities, gold, inventory and worn gear. Their next hiring quote uses those values.
+- [Generation rules and audit of 14,350 residents](docs/resident-generation.md) · [Recruitment and stealth walkthrough](docs/npc-interactions.md)
 
 ## P4.2.2 NPC interactions, crime and bounties (v0.7.1)
 
@@ -141,6 +152,7 @@ The online and offline versions use separate browser storage. Transfer a save be
 npm ci
 npm run dev
 npm test
+npm run audit:residents
 npm run build
 npm run preview
 ```
@@ -156,6 +168,16 @@ npm run preview
 - 拘捕对象使用本人属性、装备和技能，战败后被活捉，其金币和装备转交队伍。背包放不下的装备可在拘捕地点通过委托日志领取。
 - 迷宫可用方向键、WASD 或触屏按钮移动，按 E、空格或「互动」操作机关和楼梯。点「观察」可读到视野内的环境描述，互动结果记入现场记录。靠近陷阱后可让最擅长的队员尝试解除，敏捷、智力与训练所教授的「机关拆解」都会影响成功率。成功给操作者经验和潜能，失败触发陷阱。
 - 苔石洞、鸣铁旧矿和星陨深坑分别延伸至 4、5、6 层。越深的楼层有更强的敌群，同种敌人的属性与战斗收益也随楼层提高。既有楼层的首领和委托坐标可继续读档。普通补给箱每次开启后 14 天补货。
+
+## 居民个体差异与招募（v0.8.0）
+
+同职业的居民也有不同的长处、武技、法术、潜行等级、机关拆解能力、装备和积蓄。身手出众的旅人可能身无长物，普通店主也可能随身带着一件传家宝。主角仍按所选出身开局。
+
+- 新建经典世界，种子填 `7`。在「酒馆 → 旅人和同伴 → 查看属性与招募条件」中，阿兰有 13 点敏捷、2 级潜行，招募费为 46 G。用种子 `42` 开局时，她的报价是 25 G。
+- 招募按当前实力与财产计价，好感达到 10 可免费邀请。队友保留自己的金币、装备与背包，解除同行再招募也不会补回已用掉的财物。
+- 情报所区分穿戴物品和背包物品。只可偷取背包物品，已购情报保留查询当时的记录，复查后更新。
+- 新世界和后续补充的新居民使用个体生成规则。存档格式仍为 5，旧居民的能力、装备、背包和金币照原样保留，下次招募时按现状报价。
+- [生成规则与 14,350 人统计](docs/resident-generation.md#zh-cn) · [招募与潜行试玩指南](docs/npc-interactions.md#zh-cn)
 
 ## P4.2.2 居民互动、犯罪与悬赏（v0.7.1）
 

@@ -79,9 +79,11 @@ describe('途经城镇的居民互动', () => {
     const companion = state.partyIds[0]
     expect(menu(state, companion)).toBe('')
     expect(dispatch(state, { type: 'NPC_ACTION', action: 'assault', npcId: companion }).ok).toBe(false)
+    state.npcs[civilian].inventory = { amber_resin: 1 }
     state.rngState = 1
     const theft = play(state, { type: 'NPC_ACTION', action: 'theft', npcId: civilian, itemId: 'amber_resin' })
     expect(theft.inventory.amber_resin).toBe(1)
+    expect(theft.npcs[civilian].inventory?.amber_resin).toBeUndefined()
     expect(theft.travel).toEqual(state.travel)
     const killed = play(theft, { type: 'NPC_ACTION', action: 'assassinate', npcId: civilian })
     expect(killed.npcs[civilian].alive).toBe(false)

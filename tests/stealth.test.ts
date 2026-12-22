@@ -31,6 +31,8 @@ function roundtrip(state: GameState) {
 describe('潜行人选与检定', () => {
   it('用双方有效敏捷和潜行等级计算，反复预览不修改随机数或物品', () => {
     const state = game()
+    state.npcs[target].stats.AGI = 9
+    state.npcs[target].inventory = { potion: 1 }
     const before = structuredClone(state)
     for (let i = 0; i < 5; i++) {
       expect(stealthPreview(state, target, 'theft')).toEqual({ actorId: 'player', chance: 54 })
@@ -57,6 +59,11 @@ describe('潜行人选与检定', () => {
     state = play(state, { type: 'RECRUIT', npcId: 'home_aran' })
     const tovin = state.npcs.home_tovin
     const aran = state.npcs.home_aran
+    // With a 5-point agility gap, two stealth levels give an exact tie.
+    tovin.stats.AGI = 11
+    aran.stats.AGI = 16
+    tovin.stealthLevel = 0
+    aran.stealthLevel = 0
     const best = () => stealthPreview(state, target, 'theft')?.actorId
     expect(best()).toBe(aran.id)
     tovin.stealthLevel = 3
@@ -96,6 +103,7 @@ describe('潜行课程与兼容性', () => {
     const hero = state.player
     hero.potential = 100
     const actor = state.npcs.home_aran
+    actor.stealthLevel = 0
     actor.potential = 100
     actor.gold = 100
     const course = { type: 'LEARN_STEALTH', actorId: actor.id } as const
@@ -165,6 +173,7 @@ describe('真实居民随身物品', () => {
   it('排除已装备、绑定、任务、无效和零数量物品，同类备用物品只转移一件', () => {
     const state = game()
     const npc = state.npcs[target]
+    npc.equipment = { mainHand: 'staff' }
     npc.inventory = { parcel: 1, relic: 1, prism_signet: 1, unknown: 1, potion: 0, staff: 2 }
     expect(theftItems(state, target)).toEqual([['staff', 2]])
     expect(theftError(state, target, 'cloth')).toBeDefined()

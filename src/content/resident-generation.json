@@ -1,0 +1,26 @@
+{
+  "aptitude": [
+    { "tier": "below", "weight": 150, "min": 70, "max": 89 },
+    { "tier": "average", "weight": 500, "min": 90, "max": 109 },
+    { "tier": "excellent", "weight": 250, "min": 110, "max": 129 },
+    { "tier": "exceptional", "weight": 80, "min": 130, "max": 159 },
+    { "tier": "genius", "weight": 18, "min": 160, "max": 199 },
+    { "tier": "legendary", "weight": 2, "min": 200, "max": 250 }
+  ],
+  "wealth": [
+    { "tier": "poor", "weight": 20, "min": 20, "max": 50 },
+    { "tier": "ordinary", "weight": 50, "min": 50, "max": 150 },
+    { "tier": "wealthy", "weight": 23, "min": 150, "max": 400 },
+    { "tier": "rich", "weight": 6, "min": 400, "max": 1000 },
+    { "tier": "extreme", "weight": 1, "min": 1000, "max": 2500 }
+  ],
+  "statRoll": { "min": 82, "max": 118 },
+  "ageBands": [
+    { "minAge": 40, "physical": 0.96, "mental": 1.05 },
+    { "minAge": 25, "physical": 1, "mental": 1 },
+    { "minAge": 0, "physical": 1.04, "mental": 0.97 }
+  ],
+  "merchantRoles": ["商人", "商贩", "商贾", "店主", "行商", "海商", "摊主", "铺主", "商账", "掌柜", "定价", "验货"],
+  "goldBase": { "warrior": 42, "ranger": 35, "mage": 50, "priest": 38, "scholar": 32, "merchant": 60 },
+  "goldCap": 450
+}

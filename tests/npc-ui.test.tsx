@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { BALANCE, ITEMS, SKILLS } from '../src/content/catalog'
+import { recruitmentCost } from '../src/systems/recruitment'
+import { ITEMS, SKILLS } from '../src/content/catalog'
 import { classicStarterId, starterGold } from '../src/content/bounties.json'
 import { dispatch, newGame } from '../src/core/game'
 import { derived } from '../src/core/shared'
@@ -56,10 +57,10 @@ describe('居民互动界面', () => {
     Object.assign(npc, { hp: 23, mp: 8, sp: 5, spells: ['spark'], skills: ['quick_combo'], stealthLevel: 3 })
     const before = structuredClone(state)
     const stats = derived(npc)
-    const html = renderToStaticMarkup(<RecruitPreview npc={npc} fee={BALANCE.party.recruitGold} reason="等候委托交接" />)
+    const html = renderToStaticMarkup(<RecruitPreview npc={npc} reason="等候委托交接" />)
     for (const value of [`23 / ${stats.maxHP}`, `8 / ${stats.maxMP}`, `5 / ${stats.maxSP}`,
       '力量', '敏捷', '智力', '精神', SKILLS.spark.name, SKILLS.quick_combo.name, '潜行 3 级',
-      `招募费用 ${BALANCE.party.recruitGold} G`, '等候委托交接']) expect(html).toContain(value)
+      `招募费用 ${recruitmentCost(npc)} G`, '等候委托交接']) expect(html).toContain(value)
     expect(state).toEqual(before)
   })
 

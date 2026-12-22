@@ -35,7 +35,7 @@ This example adds a celadon cup to the shop in Tidegate City (潮门城).
 | `items` | Define prices, descriptions, equipment stats, quality, slots, requirements, stack limits and effects. Use `towns` and `stock` to specify which towns carry an item and how many units they stock. Each listed town must have a shop. |
 | `enemies` | Define combat stats, behavior weights, morale, skills, boss phases and `loot`. Each drop specifies an item ID, a probability from 0 to 1 and an optional quantity. |
 | `skills` | Define costs, cooldowns, targets and effects for spells or physical skills. Use `availableAt` to specify which towns teach the skill. |
-| `npcs` | Define names, hometowns, backgrounds, personalities, preferences and dialogue. Use existing IDs for hometowns, backgrounds, gifts and spells. |
+| `npcs` | Define names, hometowns, backgrounds, personalities, preferences and dialogue. Use existing IDs for hometowns, backgrounds, gifts and spells. Optional partial `stats` and `equipment` fix selected values for a named character. See [resident generation](resident-generation.md). |
 | `dungeons` | An object keyed by dungeon node ID. Each value is an array of floors. Each floor includes `name` and `rows`, plus an optional `boss` ID. |
 
 Each dungeon floor must be at least 12×12 tiles with rows of equal width. Every walkable tile must be reachable from `<`. Every floor except the last also needs a `>`. Use a paired `K` and `D` for a key and a locked door, and `^` for a trap. Each random tile `?` must border a fixed walkable tile. A floor with a `boss` needs one `B`. Mark tiles with `H` or `Q` to make them eligible for procedurally generated hunts or treasure hunts respectively. An `E` draws enemies from the floor's encounter table.
@@ -85,7 +85,7 @@ IDs must be unique across the entire catalog within each record type. Build erro
 | `items` | 定义价格、描述、装备属性、品质、槽位、需求、堆叠上限和效果。商店库存用 `towns` 和 `stock` 指向带商店设施的城镇。 |
 | `enemies` | 定义战斗属性、行为权重、士气、技能、首领阶段和 `loot`。掉落以物品 ID、0–1 概率和可选数量描述。 |
 | `skills` | 定义法术或物理技能的消耗、冷却、目标和实际效果。可用 `availableAt` 指定教学城镇。 |
-| `npcs` | 定义姓名、家乡、出身、性格、偏好和台词。家乡、出身、礼物、法术使用现有 ID。 |
+| `npcs` | 定义姓名、家乡、出身、性格、偏好和台词。家乡、出身、礼物、法术使用现有 ID。可用可选的 `stats` 和 `equipment` 固定指定属性及装备槽，见[居民生成](resident-generation.md#zh-cn)。 |
 | `dungeons` | 以地下城节点 ID 为键的楼层数组，每层包含 `name` 和 `rows`。可用 `boss` 指定首领 ID。 |
 
 每层地下城至少 12×12，所有行等宽。从 `<` 出发要能到达所有可行走地块，非末层还需一个 `>`。一组 `K` 和 `D` 分别表示钥匙与锁门，`^` 表示陷阱。随机地块 `?` 要与固定可走地块相邻。指定 `boss` 的楼层放置一个 `B`。楼层中的 `H` 与 `Q` 分别让该处进入程序化讨伐和寻宝的候选池，`E` 从该楼层的生态遭遇表选择敌人。

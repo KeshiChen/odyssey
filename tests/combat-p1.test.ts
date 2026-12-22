@@ -46,6 +46,9 @@ describe('P1 战斗策略', () => {
     const initial = start()
     const member = Object.values(initial.npcs).find(npc => npc.recruitable && npc.nodeId === 'home')!
     const recruited = apply(initial, { type: 'RECRUIT', npcId: member.id })
+    // Isolate the basic attack. A generated defensive technique can consume the first turn.
+    recruited.npcs[member.id].skills = []
+    recruited.npcs[member.id].spells = []
     const state = apply(recruited, { type: 'SET_AUTO_BATTLE', npcId: member.id, enabled: true })
     startCombat(state, ['bandit'], { type: 'story', storyId: 'test' })
     const combat = state.combat!

@@ -24,6 +24,7 @@ describe('独立的队友财物', () => {
     const state = recruit()
     const initialWallet = personalGold(state, COMPANION)
     const originalBag = personalInventory(state, COMPANION)
+    const originalWeapon = state.npcs[COMPANION].equipment.mainHand!
     const initialAffinity = state.npcs[COMPANION].affinity
     state.inventory.road_sabre = 1
     expect(dispatch(state, { type: 'EQUIP_ITEM', actorId: COMPANION, itemId: 'road_sabre' }).ok).toBe(false)
@@ -43,10 +44,10 @@ describe('独立的队友财物', () => {
     expect(next.inventory.road_sabre).toBeUndefined()
     next = play(next, { type: 'EQUIP_ITEM', actorId: COMPANION, itemId: 'road_sabre' })
     expect(next.npcs[COMPANION].equipment.mainHand).toBe('road_sabre')
-    expect(personalInventory(next, COMPANION)).toEqual({ ...originalBag, sword: 1 })
-    expect(next.inventory.sword).toBeUndefined()
+    expect(personalInventory(next, COMPANION)).toEqual({ ...originalBag, [originalWeapon]: 1 })
+    expect(next.inventory[originalWeapon]).toBeUndefined()
     next = play(next, { type: 'UNEQUIP_ITEM', actorId: COMPANION, slot: 'mainHand' })
-    expect(personalInventory(next, COMPANION)).toEqual({ ...originalBag, sword: 1, road_sabre: 1 })
+    expect(personalInventory(next, COMPANION)).toEqual({ ...originalBag, [originalWeapon]: 1, road_sabre: 1 })
     expect(next.inventory.road_sabre).toBeUndefined()
   })
 
@@ -106,6 +107,7 @@ describe('独立的队友财物', () => {
     const state = recruit()
     const asset = { kind: 'item', itemId: 'trail_bread', quantity: 1 } as const
     const command = { type: 'REQUEST_PARTY_PROPERTY', npcId: COMPANION, asset } as const
+    const carried = personalInventory(state, COMPANION)[asset.itemId] ?? 0
     expect(addPersonalItem(state, COMPANION, asset.itemId)).toBe(true)
     state.inventory.potion = BALANCE.economy.capacity
     const before = structuredClone(state)
@@ -116,7 +118,7 @@ describe('独立的队友财物', () => {
     expect(dispatch(state, command)).toEqual({ ok: false, error: expect.stringContaining('上限') })
     delete state.inventory[asset.itemId]
     const dismissed = play(state, { type: 'DISMISS', npcId: COMPANION })
-    expect(personalInventory(dismissed, COMPANION)[asset.itemId]).toBe(1)
+    expect(personalInventory(dismissed, COMPANION)[asset.itemId]).toBe(carried + 1)
     expect(dispatch(dismissed, command)).toEqual({ ok: false, error: expect.stringContaining('队友') })
   })
 })

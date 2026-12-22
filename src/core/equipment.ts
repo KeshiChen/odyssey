@@ -1,14 +1,13 @@
+import { itemSlot } from './item-slot'
 import { BALANCE, ITEMS } from '../content/catalog'
 import { addPersonalItem, clampEquipmentResources, personalBagLoad, personalInventory, removePersonalItem } from './party-property'
 import { derived, log, registerRelic, STAT_NAME } from './shared'
 import type { Actor, GameState, Item, Slot, Stats } from './types'
 
+export { itemSlot }
+
 export const EQUIPMENT_SLOTS: Record<Slot, string> = {
   mainHand: '主手', offHand: '副手', head: '头部', body: '身体', hands: '手部', feet: '脚部', accessory: '饰品',
-}
-
-export function itemSlot(item: Item): Slot | undefined {
-  return item.slot ?? ({ weapon: 'mainHand', armor: 'body', accessory: 'accessory' } as const)[item.type as 'weapon' | 'armor' | 'accessory']
 }
 
 export function statRequirementError(actor: Actor, requirements?: Partial<Stats>) {

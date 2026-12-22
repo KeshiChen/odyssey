@@ -59,12 +59,6 @@
     "maxChance": 95,
     "training": { "maxLevel": 10, "gold": 20, "goldStep": 5, "potential": 5, "potentialStep": 1, "hours": 24 }
   },
-  "residentSupplies": {
-    "minQuantity": 1,
-    "maxQuantity": 3,
-    "extraChance": 0.4,
-    "goods": ["herb", "grain", "salt", "wolf_hide", "river_flax", "amber_resin", "blue_ore", "pearl_glass"]
-  },
   "party": {
     "maxActors": 4,
     "recruitGold": 15,

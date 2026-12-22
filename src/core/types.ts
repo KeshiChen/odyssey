@@ -110,6 +110,7 @@ export interface NPC extends Actor {
 export interface NpcTemplate {
   id: ID; name: string; gender: string; homeNodeId: ID; origin: ID; role: string; recruitable: boolean
   personality: Personality[]; alignment: number; preferredItem: ID; dialogue: string; spells?: ID[]
+  stats?: Partial<Stats>; equipment?: Actor['equipment']
 }
 export type QuestType = 'delivery' | 'purchase' | 'hunt' | 'retrieve' | 'escort' | 'contraband' |
   'find_person' | 'collect_debt' | 'capture' | 'rescue' | 'theft' | 'kidnapping' | 'assassination'

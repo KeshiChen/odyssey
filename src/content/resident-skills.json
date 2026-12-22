@@ -1,0 +1,60 @@
+{
+  "slotChances": [0.72, 0.24, 0.04, 0],
+  "aptitudeBonus": 0.5,
+  "crossChance": 0.06,
+  "crossPool": {
+    "quick_combo": 3, "brace": 3, "battle_focus": 2, "feint": 2,
+    "spark": 3, "heal": 3, "ward": 2, "frost_bolt": 2
+  },
+  "extraStealthLevels": [0.4, 0.15, 0.05],
+  "professions": {
+    "warrior": {
+      "stealth": 0.08, "trap": 0.06,
+      "pool": {
+        "heavy_strike": 9, "armor_split": 7, "sweeping_arc": 5, "brace": 7,
+        "riposte": 6, "provoke": 4, "spear_thrust": 8, "crush_strike": 8,
+        "shield_bash": 8, "axe_rend": 8, "hammer_quake": 4, "sand_taunt": 3
+      }
+    },
+    "ranger": {
+      "stealth": 0.54, "trap": 0.46,
+      "pool": {
+        "quick_combo": 7, "disarm": 5, "blood_cut": 4, "feint": 4,
+        "duelist_step": 4, "dagger_flurry": 8, "quick_shot": 10,
+        "volley": 6, "longshot": 7, "pinning_arrow": 7, "summon_wolf": 2
+      }
+    },
+    "mage": {
+      "stealth": 0.1, "trap": 0.12,
+      "pool": {
+        "spark": 8, "ice": 8, "firebolt": 8, "flame_lash": 6,
+        "frost_bolt": 7, "root_snare": 4, "storm_spear": 5, "chain_flash": 3,
+        "ember_wave": 3, "glacier_ring": 3, "rime_armor": 4, "ward": 4,
+        "summon_wisp": 3, "shadow_bind": 3
+      }
+    },
+    "priest": {
+      "stealth": 0.04, "trap": 0.05,
+      "pool": {
+        "heal": 9, "ward": 9, "clear_water": 6, "renewal": 7, "holy_ray": 6,
+        "dawn_chorus": 4, "oath_barrier": 4, "vital_surge": 5, "summon_guardian": 3,
+        "field_mend": 3, "staff_sweep": 2
+      }
+    },
+    "scholar": {
+      "stealth": 0.12, "trap": 0.24,
+      "pool": {
+        "spark": 6, "ice": 4, "heal": 5, "ward": 4, "venom_seed": 4,
+        "root_snare": 4, "mind_well": 5, "night_branch": 3, "summon_wisp": 3,
+        "field_mend": 4, "staff_sweep": 2
+      }
+    },
+    "merchant": {
+      "stealth": 0.21, "trap": 0.14,
+      "pool": {
+        "brace": 6, "feint": 5, "field_mend": 5, "battle_focus": 4,
+        "disarm": 3, "heal": 3, "ward": 2
+      }
+    }
+  }
+}

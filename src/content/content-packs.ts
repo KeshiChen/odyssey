@@ -1,4 +1,6 @@
-import type { Edge, EffectDef, Enemy, ID, Item, NpcTemplate, SkillDef, WorldNode } from '../core/types'
+import { itemSlot } from '../core/item-slot'
+import balance from './balance.json'
+import type { Edge, EffectDef, Enemy, ID, Item, NpcTemplate, SkillDef, Stat, WorldNode } from '../core/types'
 
 export interface RegionDefinition {
   id: ID
@@ -334,7 +336,7 @@ function readNpc(value: unknown, path: string): NpcTemplate {
   const data = object(value, path)
   whitelist(data, path, [
     'id', 'name', 'gender', 'homeNodeId', 'origin', 'role', 'recruitable', 'personality', 'alignment',
-    'preferredItem', 'dialogue', 'spells',
+    'preferredItem', 'dialogue', 'spells', 'stats', 'equipment',
   ])
   for (const key of ['id', 'homeNodeId', 'origin', 'preferredItem']) id(data[key], `${path}.${key}`)
   for (const key of ['name', 'gender', 'role', 'dialogue']) text(data[key], `${path}.${key}`)
@@ -343,6 +345,13 @@ function readNpc(value: unknown, path: string): NpcTemplate {
   const traits = uniqueStrings(data.personality, `${path}.personality`, (entry, at) => option(entry, personalities, at))
   requireContent(traits.length === 2, path, '角色须有两种性格')
   if ('spells' in data) uniqueStrings(data.spells, `${path}.spells`, id)
+  if ('stats' in data) numericFields(data.stats, `${path}.stats`, stats,
+    (value, at) => integer(value, at, 1, balance.training.specialistCap))
+  if ('equipment' in data) {
+    const equipment = object(data.equipment, `${path}.equipment`)
+    whitelist(equipment, `${path}.equipment`, slots)
+    for (const [slot, item] of Object.entries(equipment)) id(item, `${path}.equipment.${slot}`)
+  }
   return data as unknown as NpcTemplate
 }
 
@@ -522,6 +531,22 @@ function validateReferences(catalog: ContentCatalog, references: ContentReferenc
     requireContent(origins.has(npc.origin), at, `未知出身 ${npc.origin}`)
     requireContent(items[npc.preferredItem] && items[npc.preferredItem].type !== 'quest', at, `未知或不可赠送的礼物 ${npc.preferredItem}`)
     for (const spell of npc.spells ?? []) requireContent(spells.has(spell) || skills[spell]?.kind === 'spell', at, `未知法术 ${spell}`)
+    if (npc.equipment || npc.stats) {
+      const origin = balance.origins.find(entry => entry.id === npc.origin)
+      const requirements = [...(origin?.spells ?? []), ...(npc.spells ?? [])].map(id => skills[id]?.requiredStats)
+      for (const [slot, key] of Object.entries(npc.equipment ?? {})) {
+        const item = items[key]
+        requireContent(item && !item.unique && item.rarity !== 'relic' && itemSlot(item) === slot, at, `无效的居民装备 ${key}`)
+        requireContent(!item.twoHanded || !npc.equipment?.offHand, at, '双手武器不能同时指定副手')
+        requirements.push(item.requirements)
+      }
+      for (const minimum of requirements) {
+        for (const [stat, value] of Object.entries(minimum ?? {})) {
+          requireContent((npc.stats?.[stat as Stat] ?? balance.training.specialistCap) >= value, at,
+            `指定属性 ${stat} 无法满足装备或法术要求`)
+        }
+      }
+    }
   }
   for (const [nodeId, floors] of Object.entries(dungeons)) {
     const at = source('dungeons', nodeId)

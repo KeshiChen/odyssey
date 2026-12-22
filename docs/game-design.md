@@ -8,7 +8,7 @@
 
 > **About this specification**
 >
-> The v1.1 design includes early balance values and planned features such as endgame crises. For the rules in v0.7.1, see the [player guide](../README.md), [NPC interactions](npc-interactions.md) and [warfare documentation](warfare.md).
+> The v1.1 design includes early balance values and planned features such as endgame crises. For the rules in v0.8.0, see the [player guide](../README.md), [individual residents](resident-generation.md), [NPC interactions](npc-interactions.md) and [warfare documentation](warfare.md).
 
 [Vision](#en-2) · [World](#en-3) · [Characters](#en-5) · [Quests](#en-7) · [Dungeons](#en-8) · [Combat](#en-9) · [Relationships](#en-10) · [Economy](#en-12) · [Architecture](#en-15) · [Testing](#en-17) · [Expansions](#en-19) · [References](#en-a)
 
@@ -564,7 +564,7 @@ The verification date was 2026-12-09. The review cross-checked the official desi
 
 > **文档范围**
 >
-> v1.1 设计稿保留了早期平衡参数和终局危机等规划内容。v0.7.1 的实际玩法请参阅[游戏指南](../README.md#zh-cn)、[居民互动](npc-interactions.md#zh-cn)和[战争系统说明](warfare.md#zh-cn)。
+> v1.1 设计稿保留了早期平衡参数和终局危机等规划内容。v0.8.0 的实际玩法请参阅[游戏指南](../README.md#zh-cn)、[居民生成](resident-generation.md#zh-cn)、[居民互动](npc-interactions.md#zh-cn)和[战争系统说明](warfare.md#zh-cn)。
 
 [产品愿景](#zh-cn-2) · [世界地图](#zh-cn-3) · [角色成长](#zh-cn-5) · [委托](#zh-cn-7) · [地下城](#zh-cn-8) · [战斗](#zh-cn-9) · [人际关系](#zh-cn-10) · [经济](#zh-cn-12) · [软件架构](#zh-cn-15) · [验收测试](#zh-cn-17) · [后续扩展](#zh-cn-19) · [参考资料](#zh-cn-a)
 

@@ -1,7 +1,7 @@
-import { BALANCE, ITEMS, ORIGINS } from '../content/catalog'
+import { BALANCE } from '../content/catalog'
 import { worldNode, worldResidents } from '../world/access'
-import { integerRoll, pick, randomStream, streamSeed } from '../world/generation-rng'
-import { calendar, derived, initializeActorArsenal, log, npcQuestLocks } from '../core/shared'
+import { generateResident } from './resident-generation'
+import { calendar, log, npcQuestLocks } from '../core/shared'
 import type { GameState, ID, NPC, NpcTemplate } from '../core/types'
 import { LIFE_RULES } from './life'
 
@@ -11,25 +11,6 @@ const settlerId = /^settler\/\d+\/([^/]+)$/
 const firstSyllables = '安艾奥贝博黛朵恩斐芙加卡凯莱蕾莉洛玛梅奈诺欧瑞萨索塔托维伊尤'
 const middleSyllables = '阿安奥白波丹德尔法菲加佳卡克兰莱利莉罗洛米纳尼帕瑞莎瓦亚伊泽'
 const lastSyllables = '安贝达德迪多恩尔法芙格迦可拉兰莱乐丽琳伦玛娜南斯塔特温雅伊泽'
-
-// Only run at creation, never when opening a menu or loading a resident's save.
-export function initialResidentInventory(state: GameState, npc: NPC): Record<ID, number> {
-  const { minQuantity, maxQuantity, goods, extraChance } = BALANCE.residentSupplies
-  const roll = randomStream(streamSeed(state.world?.streamSeeds.residents ?? state.seed, `supplies/${npc.id}`))
-  const ordinary = (id: ID) => {
-    const item = ITEMS[id]
-    return item && !item.unique && !item.tags?.includes('bound') && item.sellable !== false &&
-      !item.rarity && ['consumable', 'trade', 'material'].includes(item.type)
-  }
-  const pool = goods.filter(ordinary)
-  const first = ordinary(npc.preferredItem) ? npc.preferredItem : pick(pool, roll)
-  if (!first) return {}
-  const quantity = integerRoll(roll, minQuantity, maxQuantity)
-  const inventory = { [first]: Math.min(quantity, BALANCE.economy.capacity, ITEMS[first].stackLimit ?? Infinity) }
-  const extras = pool.filter(id => id !== first)
-  if (extras.length && inventory[first] < BALANCE.economy.capacity && roll() < extraChance) inventory[pick(extras, roll)] = 1
-  return inventory
-}
 
 function sample(seed: number, key: string, choices: number) {
   let hash = (2166136261 ^ seed) >>> 0
@@ -53,27 +34,18 @@ function chooseName(seed: number, id: ID, template: NpcTemplate, taken: Set<stri
 }
 
 function makeSettler(state: GameState, id: ID, template: NpcTemplate, takenNames: Set<string>): NPC {
-  const origin = ORIGINS[template.origin]
-  const birthHour = state.worldHour - (20 + sample(state.seed, `${id}/年龄`, 15)) * yearHours -
-    sample(state.seed, `${id}/生辰`, daysPerYear) * hoursPerDay
+  const seed = state.world?.streamSeeds.residents ?? state.seed
+  const birthHour = state.worldHour - (20 + sample(seed, `${id}/年龄`, 15)) * yearHours -
+    sample(seed, `${id}/生辰`, daysPerYear) * hoursPerDay
   const { minYears, maxYears } = LIFE_RULES.lifespan
-  const lifetimeDays = minYears * daysPerYear + sample(state.seed, `${id}/寿命`, (maxYears - minYears + 1) * daysPerYear)
+  const lifetimeDays = minYears * daysPerYear + sample(seed, `${id}/寿命`, (maxYears - minYears + 1) * daysPerYear)
   const home = worldNode(state, template.homeNodeId)
-  const npc: NPC = {
-    ...template, id, name: chooseName(state.seed, id, template, takenNames), appearance: '旅人', birthHour,
-    lifespanHour: birthHour + lifetimeDays * hoursPerDay, stats: { ...origin.stats }, hp: 0, mp: 0,
-    fatigue: 0, lifetimeXP: 0, potential: 0, alive: true,
-    equipment: { mainHand: origin.weapon, body: BALANCE.start.armor },
-    spells: [...new Set([...origin.spells, ...(template.spells ?? [])])], personality: [...template.personality],
-    affinity: 0, gold: 25 + sample(state.seed, `${id}/钱袋`, 41), status: 'alive', nodeId: home.id,
-    activity: { kind: 'work' }, memory: [], relationships: {},
+  const npc = generateResident(state, template, {
+    id, name: chooseName(seed, id, template, takenNames), birthHour,
     dialogue: `我在${home.name}做${template.role}。赶路累了可以先去歇脚，明早再往前走。`,
-  }
-  const { maxHP, maxMP } = derived(npc)
-  npc.hp = maxHP
-  npc.mp = maxMP
-  initializeActorArsenal(npc)
-  npc.inventory = initialResidentInventory(state, npc)
+  })
+  npc.lifespanHour = birthHour + lifetimeDays * hoursPerDay
+  npc.activity = { kind: 'work' }
   return npc
 }
 

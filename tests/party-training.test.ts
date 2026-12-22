@@ -47,6 +47,7 @@ describe('同步训练与个人学费', () => {
 
   it('手动训练队友只收他的学费，单人机关课程不扣主角的钱', () => {
     const { state, first, second } = trainingGroup()
+    state.npcs[first].trapTraining = false
     const primary = trainingPlan(state, first, 'AGI').primary
     const trained = apply(state, { type: 'TRAIN_STAT', actorId: first, stat: 'AGI' })
     expect(trained.player.stats).toEqual(state.player.stats)

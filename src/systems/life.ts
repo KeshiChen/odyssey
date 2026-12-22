@@ -238,8 +238,10 @@ function reduceWithAge(state: GameState, actor: Actor) {
   if (age === dayBefore || age < firstDecline) return
 
   const decrease = age >= fasterDecline ? 2 : 1
-  actor.stats.STR = Math.max(minimumStat, actor.stats.STR - decrease)
-  actor.stats.AGI = Math.max(minimumStat, actor.stats.AGI - decrease)
+  // A resident may start below the aging floor. A birthday must never raise a stat.
+  for (const stat of ['STR', 'AGI'] as const) {
+    if (actor.stats[stat] > minimumStat) actor.stats[stat] = Math.max(minimumStat, actor.stats[stat] - decrease)
+  }
   const max = derived(actor)
   actor.hp = Math.min(actor.hp, max.maxHP)
   actor.mp = Math.min(actor.mp, max.maxMP)

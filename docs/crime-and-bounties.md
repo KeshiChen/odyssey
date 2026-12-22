@@ -1,15 +1,17 @@
 <a name="en"></a>
 
-# P4.2.2 Crime, town fines, and bounties
+# Crime, town fines, and bounties · v0.8.0
 
 **English** · [简体中文](#zh-cn)
 
 ## Collect a bounty without accepting a quest
 
-1. Start a Classic World (经典世界). At the square (广场) in Creekbridge Village (溪桥村), look for Bren (布伦). His name appears in red with the **Wanted** (通缉) marker. The village offers 150 G for his death. If you wait before visiting, he may travel.
-2. Review his warrant before confirming **Assault** (袭击) or **Assassination** (暗杀). The party fights a wanted target without guard intervention or a new assault fine. A successful assassination skips combat. A failed attempt starts the same fight as an assault.
+1. Start a new Classic World (经典世界) with seed `7`, world simulation enabled and a warrior (战士). Go directly to the square (广场) in Creekbridge Village (溪桥村). Look for Bren (布伦). His name appears in red with the **Wanted** (通缉) marker. The village offers 150 G for his death. If you wait before visiting, he may travel.
+2. Check the warrant and choose **Assassination** (暗杀). With the protagonist alone, the preview shows **27%**. The first attempt succeeds on this seed if you follow these steps. A failed attempt starts the same fight as **Assault** (袭击). A wanted target fights without guards or a new assault fine.
 3. If the party kills him, open **Quest Log → Active → Unclaimed bounties** (委托日志 → 进行中 → 待领取赏金). The notice gives the original authority, town, date, and amount. **Locate Creekbridge Village** (定位溪桥村) opens the map at the paying town, even if Bren died elsewhere.
-4. At the issuing town, open **Tavern → Quest board** (酒馆 → 委托公告) and choose **Collect bounty** (领取赏金). Payment happens once. The living party members present at collection split it under the usual quest reward rules. A change of government leaves the paying town and original authority on the warrant intact.
+4. At the issuing town, open **Tavern → Quest board** (酒馆 → 委托公告) and choose **Collect bounty** (领取赏金). In this example the protagonist still has 120 G after the kill and 270 G after collection. Payment happens once. The living party members present at collection split it under the usual quest reward rules. A change of government leaves the paying town and original authority on the warrant intact.
+
+To try combat instead, start over with the same settings and choose **Assault**. Bren starts with 105 HP, 50 MP, 55 SP and a short bow (芦渡短弓). Each encounter uses the resident’s actual stats, skills and equipment. Another seed can change his abilities and belongings. The opening warrant still pays 150 G. [Recruitment fees](npc-interactions.md) and the value of a resident’s possessions do not set the bounty.
 
 An [Information Agency report](information-agency.md) records the wanted status at the time of consultation. Check the current interaction confirmation before acting on an old report.
 
@@ -48,16 +50,18 @@ The next generation keeps the world’s warrants, outstanding bounty claims, and
 
 <a name="zh-cn"></a>
 
-# P4.2.2 犯罪、城镇罚款与悬赏
+# 犯罪、城镇罚款与悬赏 · v0.8.0
 
 [English](#en) · **简体中文**
 
 ## 不接委托也能领取赏金
 
-1. 新建经典世界，在溪桥村的「广场」找到布伦。红色姓名旁有「通缉」标记，溪桥村悬赏 150 G。如果先等待一段时间，布伦可能已经出门。
-2. 在确认「袭击」或「暗杀」前查看通缉状态。袭击通缉对象时，卫兵不会参战，也不会新增袭击罚款。暗杀成功可直接击杀目标，失败则转为同样的袭击战斗。
+1. 新建经典世界，种子填 `7`，选择战士出身，启用世界模拟。直接前往溪桥村的「广场」找到布伦。红色姓名旁有「通缉」标记，溪桥村悬赏 150 G。如果先等待一段时间，布伦可能已经出门。
+2. 核对通缉状态后选择「暗杀」。主角独自行动时预览显示 **27%**，按上述顺序操作，第一次检定就会成功。若检定失败，则转为「袭击」战斗。袭击通缉对象时，卫兵不会参战，也不会新增袭击罚款。
 3. 队伍击杀布伦后，打开「委托日志 → 进行中 → 待领取赏金」，查看签发机关、城镇、击杀日期与金额。即使布伦在别处身亡，「定位溪桥村」也会在地图上标出发放赏金的城镇。
-4. 回到签发城镇，在「酒馆 → 委托公告」选择「领取赏金」。每笔只能领取一次，按委托报酬规则由领取时在队的存活正式成员均分。领土易主后，原签发机关和领取地点保持不变。
+4. 回到签发城镇，在「酒馆 → 委托公告」选择「领取赏金」。本例中主角击杀布伦后仍有 120 G，领赏后才增至 270 G。每笔只能领取一次，按委托报酬规则由领取时在队的存活正式成员均分。领土易主后，原签发机关和领取地点保持不变。
+
+想试试正面交战，可用相同设置重新开局，改选「袭击」。本局布伦有 105 点生命、50 点灵力、55 点体力，装备芦渡短弓。战斗沿用居民本人的实际属性、技能与装备。换个种子，布伦的能力和身家可能改变，但开局悬赏仍是 150 G。[招募费](npc-interactions.md#zh-cn)和个人财产价值都不决定赏金。
 
 [情报所的报告](information-agency.md#zh-cn)保留查询时的通缉状态。旧情报可能已经过时，行动前请核对确认窗口里的当前状态。
 

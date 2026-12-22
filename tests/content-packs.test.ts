@@ -52,6 +52,23 @@ function merge(...data: unknown[]) {
 }
 
 describe('可扩展内容包', () => {
+  it('允许指定居民属性和装备，拒绝非法部位、遗物、双手冲突及未满足的属性要求', () => {
+    const first = (base.npcs as { id: string }[])[0]
+    const blade = { ...basicItem, id: 'blade', type: 'weapon', requirements: { STR: 13 }, twoHanded: true }
+    const shield = { ...basicItem, id: 'shield', type: 'armor', slot: 'offHand' }
+    const pack = (stats: object, equipment: object, unique = false) => merge({
+      id: 'story', formatVersion: 1, items: [{ ...blade, unique }, shield],
+      npcs: [{ ...first, id: 'guest', stats, equipment }],
+    })
+    const fixed = { mainHand: 'blade' }
+    expect(pack({ STR: 13 }, fixed).npcs.guest).toMatchObject({ stats: { STR: 13 }, equipment: fixed })
+    expect(() => pack({ STR: 12 }, fixed)).toThrow(/指定属性/)
+    expect(() => pack({ STR: 81 }, fixed)).toThrow(/stats/)
+    expect(() => pack({}, { offHand: 'blade' })).toThrow(/居民装备/)
+    expect(() => pack({}, fixed, true)).toThrow(/居民装备/)
+    expect(() => pack({}, { ...fixed, offHand: 'shield' })).toThrow(/双手武器/)
+  })
+
   it('按来源合并正式荒原内容，并连接到完整地图', () => {
     expect(PACKS.map(pack => pack.id)).toEqual(expect.arrayContaining(['southern-dungeons', 'southern-wastes']))
     expect(Object.values(NODES).filter(node => node.kind === 'town')).toHaveLength(24)

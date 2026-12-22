@@ -16,6 +16,7 @@ import { actorIdentity, countryAt } from '../systems/politics';
 import { LIFE_RULES } from '../systems/life';
 import { fallenCompanionEstates } from '../systems/party-estates';
 import { rewardParticipants } from '../systems/party-rewards';
+import { recruitmentCost } from '../systems/recruitment';
 import { canDeliverQuest, offeredQuests, questDestination, questDurationHours, questObjectiveAction, questReservesNpc, questTypeLabel } from '../systems/quests';
 import { getLifeRumor } from '../systems/stories';
 import { Housing } from './Housing';
@@ -411,8 +412,12 @@ function ActorVitals({ actor, attributes, arsenal }: { actor: Actor; attributes:
   </>;
 }
 
-export function RecruitPreview({ npc, fee, reason }: { npc: NPC; fee: number; reason?: string }) {
+export function RecruitPreview({ npc, fee = recruitmentCost(npc), reason }: { npc: NPC; fee?: number; reason?: string }) {
   const skillNames = (ids: string[]) => ids.flatMap(id => SKILLS[id] ? [SKILLS[id].name] : []).join('、') || '无';
+  const equipment = SLOTS.flatMap(slot => {
+    const id = npc.equipment[slot];
+    return id ? [`${SLOT_NAMES[slot]}·${ITEMS[id].name}`] : [];
+  });
   return <details className="npc-inspect">
     <summary>查看属性与招募条件</summary>
     <div className="facility-stack">
@@ -420,7 +425,9 @@ export function RecruitPreview({ npc, fee, reason }: { npc: NPC; fee: number; re
       <p className="facility-meta">武技 · {skillNames(npc.skills ?? [])}</p>
       <p className="facility-meta">法术 · {skillNames(npc.spells)}</p>
       <p className="facility-meta">潜行 {npc.stealthLevel ?? 0} 级{npc.trapTraining && ' · 机关拆解'}</p>
+      <p className="facility-meta">装备 · {equipment.join('、') || '无'}</p>
       <p className="facility-meta">招募费用 {fee} G · 好感达到 {BALANCE.party.recruitAffinity} 可免费邀请</p>
+      <p className="facility-meta">招募费根据实力和身家而定。同行后，金币、装备和背包物品仍归本人。</p>
       <p className="facility-meta">队伍需有空位，且此人未被委托占用。{npc.personality.includes('正直') && '主角善恶须达到 −25。'}</p>
       {reason && <p className="facility-meta">暂不可招募 · {reason}</p>}
     </div>
@@ -433,11 +440,12 @@ function Persona({ npc, state, send, confirm, allowRecruit, allowGift }: Pick<Pa
   allowGift?: boolean;
 }) {
   const day = Math.floor(state.worldHour / 24);
-  const recruitPrice = npc.affinity >= BALANCE.party.recruitAffinity ? 0 : BALANCE.party.recruitGold;
+  const inParty = npc.status === 'party';
+  const showRecruit = allowRecruit && npc.recruitable && !inParty;
+  const recruitPrice = showRecruit ? recruitmentCost(npc) : 0;
   const opposed = npc.personality.includes('正直') && state.alignment < -25;
   const recruitReason = opposed ? '拒绝与你同行' : questReservesNpc(state, npc.id) ? '等候委托交接' :
     state.partyIds.length >= BALANCE.party.maxActors - 1 ? '队伍已满' : state.gold < recruitPrice ? '资金不足' : undefined;
-  const inParty = npc.status === 'party';
   const identity = actorIdentity(state, npc.id);
   const citizenship = identity && state.politics?.countries[identity.citizenshipId];
   const culture = identity && state.politics?.cultures[identity.cultureId];
@@ -449,7 +457,7 @@ function Persona({ npc, state, send, confirm, allowRecruit, allowGift }: Pick<Pa
       </div>
       <p className="facility-meta">性别 {npc.gender} · {npc.role} · {npc.personality.join(' / ')}</p>
       {citizenship && culture && <p className="facility-meta">{culture.name} · {citizenship.name}公民</p>}
-      {allowRecruit && npc.recruitable && !inParty && <RecruitPreview npc={npc} fee={recruitPrice} reason={recruitReason} />}
+      {showRecruit && <RecruitPreview npc={npc} fee={recruitPrice} reason={recruitReason} />}
       {npc.lastTalkDay === day && npc.dialogue && <p className="facility-copy">「{npc.dialogue}」</p>}
       <div className="facility-actions">
         <Action
@@ -459,7 +467,7 @@ function Persona({ npc, state, send, confirm, allowRecruit, allowGift }: Pick<Pa
         >
           交谈 · {duration(BALANCE.time.talk)}
         </Action>
-        {allowRecruit && npc.recruitable && !inParty && (
+        {showRecruit && (
           <Action tone="primary" reason={recruitReason} onClick={() => send({ type: 'RECRUIT', npcId: npc.id })}>
             {recruitPrice ? `招募 · ${recruitPrice} G` : '邀请同行'}
           </Action>
