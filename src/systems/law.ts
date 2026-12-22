@@ -97,6 +97,7 @@ export function clearWanted(state: GameState, region: Region, nodeId = state.loc
 export function recordViolation(
   state: GameState, region: Region, wanted: number, cause: string,
   nodeId = state.location.nodeId, caseId?: ID, incidentSeverity = wanted, discovered = wanted > 0,
+  location: 'town' | 'road' = 'town',
 ) {
   const scope = jurisdictionAt(state, region, nodeId);
   const { wanted: scores, lastWanted } = ledger(state, scope);
@@ -110,7 +111,7 @@ export function recordViolation(
       id, actorId: state.player.id, nodeId, countryId: scope.id, hour: state.worldHour,
       severity: clamp(Math.max(incidentSeverity, wanted), 0, 100), reason: cause, discovered,
     };
-    if (!prior) recordTownCrime(state, nodeId, cases[id].severity / 10, id);
+    if (!prior && location === 'town') recordTownCrime(state, nodeId, cases[id].severity / 10, id);
     if (wanted <= 0) return;
   } else {
     if (discovered && wanted <= 0) return; // Locally billed crimes do not reset the regional clock.
@@ -121,6 +122,17 @@ export function recordViolation(
   adjustWanted(state, scope, wanted);
   const label = scope.country ? scope.name : '当地';
   log(state, 'CrimeDiscovered', `${cause}，${label}通缉升至 ${scores[scope.id]}。`, [nodeId]).locationId = nodeId;
+}
+
+// The nearest endpoint determines the current legal authority only. An assault
+// on the open road neither bills that town nor reduces its local security.
+export function recordRoadAssault(state: GameState, nodeId: ID, targetId: ID, eventId: ID) {
+  const { region } = worldNode(state, nodeId);
+  const { assaultReputationLoss, assaultSeverity } = BALANCE.townJustice;
+  adjustReputation(state, region, -assaultReputationLoss);
+  adjustCountryReputation(state, nodeId, -assaultReputationLoss);
+  recordViolation(state, region, assaultSeverity, `在路上袭击${state.npcs[targetId].name}`,
+    nodeId, eventId, assaultSeverity, true, 'road');
 }
 
 function scopeFine(state: GameState, scope: Jurisdiction) {

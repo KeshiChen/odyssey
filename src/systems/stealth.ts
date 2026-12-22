@@ -4,6 +4,7 @@ import { questGuests } from '../core/quest-guests'
 import { clamp, isNpcDetained, npcIsLocal, party } from '../core/shared'
 import type { Actor, GameState, ID } from '../core/types'
 import { itemIntelAvailable } from './item-intelligence'
+import { isRoadContact } from './road-encounters'
 
 const rules = BALANCE.stealth
 
@@ -52,8 +53,9 @@ export function stealthPreview(state: GameState, npcId: ID, action: keyof typeof
 
 export function theftItems(state: GameState, npcId: ID): [ID, number][] {
   const npc = state.npcs[npcId]
-  if (npc?.status !== 'alive' || npc.id !== npcId || npcId === state.player.id || npc.hp <= 0 ||
-      !npcIsLocal(state, npc) || state.partyIds.includes(npcId) || questGuests(state).includes(npc)) return []
+  if (!npc || npc.id !== npcId || npcId === state.player.id || npc.hp <= 0 ||
+      state.partyIds.includes(npcId) || questGuests(state).includes(npc)) return []
+  if (!(npc.status === 'alive' && npcIsLocal(state, npc)) && !isRoadContact(state, npcId)) return []
   return Object.entries(npc.inventory ?? {}).filter(([id, quantity]) =>
     Number.isSafeInteger(quantity) && quantity > 0 && itemIntelAvailable(state, id))
 }

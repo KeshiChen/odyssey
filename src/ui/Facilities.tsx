@@ -6,7 +6,7 @@ import { activeQuest, dateText, deadlineConflicts, derived, durationText as dura
 import { itemPrice, marketTraders } from '../core/economy';
 import { EQUIPMENT_SLOTS as SLOT_NAMES, equipmentError, equipmentPreview, fieldItemError, fieldItemGains, itemSlot, unequipError } from '../core/equipment';
 import { canHelpStranger } from '../core/game';
-import { personalBagLoad, personalGold, personalInventory, propertyTransferQuote } from '../core/party-property';
+import { personalBagLoad, personalGold, personalInventory, personalItemError, propertyTransferQuote } from '../core/party-property';
 import { questGuests } from '../core/quest-guests';
 import { skillLearningError, teachableSkills } from '../core/skill-learning';
 import { preferredTrainingStat, trainingPlan } from '../core/training';
@@ -14,6 +14,7 @@ import { BALANCE, ITEMS, ORIGINS, SKILLS } from '../content/catalog';
 import { canUseBlackMarket, crimeCooldown, fineCost, wantedAt } from '../systems/law';
 import { actorIdentity, countryAt } from '../systems/politics';
 import { LIFE_RULES } from '../systems/life';
+import { isSearchableItem } from '../systems/item-intelligence';
 import { fallenCompanionEstates } from '../systems/party-estates';
 import { rewardParticipants } from '../systems/party-rewards';
 import { recruitmentCost } from '../systems/recruitment';
@@ -369,11 +370,13 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
 }
 
 function GiftChooser({ npc, state, send }: Pick<PanelProps, 'state' | 'send'> & { npc: NPC }) {
-  const gifts = bagEntries(state).filter(({ item }) => item.type !== 'quest' && !item.unique);
+  const road = state.travel?.meeting?.npcId === npc.id;
+  const gifts = bagEntries(state).filter(({ item }) => item.type !== 'quest' && !item.unique && (!road || isSearchableItem(item.id)));
   const [choice, setChoice] = useState('');
   const current = gifts.find(({ item }) => item.id === choice) ?? gifts[0];
   const day = Math.floor(state.worldHour / 24);
-  const reason = npc.lastGiftDay === day ? '今日已送过礼物' : !current ? '背包无物品' : undefined;
+  const reason = npc.lastGiftDay === day ? '今日已送过礼物' : !current ? '没有可赠送的物品' :
+    road ? personalItemError(state, npc.id, current.item.id, 1, true) : undefined;
   return (
     <div className="facility-actions">
       {gifts.length > 0 && (
@@ -388,7 +391,7 @@ function GiftChooser({ npc, state, send }: Pick<PanelProps, 'state' | 'send'> & 
           if (current) send({ type: 'GIFT', npcId: npc.id, itemId: current.item.id });
         }}
       >
-        赠送礼物
+        {road ? `赠送物品 · ${duration(BALANCE.time.talk)}` : '赠送礼物'}
       </Action>
     </div>
   );
@@ -412,32 +415,38 @@ function ActorVitals({ actor, attributes, arsenal }: { actor: Actor; attributes:
   </>;
 }
 
-export function RecruitPreview({ npc, fee = recruitmentCost(npc), reason }: { npc: NPC; fee?: number; reason?: string }) {
+export function RecruitPreview({ npc, fee = recruitmentCost(npc), reason, inspectOnly = false }: {
+  npc: NPC; fee?: number; reason?: string; inspectOnly?: boolean;
+}) {
   const skillNames = (ids: string[]) => ids.flatMap(id => SKILLS[id] ? [SKILLS[id].name] : []).join('、') || '无';
   const equipment = SLOTS.flatMap(slot => {
     const id = npc.equipment[slot];
     return id ? [`${SLOT_NAMES[slot]}·${ITEMS[id].name}`] : [];
   });
   return <details className="npc-inspect">
-    <summary>查看属性与招募条件</summary>
+    <summary>{inspectOnly ? '查看详情' : npc.status === 'travel' ? '查看详情与招募条件' : '查看属性与招募条件'}</summary>
     <div className="facility-stack">
       <ActorVitals actor={npc} attributes={derived(npc)} arsenal />
       <p className="facility-meta">武技 · {skillNames(npc.skills ?? [])}</p>
       <p className="facility-meta">法术 · {skillNames(npc.spells)}</p>
       <p className="facility-meta">潜行 {npc.stealthLevel ?? 0} 级{npc.trapTraining && ' · 机关拆解'}</p>
       <p className="facility-meta">装备 · {equipment.join('、') || '无'}</p>
-      <p className="facility-meta">招募费用 {fee} G · 好感达到 {BALANCE.party.recruitAffinity} 可免费邀请</p>
-      <p className="facility-meta">招募费根据实力和身家而定。同行后，金币、装备和背包物品仍归本人。</p>
-      <p className="facility-meta">队伍需有空位，且此人未被委托占用。{npc.personality.includes('正直') && '主角善恶须达到 −25。'}</p>
-      {reason && <p className="facility-meta">暂不可招募 · {reason}</p>}
+      {!inspectOnly && <>
+        <p className="facility-meta">招募费用 {fee} G · 好感达到 {BALANCE.party.recruitAffinity} 可免费邀请</p>
+        <p className="facility-meta">招募费根据实力和身家而定。同行后，金币、装备和背包物品仍归本人。</p>
+        <p className="facility-meta">队伍需有空位，且此人未被委托占用。{npc.personality.includes('正直') && '主角善恶须达到 −25。'}</p>
+        {reason && <p className="facility-meta">暂不可招募 · {reason}</p>}
+      </>}
     </div>
   </details>;
 }
 
-function Persona({ npc, state, send, confirm, allowRecruit, allowGift }: Pick<PanelProps, 'state' | 'send' | 'confirm'> & {
+export function Persona({ npc, state, send, confirm, allowRecruit, allowGift, journey, readOnly }: Pick<PanelProps, 'state' | 'send' | 'confirm'> & {
   npc: NPC;
   allowRecruit?: boolean;
   allowGift?: boolean;
+  journey?: ReactNode;
+  readOnly?: boolean;
 }) {
   const day = Math.floor(state.worldHour / 24);
   const inParty = npc.status === 'party';
@@ -457,25 +466,28 @@ function Persona({ npc, state, send, confirm, allowRecruit, allowGift }: Pick<Pa
       </div>
       <p className="facility-meta">性别 {npc.gender} · {npc.role} · {npc.personality.join(' / ')}</p>
       {citizenship && culture && <p className="facility-meta">{culture.name} · {citizenship.name}公民</p>}
-      {showRecruit && <RecruitPreview npc={npc} fee={recruitPrice} reason={recruitReason} />}
-      {npc.lastTalkDay === day && npc.dialogue && <p className="facility-copy">「{npc.dialogue}」</p>}
-      <div className="facility-actions">
-        <Action
-          tone="quiet"
-          reason={npc.lastTalkDay === day ? '今日已交谈' : undefined}
-          onClick={() => send({ type: 'TALK', npcId: npc.id })}
-        >
-          交谈 · {duration(BALANCE.time.talk)}
-        </Action>
-        {showRecruit && (
-          <Action tone="primary" reason={recruitReason} onClick={() => send({ type: 'RECRUIT', npcId: npc.id })}>
-            {recruitPrice ? `招募 · ${recruitPrice} G` : '邀请同行'}
+      {journey}
+      {(journey || showRecruit) && <RecruitPreview npc={npc} fee={recruitPrice} reason={recruitReason} inspectOnly={!showRecruit} />}
+      {!readOnly && <>
+        {npc.lastTalkDay === day && npc.dialogue && <p className="facility-copy">「{npc.dialogue}」</p>}
+        <div className="facility-actions">
+          <Action
+            tone="quiet"
+            reason={npc.lastTalkDay === day ? '今日已交谈' : undefined}
+            onClick={() => send({ type: 'TALK', npcId: npc.id })}
+          >
+            交谈 · {duration(BALANCE.time.talk)}
           </Action>
-        )}
-        {allowRecruit && inParty && <Action tone="danger" onClick={() => send({ type: 'DISMISS', npcId: npc.id })}>解除同行</Action>}
-      </div>
-      {allowGift && <GiftChooser state={state} npc={npc} send={send} />}
-      {!inParty && <NpcActions npc={npc} state={state} send={send} confirm={confirm} />}
+          {showRecruit && (
+            <Action tone="primary" reason={recruitReason} onClick={() => send({ type: 'RECRUIT', npcId: npc.id })}>
+              {recruitPrice ? `招募 · ${recruitPrice} G` : '邀请同行'}
+            </Action>
+          )}
+          {allowRecruit && inParty && <Action tone="danger" onClick={() => send({ type: 'DISMISS', npcId: npc.id })}>解除同行</Action>}
+        </div>
+        {allowGift && <GiftChooser state={state} npc={npc} send={send} />}
+        {!inParty && <NpcActions npc={npc} state={state} send={send} confirm={confirm} />}
+      </>}
     </article>
   );
 }

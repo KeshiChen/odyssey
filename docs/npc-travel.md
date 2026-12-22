@@ -57,11 +57,11 @@ Scholars favor large cities, Information Agencies, and training facilities that 
 | `candidateLimit` | 8 | Maximum destinations scored in detail |
 | `historyLimit` | 10 | Recent travel events retained per resident |
 
-Travel history records only departures, arrivals, returns home, interruptions, reroutes, and cancellations. Each decision and crossing check uses current world conditions. The scheduler does not cache crossing permissions across days. The player character's intelligence table stores purchased reports separately.
+Travel history records departures, arrivals, returns home, interruptions, reroutes, cancellations, significant [road incidents and rescues](road-encounters.md). Each road has a midpoint check and, when needed, a delay deadline. These events use the existing schedule. Each decision and crossing check uses current world conditions. The scheduler does not cache crossing permissions across days. The player character's intelligence table stores purchased reports separately.
 
 Save schema version 5 remains in use. Existing journeys keep their path, progress, and next arrival time. When dynamic simulation first resolves that segment, it infers the travel purpose and full timetable. Save validation checks road connectivity, chronological order, conflicting character states, destinations, and history limits. Existing worlds retain their generation snapshot, politics, territory, wars, markets, and quests.
 
-Run `npm test` to check scheduling, decisions, population, intelligence, persistence, and existing gameplay. See the [ten-year simulation report](npc-simulation.md) for long-term tests and performance comparisons. In this release, trade and danger avoidance affect travel choices only. Merchandise circulation, permanent migration, roadside combat, and autonomous dungeon exploration remain outside the simulation.
+Run `npm test` to check scheduling, decisions, population, intelligence, persistence, and existing gameplay. See the [ten-year simulation report](npc-simulation.md) for long-term tests and performance comparisons. In this release, trade and danger avoidance affect travel choices only. Merchandise circulation, permanent migration and autonomous dungeon exploration remain outside the simulation.
 
 ---
 
@@ -122,8 +122,8 @@ Run `npm test` to check scheduling, decisions, population, intelligence, persist
 | `candidateLimit` | 8 | 参与详细评分的目标数上限 |
 | `historyLimit` | 10 | 每位居民保存的最近事件条数 |
 
-每次出发、抵达、返乡、中断、改道或取消才写入行程历史。新一轮决策与通行复核均读取当时的世界条件，不保留跨日的许可缓存。购买记录保存在主角的独立情报表中。
+行程历史记录出发、抵达、返乡、中断、改道、取消和重要的[道路险情与救援](road-encounters.md#zh-cn)。原有日程会在路段中点检定危险，需要时再处理延误到期。新一轮决策与通行复核均读取当时的世界条件，不保留跨日的许可缓存。购买记录保存在主角的独立情报表中。
 
 沿用存档架构版本 5。旧行程保留原路径、进度和下一段的到期时间，动态模拟首次结算该路段时再推断目的和完整时刻。存档校验会检查道路相连、时间顺序、人物身份冲突、目的地与历史上限。已有世界的生成快照、政治、领地、战争、市场和委托随原存档继续。
 
-运行 `npm test` 检查日程、决策、人口、情报、持久化以及原有玩法。长期测试与性能对照见[十年模拟报告](npc-simulation.md#zh-cn)。本版经商和避险只改变旅行选择，不模拟商品流转、永久迁移、路边战斗或自主地牢探索。
+运行 `npm test` 检查日程、决策、人口、情报、持久化以及原有玩法。长期测试与性能对照见[十年模拟报告](npc-simulation.md#zh-cn)。本版经商和避险只改变旅行选择，不模拟商品流转、永久迁移或自主地牢探索。

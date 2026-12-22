@@ -1,0 +1,27 @@
+{
+  "exposure": 0.55,
+  "riskCap": 0.45,
+  "purpose": {
+    "visit": 1, "explore": 1.08, "trade": 1.12, "seek_work": 1,
+    "return_home": 0.92, "avoid_danger": 0.8, "quest": 1.1
+  },
+  "weights": { "bandit": 37, "monster": 33, "war": 48, "accident": 12, "delay": 18 },
+  "enemies": {
+    "bandit": ["bandit"],
+    "war": ["bandit", "bandit"],
+    "monster": ["wolf"],
+    "regional": {
+      "river": ["river_jackal"], "north": ["ice_marten"], "west": ["bramble_boar"],
+      "coast": ["salt_crab"], "south": ["sand_scarab"]
+    }
+  },
+  "attackHours": 6,
+  "delayHours": { "min": 2, "max": 8 },
+  "avoid": { "base": 0.06, "speed": 0.006, "stealth": 0.04, "cap": 0.65 },
+  "escape": { "base": 0.05, "speed": 0.009, "stealth": 0.025, "cap": 0.6 },
+  "victory": { "base": 0.26, "power": 0.009, "skill": 1.5, "min": 0.08, "max": 0.94 },
+  "death": { "base": 0.004, "injury": 0.01, "cap": 0.012 },
+  "injuryPercent": { "min": 12, "max": 35 },
+  "retreatHealth": 0.25,
+  "robbery": { "chance": 0.55, "goldFraction": 0.16, "maxGold": 35, "itemChance": 0.5, "maxItems": 1 }
+}

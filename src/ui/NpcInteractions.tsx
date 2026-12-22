@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { BALANCE, ITEMS } from '../content/catalog'
-import { activeQuest, dateText } from '../core/shared'
+import { activeQuest, dateText, REGION_NAME } from '../core/shared'
 import type { Dispatch, GameState, ID, NPC, Quest } from '../core/types'
 import { activeBounty, bountyAuthority, claimableBounties } from '../systems/bounties'
 import { interactionError } from '../systems/npc-interactions'
+import { countryAt } from '../systems/politics'
 import { stealthPreview, theftError, theftItems } from '../systems/stealth'
 import { ASSAULT_FINE } from '../systems/town-fines'
 import { worldNode } from '../world/access'
@@ -30,8 +31,11 @@ export function NpcActions({ state, npc, send, confirm }: Props) {
   const items = browsing ? theftItems(state, npcId) : []
   const executor = (id: ID) => state.player.id === id ? state.player : state.npcs[id]
   const { min, max } = BALANCE.townJustice.guardResponse
+  const nodeId = state.travel?.meeting?.jurisdictionId
+  const jurisdiction = nodeId && (countryAt(state, nodeId)?.name ?? REGION_NAME[worldNode(state, nodeId).region])
   const combatRisk = bounty
     ? '只与通缉对象交战，卫兵不会参战，也不会产生袭击罚款。'
+    : jurisdiction ? `卫兵不会赶来，但${jurisdiction}的通缉值将增加 ${BALANCE.townJustice.assaultSeverity}。当地声望、善恶和好感都会下降。`
     : `立即记下本城重罪罚款 ${ASSAULT_FINE} G，将有 ${min}～${max} 名卫兵协助目标迎战，治安越好，增援通常越多。善恶、声望和好感都会下降。无论胜败，欠款结清前再次入城都会受到拦截。`
   const liveCapture = bounty && Object.values(state.quests).find(quest =>
     quest.targetNpcId === npcId && quest.templateId === 'capture' && quest.status === 'accepted')

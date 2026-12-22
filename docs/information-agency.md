@@ -1,6 +1,6 @@
 <a name="en"></a>
 
-# Information Agency, item holders and character records · v0.8.0
+# Information Agency, item holders and character records · v0.9.0
 
 **English** · [简体中文](#zh-cn)
 
@@ -31,6 +31,10 @@ Each resident receives their own gear and backpack at creation. Search results r
 
 Searches read saved equipment and backpack contents, including those of newly arrived replacement residents. Opening the agency never restocks anyone. Loading a pre-v0.8.0 save preserves that world's possessions and existing item reports, so the examples above may differ there.
 
+## Follow a reported road
+
+Choose either reported endpoint on the map to plan your approach. A character report, personal observation or holder report from the past seven days raises the chance of spotting that person on the same road from 55% to 95% if your paths actually cross. [Meeting a traveler](road-encounters.md) updates the character record. To check what they carry now, buy a fresh holder report.
+
 ## Sources and freshness
 
 | Source | What you can learn |
@@ -60,7 +64,7 @@ Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts`
 
 <a name="zh-cn"></a>
 
-# 情报所、物品持有人与人物档案 · v0.8.0
+# 情报所、物品持有人与人物档案 · v0.9.0
 
 [English](#en) · **简体中文**
 
@@ -90,6 +94,10 @@ Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts`
 - **物品转手。** 另用种子 `7` 按[偷窃示例](npc-interactions.md#zh-cn)的步骤操作。第一次偷窃前先查询「消耗品 → 余火晾果」。偷窃成功后重看旧报告，托温仍有两份晾果。再次付费查询，持有量才会变成一份。
 
 查询会读取居民实际保存的装备和背包，包括后续补充的新居民。打开情报所不会补充任何人的物品。读取 v0.8.0 之前的旧档会保留原有财物和物品情报，结果可能与上面的新开局示例不同。
+
+## 循线寻找旅人
+
+在地图上选择报告所示路段的任一端点规划路线。过去七天内的行踪、目击或物品持有人记录，能让同一段路上实际交会时的发现率从 55% 提高到 95%。[亲身遇见旅人](road-encounters.md#zh-cn)会刷新人物行踪。要核对当前持有物品，需重新查询。
 
 ## 消息来源与时效
 

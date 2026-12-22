@@ -115,6 +115,8 @@ describe('安全存档', () => {
     const initial = newGame({ name: '洛岚', origin: 'warrior', worldMode: 'random', worldSize: 'large', seed: 12 });
     let state = apply(initial, { type: 'TRAVEL_TO', nodeId: 'w-town-52' });
     for (let i = 0; i < 3; i++) state = apply(state, { type: 'CONTINUE_TRAVEL' });
+    expect(state.travel?.meeting).toMatchObject({ npcId: 'w-town-12-person-3', hour: 108 });
+    state = apply(state, { type: 'CONTINUE_TRAVEL' });
     expect(state.travel?.edgeIndex).toBe(4);
     expect(state.travel?.segments.at(-1)?.encounter.length).toBeGreaterThan(0);
     expect(saveGame('1', state, false, storage).ok).toBe(true);

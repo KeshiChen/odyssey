@@ -76,8 +76,10 @@ describe('自主出行与原有人物日程', () => {
       purpose: 'visit', originId: 'home', destinationId: 'ford', path: ['home', 'oak', 'ford'],
       departureHour: 0, edgeIndex: 0, arrivalHour: first, estimatedArrivalHour: last,
     })
+    expect(nextNpcBoundary(state)).toBe(first / 2)
+    advanceTime(state, first / 2)
     expect(nextNpcBoundary(state)).toBe(first)
-    advanceTime(state, first - 1)
+    advanceTime(state, first / 2 - 1)
     expect(npc.nodeId).toBe('home')
     expect(npcIsLocal(state, npc)).toBe(false)
     expect(dispatch(state, { type: 'RECRUIT', npcId: id }).ok).toBe(false)
@@ -190,8 +192,11 @@ describe('自主出行与原有人物日程', () => {
     const activity = structuredClone(npc.activity)
     const inherited = play(play(state, { type: 'RETIRE' }), { type: 'SUCCEED', childId: child.id })
     expect(inherited.worldHour).toBe(adulthoodHour(child))
-    expect(inherited.npcs[npc.id].activity).toEqual(activity)
-    expect(inherited.npcs[npc.id].travelHistory).toEqual(npc.travelHistory)
+    expect(inherited.npcs[npc.id].activity).toEqual({ ...activity, road: { checkedAt: inherited.worldHour, delay: 0 } })
+    expect(inherited.npcs[npc.id].travelHistory).toEqual([
+      ...npc.travelHistory!,
+      { ...npc.travelHistory![0], hour: inherited.worldHour, kind: 'incident', outcome: 'avoided' },
+    ])
     advanceTime(inherited, activity!.arrivalHour! - inherited.worldHour)
     expect(inherited.npcs[npc.id]).toMatchObject({ nodeId: 'oak', status: 'alive' })
   })

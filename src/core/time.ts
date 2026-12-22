@@ -1,6 +1,7 @@
 import { BALANCE, BLACK_MARKET, ITEMS } from '../content/catalog'
 import { expireQuests, nextQuestBoundary, onNpcDeath, refreshOffers } from '../systems/quests'
 import { nextLawBoundary, updateLaw } from '../systems/law'
+import { holdCrossing } from '../systems/road-encounters'
 import { advanceDescendants } from '../systems/dynasty'
 import { advanceAging, advanceNpcSchedules, nextNpcBoundary } from '../systems/life'
 import { ensurePoliticalIdentities, updatePoliticalResidence } from '../systems/politics'
@@ -31,16 +32,26 @@ export function refillMarkets(state: GameState, replenish = true) {
   }
 }
 
+// Travel must predict a crossing again after any scheduled event, including
+// a quest deadline that releases a resident to start the journey home.
+export function nextTimeBoundary(state: GameState) {
+  const day = BALANCE.time.hoursPerDay
+  let next = (Math.floor(state.worldHour / day) + 1) * day
+  for (const hour of [nextQuestBoundary(state), nextLawBoundary(state), nextNpcBoundary(state)]) {
+    if (hour !== undefined && hour > state.worldHour) next = Math.min(next, hour)
+  }
+  return next
+}
+
 export function advanceTime(state: GameState, hours: number, skipOfferRefresh = false) {
   if (!Number.isSafeInteger(hours) || hours <= 0 || state.ending) return
   const target = state.worldHour + hours
   const { hoursPerDay, daysPerYear } = BALANCE.time
   while (state.worldHour < target && !state.ending) {
     const midnight = (Math.floor(state.worldHour / hoursPerDay) + 1) * hoursPerDay
-    const boundaries = [nextQuestBoundary(state), nextLawBoundary(state), nextNpcBoundary(state)].filter(
-      (hour): hour is number => hour !== undefined && hour > state.worldHour,
-    )
-    state.worldHour = Math.min(target, midnight, ...boundaries)
+    const next = Math.min(target, nextTimeBoundary(state))
+    holdCrossing(state, next - state.worldHour)
+    state.worldHour = next
     expireQuests(state)
     if (state.worldHour === midnight) advanceWorldSimulation(state)
     advanceNpcSchedules(state)

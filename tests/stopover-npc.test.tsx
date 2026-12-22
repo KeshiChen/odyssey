@@ -22,6 +22,8 @@ function stopover() {
   state = play(state, { type: 'TRAVEL_TO', nodeId: destination })
   state = play(state, { type: 'RECRUIT', npcId: 'w-town-2-person-2' })
   for (let i = 0; i < 3; i++) state = play(state, { type: 'CONTINUE_TRAVEL' })
+  expect(state.travel?.meeting).toMatchObject({ npcId: 'w-town-12-person-3', hour: 108 })
+  state = play(state, { type: 'CONTINUE_TRAVEL' })
   expect(state.travel?.paused).toBe('town')
   expect(town(state).facilities).toContain('tavern')
   return play(state, { type: 'TALK', npcId: wanted })

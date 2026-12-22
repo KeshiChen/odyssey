@@ -6,6 +6,7 @@ import { clamp, derived, party, random } from '../core/shared'
 import type { Actor, BattleSource, Combat, CombatAction, EffectDef, GameState, ID, Item, SkillDef, Unit } from '../core/types'
 import { dungeonEnemyProfile } from './dungeon-depth'
 import { guardResponseSize } from './law'
+import { isRoadContact } from './road-encounters'
 import { applyEffects, battleSides, combatNote, finishStatusTurn, getStatus, hasApplicableEffects, living } from './effects'
 
 const STEP_SECONDS = BALANCE.combat.tickMs / 1000
@@ -66,12 +67,23 @@ export function startCombat(state: GameState, enemyIds: ID[], source: BattleSour
   const error = combatOpeningError(state)
   if (error) return error
   if (enemyIds.length < 1 || enemyIds.length > 4 || enemyIds.some(id => !ENEMIES[id])) return '敌人数据无效。'
+  if (source.type === 'roadRescue') {
+    const incident = state.npcs[source.npcId]?.activity?.road?.incident
+    if (!incident || incident.until <= state.worldHour || !isRoadContact(state, source.npcId, 'incident') ||
+        incident.enemies.length !== enemyIds.length || incident.enemies.some((enemy, index) => enemy !== enemyIds[index])) {
+      return '现在无法介入这场袭击。'
+    }
+  }
   const depth = (source.type === 'dungeon' || source.type === 'quest') && state.location.kind === 'dungeon' ? state.location.floor : undefined
   const useExpansion = expanded(state)
   const enemies = enemyIds.map((id, index) => creatureUnit(
     id, `enemy:${index}`, enemyIds.indexOf(id) === enemyIds.lastIndexOf(id) ? '' : ` ${index + 1}`, useExpansion, depth,
   ))
   deployCombat(state, enemies, source)
+  if (source.type === 'roadRescue') {
+    const guest = state.npcs[source.npcId]
+    state.combat!.allies.push({ ...actorUnit(guest, useExpansion), npcId: guest.id, questGuest: true, autoBattle: true })
+  }
 }
 
 // Guard deployments can exceed the regular four-creature encounter limit.
@@ -93,9 +105,14 @@ export function startNpcCombat(state: GameState, npcId: ID, source: BattleSource
   const npc = state.npcs[npcId]
   if (!npc?.alive || npc.hp <= 0 || npc.status === 'dead') return '这位居民已经无法交战。'
   if (state.partyIds.includes(npcId) || questGuests(state).some(guest => guest.id === npcId)) return '无法与同行的队员交战。'
+  if (source.type === 'assault' && (source.road || state.location.kind === 'travel')) {
+    const contact = state.travel?.meeting
+    if (!contact || !isRoadContact(state, npcId) || source.npcId !== npcId || source.road?.from !== contact.from ||
+        source.road.to !== contact.to || source.road.jurisdictionId !== contact.jurisdictionId) return '当前无法与这位旅人交战。'
+  }
   const enemy = { ...actorUnit(npc, expanded(state)), id: `enemy:npc:${npcId}`, npcId }
   const enemies: Unit[] = [enemy]
-  if (source.type === 'assault' && !source.wanted) {
+  if (source.type === 'assault' && !source.wanted && !source.road) {
     enemies.push(...guardUnits(state, guardResponseSize(state, state.location.nodeId)))
   }
   deployCombat(state, enemies, source)

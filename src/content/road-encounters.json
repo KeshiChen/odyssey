@@ -1,0 +1,8 @@
+{
+  "meetingChance": 0.55,
+  "reportedChance": 0.95,
+  "incidentChance": 1,
+  "reportHours": 168,
+  "rescueAffinity": 12,
+  "rescueReputation": 3
+}

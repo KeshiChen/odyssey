@@ -68,7 +68,8 @@ export interface Actor {
 }
 export type TravelPurpose = 'visit' | 'explore' | 'trade' | 'seek_work' | 'return_home' | 'avoid_danger' | 'quest'
 export interface NpcJourneyEvent {
-  kind: 'departure' | 'arrival' | 'return_home' | 'interrupted' | 'rerouted' | 'cancelled'
+  kind: 'departure' | 'arrival' | 'return_home' | 'interrupted' | 'rerouted' | 'cancelled' | 'incident' | 'rescued'
+  outcome?: 'avoided' | 'escaped' | 'victory' | 'injured' | 'robbed' | 'delayed' | 'killed'
   hour: number; nodeId: ID; destinationId: ID; purpose: TravelPurpose; departureHour: number
 }
 export type IntelCategory = 'known' | 'quest'
@@ -87,7 +88,12 @@ export interface NpcIntel extends IntelPin {
   purpose?: TravelPurpose; originId?: ID; destinationId?: ID
   estimatedArrivalHour?: number; deathHour?: number
 }
+export interface RoadIncident {
+  kind: 'bandit' | 'monster' | 'war'; enemies: ID[]; until: number
+}
 export interface NpcActivity {
+  delayHours?: number
+  road?: { checkedAt: number; delay: number; incident?: RoadIncident }
   kind: 'work' | 'travel' | 'rest' | 'quest'
   path?: ID[]; edgeIndex?: number; arrivalHour?: number
   purpose?: TravelPurpose; originId?: ID; destinationId?: ID; departureHour?: number
@@ -101,6 +107,7 @@ export interface NPC extends Actor {
   activity?: NpcActivity
   travelHistory?: NpcJourneyEvent[]
   travelCooldownUntil?: number
+  roadHours?: number
   interactionDays?: number[]
   courtship?: { interested: boolean; nextProposalHour?: number }
   inventory?: Record<ID, number>
@@ -135,8 +142,17 @@ export interface TownFine {
   }[]
 }
 export interface Segment { from: ID; to: ID; hours: number; elapsed: number; encounter: ID[]; resolved: boolean }
+export interface RoadMeeting {
+  id: ID; npcId: ID; from: ID; to: ID; jurisdictionId: ID; hour: number
+  playerElapsed: number; npcElapsed: number
+  kind: 'meeting' | 'incident' | 'resolved'; summary?: string
+}
 export interface Travel {
-  path: ID[]; edgeIndex: number; segments: Segment[]; paused: 'road' | 'town' | 'encounter' | 'guard' | 'escort'
+  meeting?: RoadMeeting
+  waiting?: RoadMeeting[]
+  metIds?: ID[]
+  turnBack?: 'retreat' | 'border'
+  path: ID[]; edgeIndex: number; segments: Segment[]; paused: 'road' | 'npc' | 'town' | 'encounter' | 'guard' | 'escort'
   returning?: boolean; escortIds?: ID[]; bypassGuard?: boolean
 }
 export interface Guard {
@@ -150,8 +166,8 @@ export interface DungeonProgress {
   bossLoot?: Record<ID, Record<ID, number>>
 }
 export type NpcAction = 'assault' | 'assassinate' | 'theft'
-export interface AssaultSource { type: 'assault'; npcId: ID; wanted: boolean; trigger: NpcAction }
-export type BattleSource = AssaultSource | { type: 'travel' } | { type: 'escort'; questId: ID } |
+export interface AssaultSource { type: 'assault'; npcId: ID; wanted: boolean; trigger: NpcAction; road?: { from: ID; to: ID; jurisdictionId: ID } }
+export type BattleSource = AssaultSource | { type: 'roadRescue'; npcId: ID } | { type: 'travel' } | { type: 'escort'; questId: ID } |
   { type: 'quest'; questId: ID } | { type: 'guard' } | { type: 'story'; storyId: ID } |
   { type: 'dungeon'; nodeId: ID; entityId: ID; from: { x: number; y: number }; questId?: ID }
 export type BattleOutcome = 'victory' | 'defeat' | 'escape' | 'negotiated' | 'surrender'
@@ -169,7 +185,7 @@ export interface Combat {
   allies: Unit[]; enemies: Unit[]; readyQueue: ID[]; source: BattleSource; log: string[]
   outcome?: BattleOutcome; settled: boolean
 }
-export interface HistoryEvent { id: ID; hour: number; type: string; subjectIds: ID[]; locationId: ID; text: string; reputation?: number[]; battleSource?: AssaultSource; fineGold?: number; bountyGold?: number }
+export interface HistoryEvent { id: ID; hour: number; type: string; subjectIds: ID[]; locationId: ID; text: string; reputation?: number[]; battleSource?: AssaultSource; onRoad?: boolean; fineGold?: number; bountyGold?: number }
 export interface House { purchasedHour: number; storage: Record<ID, number> }
 export interface Partner { npcId: ID; sinceHour: number; nodeId: ID; lastContactDay: number; neglectedAtDay?: number }
 export interface FallenCompanion { place: Location; carried?: boolean; buriedAt?: ID }
@@ -214,6 +230,7 @@ export interface GameState {
   itemIntel?: ItemIntel[]
 }
 export type Command =
+  | { type: 'ROAD_INTERVENTION'; npcId: ID; action: 'assist' | 'observe' | 'leave' }
   | { type: 'NPC_ACTION'; npcId: ID; action: NpcAction; itemId?: ID }
   | { type: 'CLAIM_BOUNTY'; bountyId: ID }
   | { type: 'QUERY_ITEM_INTEL'; itemId: ID }

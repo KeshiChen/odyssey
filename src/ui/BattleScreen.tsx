@@ -131,7 +131,9 @@ export function BattleScreen({ state, send }: Props) {
   const source = {
     escort: '护卫战', travel: '道路遭遇', dungeon: '地下城遭遇',
     quest: '委托交战', guard: '卫兵拦截', story: '人生事件',
-    assault: combat.source.type === 'assault' && combat.source.wanted ? '追讨悬赏' : '城镇袭击',
+    roadRescue: '路边救援',
+    assault: combat.source.type === 'assault' && combat.source.wanted ? '追讨悬赏'
+      : combat.source.type === 'assault' && combat.source.road ? '路上袭击' : '城镇袭击',
   }[combat.source.type]
 
   const guards = combat.source.type === 'guard' || combat.source.type === 'assault'
@@ -267,7 +269,7 @@ export function BattleScreen({ state, send }: Props) {
                 <button type="button" onClick={() => issue('escape')}>撤退 <small>{chance}%</small></button>
                 {negotiate !== undefined && <button type="button" onClick={() => issue('negotiate')}>交涉 <small>{Math.round(negotiate * 100)}%</small></button>}
                 {canSurrender(combat) && <button type="button" onClick={() => issue('surrender')}>
-                  投降 <small>{combat.source.type === 'guard' ? '拘押' : combat.source.type === 'assault' ? '罚款保留' : '最多 10 G'}</small>
+                  投降 <small>{combat.source.type === 'guard' ? '拘押' : combat.source.type === 'assault' ? (combat.source.wanted ? '放弃追讨' : combat.source.road ? '通缉保留' : '罚款保留') : '最多 10 G'}</small>
                 </button>}
               </div>
               {!!availableGroups.length && <>

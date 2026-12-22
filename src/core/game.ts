@@ -1,4 +1,8 @@
-import { purchaseItemIntel } from '../systems/item-intelligence'
+import { recordJourney } from '../systems/npc-routes'
+import { replaceVacancies } from '../systems/population'
+import { isRoadContact, resolveMeeting } from '../systems/road-encounters'
+import { finishIntervention, intervene } from '../systems/road-intervention'
+import { isSearchableItem, purchaseItemIntel } from '../systems/item-intelligence'
 import { actOnNpc, syncAssaultTarget } from '../systems/npc-interactions'
 import { observeNpc, purchaseNpcIntel } from '../systems/npc-intelligence'
 import { BALANCE, ENEMIES, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog'
@@ -11,7 +15,7 @@ import { houseCommand, initializeLifespans, loseCompanion, registerInteraction }
 import { buryFallenCompanion, carryFallenCompanion, recoverFallenEstate } from '../systems/party-estates'
 import { awardLoot, goldShareText, lootAwardText, shareGold } from '../systems/party-rewards'
 import { recruitmentCost } from '../systems/recruitment'
-import { countryAt, initializePolitics, runFactionAction } from '../systems/politics'
+import { countryAt, ensurePoliticalIdentities, initializePolitics, runFactionAction } from '../systems/politics'
 import { claimCaptureLoot, takeCaptureAssets } from '../systems/quest-capture'
 import { claimBounty, initializeBounties } from '../systems/bounties'
 import {
@@ -28,7 +32,7 @@ import {
 import { itemPrice, marketTraders, marketTransactionTax } from './economy'
 import { endLife } from './ending'
 import { changeEquipment, fieldItemError, fieldItemGains, itemSlot } from './equipment'
-import { addPersonalItem, personalGold, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
+import { addPersonalItem, personalGold, personalItemError, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
 import { questGuests } from './quest-guests'
 import { skillLearningError } from './skill-learning'
 import { advanceTime, refillMarkets } from './time'
@@ -280,7 +284,8 @@ function localNpc(state: GameState, npcId: ID) {
 
 function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RECRUIT' | 'DISMISS' | 'GIFT' }>) {
   const { npcId, type } = command
-  const npc = localNpc(state, npcId)
+  const roadside = isRoadContact(state, npcId)
+  const npc = roadside ? state.npcs[npcId] : localNpc(state, npcId)
   if (!npc) return '这位旅人现在不在此处。'
   const day = Math.floor(state.worldHour / 24)
   if (type === 'TALK' || type === 'GIFT') observeNpc(state, npcId)
@@ -292,7 +297,7 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
     log(state, 'Talked', `${npc.name}说：「${npc.dialogue}」`, [npcId])
     changeAffinity(state, npcId, 2, '交谈')
     registerInteraction(state, npcId, day)
-    onNpcInteraction(state, npcId)
+    if (!roadside) onNpcInteraction(state, npcId)
   } else if (type === 'GIFT') {
     if (npc.lastGiftDay === day) return '今天已经赠过礼了。'
     if (state.partyIds.includes(npc.id)) {
@@ -303,7 +308,13 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
       return
     }
     const item = ITEMS[command.itemId]
+    if (roadside) {
+      if (!isSearchableItem(command.itemId)) return '这件物品无法赠送。'
+      const error = personalItemError(state, npcId, command.itemId, 1, true)
+      if (error) return error
+    }
     if (!item || item.type === 'quest' || item.unique || !removeItem(state, item.id)) return '背包中没有可赠送的这件物品。'
+    if (roadside && !addPersonalItem(state, npcId, item.id, 1, true)) return '旅人无法收下这件物品。'
     npc.lastGiftDay = day
     advanceTime(state, BALANCE.time.talk)
     if (state.ending || !npc.alive) return
@@ -311,19 +322,25 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
     changeAffinity(state, npcId, npc.preferredItem === item.id ? 8 : 3, '收下礼物')
     registerInteraction(state, npcId, day)
   } else {
-    const error = requireFacility(state, 'tavern')
+    const error = roadside ? undefined : requireFacility(state, 'tavern')
     if (error) return error
     if (type === 'RECRUIT') {
-      if (!npc.recruitable || npc.status !== 'alive') return '这位旅人无法加入队伍。'
+      if (!npc.recruitable || npc.status !== (roadside ? 'travel' : 'alive')) return '这位旅人无法加入队伍。'
       if (state.partyIds.length >= BALANCE.party.maxActors - 1) return '队伍已经满员。'
       if (questReservesNpc(state, npcId)) return `${npc.name}正在等候委托交接。`
       if (npc.personality.includes('正直') && state.alignment < -25) return `${npc.name}拒绝了你的邀请。`
       const fee = recruitmentCost(npc)
       if (state.gold < fee) return `招募费用为 ${fee} G。`
       state.gold -= fee
+      if (roadside) {
+        if (npc.activity?.purpose) recordJourney(state, npc, 'cancelled')
+        npc.roadHours ??= 0
+        npc.nodeId = state.location.nodeId
+      }
       npc.status = 'party'
       npc.activity = undefined
       state.partyIds.push(npcId)
+      if (roadside) resolveMeeting(state, `${npc.name}加入了队伍，将与你一同赶路。`)
       log(state, 'CompanionJoined', `${npc.name}加入队伍。`, [npcId])
     } else {
       if (npc.status !== 'party') return '这位旅人不在队伍中。'
@@ -391,6 +408,17 @@ function helpStranger(state: GameState) {
   advanceTime(state, 4)
 }
 
+function syncRescueDeath(state: GameState) {
+  const battle = state.combat
+  if (battle?.source.type !== 'roadRescue') return
+  const npc = state.npcs[battle.source.npcId]
+  if (!npc.alive || !battle.allies.some(unit => unit.id === npc.id && unit.hp === 0)) return
+  loseCompanion(state, npc.id, '在路边遇袭身亡')
+  onNpcDeath(state, npc.id)
+  observeNpc(state, npc.id)
+  if (replaceVacancies(state, [npc.id])) ensurePoliticalIdentities(state)
+}
+
 function finishBattle(state: GameState) {
   const combat = state.combat!
   const { source, outcome, allies, enemies } = combat
@@ -400,6 +428,7 @@ function finishBattle(state: GameState) {
     const actor = unit.questGuest ? state.npcs[unit.id] : actorById(state, unit.id)
     if (!actor) continue
     if (actor.id !== state.player.id && unit.hp === 0 && (unit.questGuest || state.settings.permadeath)) {
+      if (source.type === 'roadRescue' && source.npcId === actor.id) continue // Already handled at the lethal tick.
       loseCompanion(state, actor.id, unit.questGuest ? '在护送途中阵亡' : '战斗中阵亡')
       onNpcDeath(state, actor.id)
       continue
@@ -508,6 +537,15 @@ function finishBattle(state: GameState) {
   }
 
   switch (source.type) {
+    case 'roadRescue':
+      finishIntervention(state, source.npcId, outcome === 'victory')
+      break
+    case 'assault':
+      if (source.road) {
+        const npc = state.npcs[source.npcId]
+        resolveMeeting(state, npc.alive ? `${npc.name}脱离了战斗，继续赶路。` : `${npc.name}已在战斗中身亡。`)
+      }
+      break
     case 'dungeon':
       resolveDungeonCombat(state, source, outcome === 'victory' ? 'victory' : 'escape')
       break
@@ -562,13 +600,17 @@ function execute(state: GameState, command: Command): string | undefined {
     // The target can fall before the guards. Resolve each ATB command before
     // settlement, including automatic attacks, counters and damage over time.
     if (state.combat?.source.type === 'assault') syncAssaultTarget(state, state.combat)
+    if (state.combat?.source.type === 'roadRescue') syncRescueDeath(state)
     if (state.combat?.outcome) finishBattle(state)
     return
   }
   if (type === 'COMBAT_TICK' || type === 'COMBAT_ACTION') return '当前没有战斗。'
   if (state.guard && !['PAY_FINE', 'RETREAT_TRAVEL', 'GUARD_DETENTION', 'GUARD_BATTLE'].includes(type)) return '请先处理卫兵的拦截。'
+  if (type === 'ROAD_INTERVENTION') return intervene(state, command)
   const road = state.location.kind === 'travel'
-  if (road && !['CONTINUE_TRAVEL', 'RETREAT_TRAVEL', 'PEACE_TRAVEL'].includes(type)) return '请先处理当前路段。'
+  const contact = road && ['NPC_ACTION', 'TALK', 'GIFT', 'RECRUIT'].includes(type) &&
+    'npcId' in command && !!command.npcId && isRoadContact(state, command.npcId)
+  if (road && !contact && !['CONTINUE_TRAVEL', 'RETREAT_TRAVEL', 'PEACE_TRAVEL'].includes(type)) return '请先处理当前路段。'
   switch (type) {
     case 'FACTION_ACTION': return runFactionAction(state, command.factionId, command.action, advanceTime)
     case 'TOWN_RELIEF': return relieveTown(state, state.location.nodeId, command.mode, advanceTime)
@@ -697,6 +739,11 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
   if (world) state.world = world
   const error = execute(state, command)
   if (error) return { ok: false, error }
+  const meeting = state.travel?.meeting
+  if (meeting && !state.combat && meeting.kind === 'meeting') {
+    const npc = state.npcs[meeting.npcId]
+    if (!npc.alive) resolveMeeting(state, `${npc.name}已身亡。`)
+  }
   const events = state.history.slice(previous.history.length)
   const travelEnded = previous.travel && !state.travel
   const autosave = isSafeLocation(state) && (Boolean(travelEnded || previous.combat || previous.guard || state.ending) ||

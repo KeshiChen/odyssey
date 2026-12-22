@@ -98,6 +98,7 @@ export function intelMapNode(state: GameState, intel: IntelPin): ID | undefined 
 
 export function isNpcVisible(state: GameState, npcId: ID) {
   if (!Object.hasOwn(state.npcs, npcId)) return false
+  if (state.location.kind === 'travel' && state.travel?.paused === 'npc' && state.travel.meeting?.npcId === npcId) return true
   return state.partyIds.includes(npcId) || questGuests(state).some(npc => npc.id === npcId) ||
     npcIsLocal(state, state.npcs[npcId])
 }
@@ -138,7 +139,7 @@ export function snapshot(state: GameState, npc: NPC, source: NpcIntel['source'])
   const nodeId = townId(state, npc.nodeId)
   if (!npc.alive || npc.status === 'dead') {
     const death = state.history.find(event => event.type === 'NpcDied' && event.subjectIds.includes(npc.id))
-    return { ...base, status: 'dead', nodeId, deathHour: death?.hour }
+    return { ...base, status: 'dead', nodeId: death?.onRoad ? undefined : nodeId, deathHour: death?.hour }
   }
   if (isNpcDetained(state, npc.id)) return { ...base, status: 'detained', nodeId }
   if (state.partyIds.includes(npc.id) || questGuests(state).some(guest => guest.id === npc.id)) {

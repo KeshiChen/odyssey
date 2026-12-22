@@ -4,21 +4,26 @@ import { changeAffinity, clamp, derived, isSafeLocation, log, npcIsLocal, random
 import type { AssaultSource, Combat, Command, GameState, HistoryEvent, ID, NPC, NpcAction } from '../core/types'
 import { activeBounty } from './bounties'
 import { startNpcCombat } from './combat'
-import { adjustAlignment } from './law'
+import { adjustAlignment, recordRoadAssault } from './law'
 import { loseCompanion } from './life'
 import { observeNpc } from './npc-intelligence'
 import { ensurePoliticalIdentities } from './politics'
 import { replaceVacancies } from './population'
 import { onNpcDeath } from './quests'
+import { isRoadContact } from './road-encounters'
 import { stealthPreview, theftError, transferTheft } from './stealth'
 import { recordAssault } from './town-fines'
 
 export function interactionError(state: GameState, npcId: ID): string | undefined {
-  if (state.ending || state.location.kind !== 'town' || !isSafeLocation(state) ||
-      !state.player.alive || state.player.hp <= 0) return '请先在城镇停靠并处理完战斗或拦截。'
+  const roadside = isRoadContact(state, npcId)
+  const inTown = state.location.kind === 'town' && isSafeLocation(state)
+  if (state.ending || (!inTown && !roadside) || !state.player.alive || state.player.hp <= 0) {
+    return '只能在安全停靠的城镇或旅途偶遇时采取行动。'
+  }
   const npc = Object.hasOwn(state.npcs, npcId) && state.npcs[npcId]
-  if (!npc || npc.hp <= 0 || npc.status !== 'alive' || !npcIsLocal(state, npc) ||
-      npc.activity?.kind === 'travel' || npc.activity?.path) return '这位居民目前无法接触。'
+  if (!npc || npc.hp <= 0) return '这位居民目前无法接触。'
+  if (inTown && (npc.status !== 'alive' || !npcIsLocal(state, npc) || npc.activity?.kind === 'travel' ||
+      npc.activity?.path)) return '这位居民目前无法接触。'
   if (state.partyIds.includes(npcId) || questGuests(state).includes(npc)) return '不能对同行者采取这种行动。'
 }
 
@@ -46,17 +51,26 @@ export function syncAssaultTarget(state: GameState, combat: Combat) {
 function assault(state: GameState, npc: NPC, trigger: NpcAction) {
   const wanted = Boolean(activeBounty(state, npc.id))
   const source: AssaultSource = { type: 'assault', npcId: npc.id, wanted, trigger }
+  if (state.location.kind === 'travel') {
+    const { from, to, jurisdictionId } = state.travel!.meeting!
+    source.road = { from, to, jurisdictionId }
+  }
   const error = startNpcCombat(state, npc.id, source)
   if (error) return error
   // Save the cause, target and legal status as they were at the start of
   // combat. A later bounty or change in sovereignty cannot change this event.
   const text = wanted ? `你向通缉犯${npc.name}发起挑战，卫兵没有介入。`
+    : source.road ? `你在路上袭击了${npc.name}，对方奋起反击。`
     : `你袭击了${npc.name}，${state.combat!.enemies.length - 1} 名巡城卫士赶来保护对方。`
   const event: HistoryEvent = log(state, 'NpcAssault', text, [npc.id])
   event.battleSource = { ...source }
   changeAffinity(state, npc.id, -BALANCE.npcActions.assaultAffinityLoss, '遭到袭击')
   if (wanted) return
   adjustAlignment(state, -BALANCE.npcActions.assaultAlignmentLoss)
+  if (source.road) {
+    recordRoadAssault(state, source.road.jurisdictionId, npc.id, event.id)
+    return
+  }
   return recordAssault(state, npc.id)
 }
 

@@ -80,6 +80,9 @@ export function cancelBounty(state: GameState, npcId: ID) {
 
 function recordReceipt(state: GameState, entry: Bounty, type: 'BountyClaimable' | 'BountyClaimed', message: string) {
   const event: HistoryEvent = log(state, type, message, [entry.targetNpcId, entry.id, entry.townId, entry.jurisdictionId])
+  // Opposing travellers have different last nodes. The proof of death must
+  // use the victim's recorded location, while payout uses the actual tavern.
+  if (type === 'BountyClaimable') event.locationId = state.npcs[entry.targetNpcId].nodeId
   event.bountyGold = entry.rewardGold
 }
 

@@ -27,6 +27,15 @@ npm run preview
 
 The development and preview servers both use port 3000. Stop the development server before starting the preview. The build produces `dist/index.html`, the web assets, and the standalone offline file.
 
+## P4.2.4 Road encounters and rescues (v0.9.0)
+
+- **Meet a traveler.** Start a Classic World with simulation enabled, choose Warrior and enter seed `41`. Head straight from Creekbridge Village (溪桥村) to White Oak (白橡镇). After 36 hours, meet Luo Lan (洛岚). You can inspect his abilities, talk, give him an item, recruit him or take a hostile action. A road recruit keeps their own belongings and pays travel expenses from the time they join.
+- **Intervene in an attack.** Start again with seed `29`. Wait eight days at the village inn before taking the same road. Assist the traveler in battle, watch the outcome, or leave. Other travelers can face delays, injury and robbery even while you are elsewhere.
+- **Follow a lead.** On the map, select an endpoint of a reported road. Recent intelligence improves your chance of noticing a traveler if you cross paths. Reports retain their original dates and positions.
+- **Resume an old journey.** v0.8.0 saves keep resident identities and routes. Save at safe stops after resolving the encounter. Turning world simulation off keeps personal meetings on the weekly schedule and disables background incidents.
+
+[Road encounter guide, timing and jurisdiction](docs/road-encounters.md) · [Information Agency](docs/information-agency.md)
+
 ## World and character progression
 
 - **Explore the map.** The Classic World spans the Central River Valley, Northern Frontier, Western Woodlands, Eastern Coast, and Southern Wastes. It starts with 24 towns, 18 dungeons, 56 floors, 69 roads, and 132 named residents. Wide screens show the continent by default. Narrow screens open on your current region. Switch views at any time, zoom in and drag with a finger or mouse, or select a location to see its danger level, travel time, costs, and encounter risk.
@@ -51,7 +60,7 @@ Residents can share a profession and still differ in strengths, techniques, spel
 
 - Visit the **Square** (广场) or **Tavern → Travelers and companions** (酒馆 → 旅人和同伴). Inspect a recruit for free. The cards also offer assault, assassination and theft. Check the executor, success chance and risks before committing. Learn stealth (潜行) at a training hall.
 - Red names marked **Wanted** (通缉) carry a bounty. In a new Classic World, look for Bren (布伦) in Creekbridge Village. Defeating him in a lethal fight earns a 150 G claim at the village tavern even without a quest. Use **Attempt capture** (尝试拘捕) for a live arrest.
-- Assaulting an ordinary resident brings 2–5 guards into the same battle, with larger patrols more likely in safer towns, and immediately incurs a 1,000 G town fine. Pay from **Current location** (当前地点) or at the gate. A partial payment leaves active enforcement in place.
+- Assaulting an ordinary resident in town brings 2–5 guards into the same battle, with larger patrols more likely in safer towns, and immediately incurs a 1,000 G town fine. Pay from **Current location** (当前地点) or at the gate. A partial payment leaves active enforcement in place.
 - The Information Agency’s **Item holders** (物品持有人) search costs 10 G and marks the reported town or road on the map. In shops, **Buy and equip** (购买并装备) uses the selected buyer’s personal gold and backpack.
 - Save format 5 remains compatible with v0.6.0. Existing residents keep their belongings and ongoing trips. The heir keeps outstanding bounty claims and starts free of the previous protagonist’s personal fines.
 - [Interaction walkthrough and stealth rules](docs/npc-interactions.md) · [Crime and bounties](docs/crime-and-bounties.md) · [Item holder reports](docs/information-agency.md)
@@ -159,6 +168,15 @@ npm run preview
 
 开发与预览使用 3000 端口。启动预览前，请先停止开发服务器。构建输出 `dist/index.html`、网页资源和离线单文件版。
 
+## P4.2.4 旅途偶遇与路边救援（v0.9.0）
+
+- **遇见旅人。** 新建经典世界，启用世界模拟，选战士，种子填 `41`。从溪桥村直接去白橡镇，36 小时后会遇见洛岚。可查看详情、交谈、赠礼、招募，也可袭击、暗杀或偷窃。途中招募的队员保留个人财产，从加入时开始累计旅费。
+- **介入险情。** 换用种子 `29` 新开一局，在溪桥村旅店等 8 天，再走同一条路。遇到强盗袭击时，可出手相助、袖手旁观或离开。即使玩家身在别处，旅人也可能延误、受伤或被劫。
+- **循线找人。** 在地图上选择情报所报路段的端点规划路线。近期情报能提高实际交会时的发现率。旧报告保留原日期和位置。
+- **延续旧档。** 读取 v0.8.0 存档时保留居民身份与行程。处理完偶遇后可在安全停靠点保存。关闭世界模拟时，原有每周日程仍可触发偶遇，额外的后台险情关闭。
+
+[偶遇指南、交会时机与辖区规则](docs/road-encounters.md#zh-cn) · [情报所](docs/information-agency.md#zh-cn)
+
 ## 世界与成长
 
 - 经典地图有中央河谷、北部边境、西部林地、东部沿海和南部荒原，共 24 座城镇、18 座迷宫、56 个楼层、69 条道路和 132 位初始具名居民。宽屏默认显示全域，窄屏默认显示当前位置的地区，均可切换全域和地区。放大后可用手指或鼠标拖动。点选地点可查看危险、预计路程、旅费和遭遇风险。
@@ -183,7 +201,7 @@ npm run preview
 
 - 在「广场」或「酒馆 → 旅人和同伴」可对居民发起袭击、暗杀或偷窃，招募前可免费查看属性。潜行行动会显示执行者、成功率与风险，潜行可在训练所学习。
 - 红名旁带「通缉」标记的角色有独立悬赏。经典世界开局可在溪桥村找到布伦，不接委托也能在击杀后到村中酒馆领取 150 G。需活捉时请使用委托里的「尝试拘捕」。
-- 袭击普通居民时，目标与 2～5 名卫兵共同迎战，并立即记下该城 1000 G 重罪罚款。治安越好，派出较多卫兵的概率越高。可在「当前地点」或入城时缴纳。已启动的拦截会持续到欠款全部结清。
+- 在城内袭击普通居民时，目标与 2～5 名卫兵共同迎战，并立即记下该城 1000 G 重罪罚款。治安越好，派出较多卫兵的概率越高。可在「当前地点」或入城时缴纳。已启动的拦截会持续到欠款全部结清。
 - 情报所新增「物品持有人」，每次查询 10 G，可定位报告中的城镇或路段。商铺新增「购买并装备」，使用所选交易队员本人的金币与背包。
 - 存档格式仍为 5，兼容 v0.6.0，保留已有居民的财物和在途行程。继承人可领取家族未领赏金，无需承担前代个人罚款。
 - [互动试玩与潜行规则](docs/npc-interactions.md#zh-cn) · [犯罪、城镇罚款与悬赏](docs/crime-and-bounties.md#zh-cn) · [持有人查询](docs/information-agency.md#zh-cn)

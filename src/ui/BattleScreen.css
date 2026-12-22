@@ -107,6 +107,7 @@
 }
 
 .battle-field--travel,
+.battle-field--roadRescue,
 .battle-field--escort {
   background:
     linear-gradient(0deg, #191e19 2%, #1b251c00 54%),

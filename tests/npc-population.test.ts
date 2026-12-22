@@ -40,8 +40,18 @@ describe('动态城镇的临时补员', () => {
     advanceTime(state, YEAR - DAY)
     expect(state.eventFlags['populationYear/2']).toBe(true)
     expect(replenishPopulation(state)).toBe(0)
-    expect(settlers(state)).toHaveLength(1)
-    expect(state.history.filter(event => event.type === 'PopulationSettled')).toHaveLength(1)
+    const arrivals = settlers(state)
+    const announcements = state.history.filter(event => event.type === 'PopulationSettled')
+    // An unrelated traveller can die before New Year's Day. Each vacancy
+    // still gets exactly one replacement and each arrival is announced once.
+    const slots = arrivals.map(npc => npc.id.split('/')[2])
+    expect(slots.filter(slot => slot === original.id)).toEqual([original.id])
+    expect(slots.sort()).toEqual(Object.values(state.npcs).filter(npc => !npc.alive).map(npc => npc.id).sort())
+    expect(announcements.flatMap(event => event.subjectIds).sort()).toEqual(arrivals.map(npc => npc.id).sort())
+    for (const slot of slots) {
+      if (slot !== original.id) expect(state.npcs[slot].travelHistory).toContainEqual(
+        expect.objectContaining({ kind: 'incident', outcome: 'killed' }))
+    }
   })
 
   it('随机世界的必要文书留在当地，其他不可招募的居民仍可出行', () => {

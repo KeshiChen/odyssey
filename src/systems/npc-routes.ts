@@ -1,5 +1,7 @@
 import { BALANCE, type Route } from '../content/catalog'
 import rules from '../content/npc-travel.json'
+import incidentRules from '../content/road-incidents.json'
+import { derived } from '../core/shared'
 import type { GameState, ID, NPC, NpcActivity, NpcJourneyEvent, TravelPurpose } from '../core/types'
 import { worldEdge, worldNode, worldRoutesFrom } from '../world/access'
 import { borderRestriction } from './law'
@@ -36,13 +38,13 @@ function intent(npc: NPC, activity: NpcActivity, destination: ID): TravelPurpose
   return activity.kind === 'quest' ? 'quest' : destination === npc.homeNodeId ? 'return_home' : 'visit'
 }
 
-export function recordJourney(state: GameState, npc: NPC, kind: NpcJourneyEvent['kind']) {
+export function recordJourney(state: GameState, npc: NPC, kind: NpcJourneyEvent['kind'], outcome?: NpcJourneyEvent['outcome']) {
   const activity = npc.activity
   const destinationId = activity?.destinationId ?? activity?.path?.at(-1)
   if (!activity || !destinationId) return
   const history = npc.travelHistory ??= []
   history.push({
-    kind, nodeId: npc.nodeId, destinationId, hour: state.worldHour,
+    kind, ...(outcome && { outcome }), nodeId: npc.nodeId, destinationId, hour: state.worldHour,
     purpose: activity.purpose ?? intent(npc, activity, destinationId),
     departureHour: activity.departureHour ?? state.worldHour,
   })
@@ -94,8 +96,17 @@ export function advanceJourney(state: GameState, npc: NPC) {
   if (passable(state, npc, npc.nodeId, path[index])) {
     npc.nodeId = path[index]
     if (index === path.length - 1) return finish(state, npc)
+    // A badly injured traveller breaks off at the first legal town. They
+    // still pay the distance to get there, and never receive quest pay.
+    if (route.road && worldNode(state, npc.nodeId).kind === 'town' &&
+        npc.hp <= derived(npc).maxHP * incidentRules.retreatHealth) {
+      recordJourney(state, npc, 'interrupted')
+      return finish(state, npc, true)
+    }
     const edge = worldEdge(state, npc.nodeId, path[index + 1])
     if (edge && passable(state, npc, npc.nodeId, path[index + 1])) {
+      if (route.road?.delay) route.delayHours = (route.delayHours ?? 0) + route.road.delay
+      delete route.road
       route.edgeIndex = index
       route.lastEvaluationHour = state.worldHour
       route.arrivalHour = state.worldHour + edge.hours

@@ -10,6 +10,7 @@ import { activeQuest, maxStamina, npcQuestLocks } from '../core/shared';
 import { dungeonLayouts, dungeonFloor, isDungeonBoss, validateDungeonPosition } from '../systems/dungeon';
 import { validatePolitics } from '../systems/politics';
 import { validateWarfare } from '../systems/warfare-validation';
+import { INCIDENT_HOURS, MAX_ROAD_DELAY, validIncidentEnemies } from '../systems/road-incidents';
 import { validateBounties } from '../systems/bounties';
 import { validateWorldSimulation } from '../systems/world-events';
 import { worldEdge, worldEdges, worldNodes } from '../world/access';
@@ -54,7 +55,8 @@ const statKeys = ['STR', 'AGI', 'INT', 'SPI'];
 const questStatuses = new Set(['offered', 'accepted', 'objectiveComplete', 'reported', 'expired', 'abandoned']);
 const personalities = new Set(['正直', '逐利', '勇敢', '谨慎', '重情']);
 const travelPurposes = new Set(['visit', 'explore', 'trade', 'seek_work', 'return_home', 'avoid_danger', 'quest']);
-const journeyKinds = new Set(['departure', 'arrival', 'return_home', 'interrupted', 'rerouted', 'cancelled']);
+const journeyKinds = new Set(['departure', 'arrival', 'return_home', 'interrupted', 'rerouted', 'cancelled', 'incident', 'rescued']);
+const incidentOutcomes = new Set(['avoided', 'escaped', 'victory', 'injured', 'robbed', 'delayed', 'killed']);
 const intelStatuses = new Set(['resident', 'work', 'rest', 'travel', 'party', 'detained', 'unavailable', 'dead', 'interrupted']);
 const legacyEndingTypes = new Set(['retirement', 'death']);
 const currentEndingTypes = new Set([...legacyEndingTypes, 'old_age', 'ennobled', 'underworld', 'guardian', 'spirit_destroyed']);
@@ -152,6 +154,7 @@ function townStopover(state: Fields, rules: SaveRules): boolean {
   if (rules.version !== currentRules.version || state.ending !== undefined ||
       !fields(state.location) || state.location.kind !== 'town' || state.location.nodeId !== state.recentTown ||
       !fields(route) || route.paused !== 'town' || route.bypassGuard !== undefined ||
+      route.meeting !== undefined || route.waiting !== undefined || route.metIds !== undefined || route.turnBack !== undefined ||
       route.returning !== undefined || route.escortIds !== undefined) return false;
   const { path, segments, edgeIndex } = route;
   const nodes = worldNodes(rules);
@@ -212,7 +215,7 @@ function npcActivity(value: unknown, rules: SaveRules, worldHour: number, travel
   if (!fields(value) || !id(value.kind) || !['work', 'travel', 'rest', 'quest'].includes(value.kind)) return false;
   const { path, edgeIndex, arrivalHour, purpose, originId, destinationId, departureHour, estimatedArrivalHour,
     lastEvaluationHour, replans } = value;
-  const legacy = [purpose, originId, destinationId, departureHour, estimatedArrivalHour, lastEvaluationHour, replans]
+  const legacy = [purpose, originId, destinationId, departureHour, estimatedArrivalHour, lastEvaluationHour, replans, value.road, value.delayHours]
     .every(field => field === undefined);
   if (travelingFrom === undefined) {
     return value.kind !== 'travel' && legacy && path === undefined && edgeIndex === undefined && arrivalHour === undefined;
@@ -231,13 +234,25 @@ function npcActivity(value: unknown, rules: SaveRules, worldHour: number, travel
   }
   // v0.5.2 stored only the next arrival time. Preserve in-flight progress until the next road.
   if (legacy) return arrivalHour <= worldHour + segment;
+  const priorDelay = value.delayHours === undefined ? 0 : value.delayHours;
+  if (!integer(priorDelay, 0, worldHour) || !integer(departureHour, 0, worldHour) ||
+      !integer(lastEvaluationHour, departureHour + elapsed + priorDelay, worldHour)) return false;
+  let delay = 0;
+  if (value.road !== undefined) {
+    const road = value.road;
+    if (!fields(road) || !integer(road.checkedAt, 0, worldHour) || road.checkedAt !== lastEvaluationHour + segment / 2 ||
+        !integer(road.delay, 0, MAX_ROAD_DELAY)) return false;
+    delay = road.delay;
+    const incident = road.incident;
+    if (incident !== undefined && (!fields(incident) || delay !== INCIDENT_HOURS ||
+        !integer(incident.until, worldHour + 1) || incident.until !== road.checkedAt + delay)) return false;
+  }
   return travelPurpose(purpose) && (value.kind === 'quest') === (purpose === 'quest') &&
     node(originId, rules) && destinationId === path.at(-1) && originId !== destinationId &&
-    integer(departureHour, 0, worldHour) && integer(lastEvaluationHour, departureHour + elapsed, worldHour) &&
-    lastEvaluationHour + segment === arrivalHour && integer(estimatedArrivalHour) && estimatedArrivalHour === arrivalHour + remaining &&
+    lastEvaluationHour + segment + delay === arrivalHour && integer(estimatedArrivalHour) && estimatedArrivalHour === arrivalHour + remaining &&
     integer(replans, 0, travelRules.maxReplans) &&
-    (replans > 0 ? lastEvaluationHour >= departureHour + elapsed + replans :
-      originId === path[0] && lastEvaluationHour === departureHour + elapsed);
+    (replans > 0 ? lastEvaluationHour >= departureHour + elapsed + priorDelay + replans :
+      originId === path[0] && lastEvaluationHour === departureHour + elapsed + priorDelay);
 }
 
 function journeyHistory(value: unknown, rules: SaveRules, worldHour: number): boolean {
@@ -247,6 +262,8 @@ function journeyHistory(value: unknown, rules: SaveRules, worldHour: number): bo
     if (!fields(event) || !id(event.kind) || !journeyKinds.has(event.kind) || !travelPurpose(event.purpose) ||
         !integer(event.hour, previousHour, worldHour) || !integer(event.departureHour, 0, event.hour) ||
         !node(event.nodeId, rules) || !town(event.destinationId, rules)) return false;
+    if (event.kind === 'incident' ? !id(event.outcome) || !incidentOutcomes.has(event.outcome) : event.outcome !== undefined) return false;
+    if ((event.kind === 'incident' || event.kind === 'rescued') && event.hour <= event.departureHour) return false;
     if (event.kind === 'departure' && (event.hour !== event.departureHour || event.nodeId === event.destinationId)) return false;
     if (event.kind === 'arrival' || event.kind === 'return_home') {
       if (event.nodeId !== event.destinationId || event.hour <= event.departureHour ||
@@ -275,6 +292,7 @@ function npc(value: unknown, key: string, rules: SaveRules, worldHour: number): 
     value.alive === (value.status !== 'dead') &&
     (value.activity === undefined ? value.status !== 'travel' :
       npcActivity(value.activity, rules, worldHour, value.status === 'travel' ? value.nodeId : undefined)) &&
+    (value.roadHours === undefined || integer(value.roadHours, 0, BALANCE.time.hoursPerDay - 1)) &&
     (value.travelHistory === undefined || journeyHistory(value.travelHistory, rules, worldHour)) &&
     (value.travelCooldownUntil === undefined ||
       integer(value.travelCooldownUntil, 0, worldHour + travelRules.cooldownDays * BALANCE.time.hoursPerDay)) &&
@@ -359,12 +377,19 @@ function dungeon(value: unknown, key: string, seed: number, rules: SaveRules): b
 
 function history(value: unknown, rules: SaveRules, state: Fields, worldHour: number): boolean {
   if (!fields(value)) return false;
+  if (value.onRoad !== undefined && (value.type !== 'NpcDied' || value.onRoad !== true)) return false;
   const source = value.battleSource;
   if (value.type === 'NpcAssault') {
     if (!fields(source) || source.type !== 'assault' || !flag(source.wanted) ||
-        !id(source.npcId) || !town(value.locationId, rules) || !integer(value.hour, 0, worldHour) ||
+        !id(source.npcId) || !integer(value.hour, 0, worldHour) ||
         !Array.isArray(value.subjectIds) || value.subjectIds[0] !== source.npcId ||
         (source.trigger !== 'assault' && source.trigger !== 'assassinate' && source.trigger !== 'theft')) return false;
+    const road = source.road;
+    if (road === undefined) {
+      if (!town(value.locationId, rules)) return false;
+    } else if (!fields(road) || !node(road.from, rules) || !node(road.to, rules) || !worldEdge(rules, road.from, road.to) ||
+        (value.locationId !== road.from && value.locationId !== road.to) ||
+        (road.jurisdictionId !== road.from && road.jurisdictionId !== road.to)) return false;
     // A former NPC may since have become the protagonist of this dynasty.
     if (!Object.hasOwn(state.npcs as Fields, source.npcId) &&
         (!fields(state.dynasty) || state.dynasty.lineageId !== source.npcId)) return false;
@@ -580,6 +605,12 @@ function npcLocations(state: GameState): boolean {
     // conflict is repaired by normalizeQuestGuests. Other reservations remain binding.
     if (guest && !activity.purpose) return true;
     if (reserved.has(npc.id)) return false;
+    if (activity.road || activity.delayHours !== undefined) {
+      if (!state.worldSimulation || !state.politics || state.settings.dynamicWorld === false) return false;
+      const incident = activity.road?.incident;
+      if (incident && !validIncidentEnemies(incident.kind, incident.enemies, state.settings.expandedArsenal !== false,
+          worldNodes(state)[npc.nodeId].region)) return false;
+    }
     if (activity.purpose) return Boolean(state.worldSimulation);
     // Legacy journeys must have had time to reach this edge since the world's
     // first hour. Otherwise upgrading at the next crossing creates an invalid ETA.
@@ -657,8 +688,8 @@ function npcKnowledge(state: GameState, rules: SaveRules): boolean {
       !knownNpcIds.every(key => Object.hasOwn(state.npcs, key)))) return false;
   if (npcIntel === undefined) return true;
   // Historical routes need not be legal today, but a simple path cannot take
-  // longer than traversing every road in this immutable map once.
-  const maxHours = worldEdges(rules).reduce((sum, edge) => sum + edge.hours, 0);
+  // longer than every road once plus any remaining delay on the current edge.
+  const maxHours = MAX_ROAD_DELAY + worldEdges(rules).reduce((sum, edge) => sum + edge.hours, 0);
   return dictionary(npcIntel, (entry, key) => intelligence(entry, key, state, rules, maxHours));
 }
 

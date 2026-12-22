@@ -16,6 +16,7 @@ import type { WorldSnapshot } from '../world/world-types'
 import { terrainArt } from './terrain-art'
 import { NpcName } from './NpcName'
 import { intelLocation } from './Intelligence'
+import { RoadEncounter } from './RoadEncounter'
 
 export const art = {
   map: '/art/map.webp',
@@ -150,6 +151,10 @@ interface Props {
   confirmTravel: (target: string) => void
 }
 
+export function travelFeeText({ minPerPersonGold: min, maxPerPersonGold: max }: NonNullable<ReturnType<typeof travelQuote>>) {
+  return min === max ? `${min} G` : `${min}～${max} G`
+}
+
 function TravelCard({ state, send }: { state: GameState; send: Dispatch }) {
   const trip = state.travel!
   const next = trip.segments[trip.edgeIndex]
@@ -178,6 +183,9 @@ function TravelCard({ state, send }: { state: GameState; send: Dispatch }) {
         </div>
       </details>
     </div>
+  }
+  if (trip.paused === 'npc' && trip.meeting) {
+    return <RoadEncounter key={trip.meeting.id} state={state} send={send} />
   }
   if (trip.paused === 'encounter') {
     return <div className="journey-card">
@@ -397,7 +405,7 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
   const conditions = state && townConditions(state, node.id)
   const terrain = state?.world?.terrain.nodes[node.id]
   const restricted = travelPlan?.blocked
-  return <div className="atlas-layout">
+  return <div className="atlas-layout" data-meeting={trip?.paused === 'npc' || undefined}>
     <section className="atlas-panel" aria-label={state?.world ? '随机世界旅行地图' : '艾尔岚大陆旅行地图'}>
       <div className="atlas-regions" role="group" aria-label="地图区域">
         <button type="button" aria-pressed={region === 'all'} onClick={() => setRegion('all')}>全域</button>
@@ -406,6 +414,13 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
       {intel && state && <div className="map-intel" role="status">
         <strong><MapPin size={15} aria-hidden="true" /> <NpcName name={intel.name} wanted={!!intel.wanted} /> · 最后已知位置 {intelLocation(state, intel)}</strong>
         <span>情报获取日期 {dateText(intel.hour, true)}</span>
+        {intel.nodeId && intel.nextNodeId && !onRoad && <div className="map-pursuit">
+          <span>选择路段端点规划行程。旅人可能已离开，能否相遇取决于双方的行程。</span>
+          {[intel.nodeId, intel.nextNodeId].map(id => <button type="button" key={id} aria-pressed={id === node.id}
+            onClick={() => { select(id); if (region !== 'all') setRegion(worldNode(graph, id).region) }}>
+            {worldNode(graph, id).name}
+          </button>)}
+        </div>}
       </div>}
       <MapViewport key={region} state={state} current={current.id} selected={node.id} select={select} path={routePath} region={region} nodes={mapNodes} frame={frame} intel={intel} />
       <div className="map-legend">
@@ -450,7 +465,7 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
           </dl>
           {state && !currentSelected && travelPlan && <div className="route-summary">
             <div>{travelPlan.path.map(id => worldNode(state, id).name).join(' → ')}</div>
-            <div>预计 {dateText(state.worldHour + travelPlan.hours, true)}抵达 · 每人旅费 {travelPlan.perPersonGold} G{travelPlan.borderGold > 0 && ` · 入境税 ${travelPlan.borderGold} G`} · 遭遇 {Math.round(travelPlan.risk * 100)}%</div>
+            <div>预计 {dateText(state.worldHour + travelPlan.hours, true)}抵达 · 每人旅费 {travelFeeText(travelPlan)}{travelPlan.borderGold > 0 && ` · 入境税 ${travelPlan.borderGold} G`} · 遇敌 {Math.round(travelPlan.risk * 100)}%</div>
             {restricted && <p className="danger">{restricted}</p>}
             {conflicts.length > 0 && <p className="danger">可能错过 {conflicts.length} 项委托的截止时间。</p>}
           </div>}

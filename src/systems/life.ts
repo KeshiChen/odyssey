@@ -6,6 +6,7 @@ import type { Actor, Command, GameState, ID, NPC, TravelPurpose } from '../core/
 import { streamSeed } from '../world/generation-rng'
 import { decideNpcAction, NPC_TRAVEL } from './npc-decisions'
 import { advanceJourney, dynamicSchedules, embark, nearestShelter, npcRoutes, recordJourney } from './npc-routes'
+import { advanceRoadIncident, nextRoadBoundary } from './road-incidents'
 import { resolveBountyDeath } from './bounties'
 import { knownNpcIds, observeNpc } from './npc-intelligence'
 import { isCloseRelative } from './dynasty'
@@ -50,8 +51,11 @@ export function initializeLifespans(state: GameState) {
 export function nextNpcBoundary(state: GameState): number | undefined {
   let next = Infinity
   for (const npc of Object.values(state.npcs)) {
-    const arrival = npc.activity?.arrivalHour
-    if (npc.status === 'travel' && arrival !== undefined && arrival > state.worldHour) next = Math.min(next, arrival)
+    const route = npc.activity
+    if (npc.status !== 'travel' || !route) continue
+    if (route.arrivalHour !== undefined && route.arrivalHour > state.worldHour) next = Math.min(next, route.arrivalHour)
+    const boundary = nextRoadBoundary(route)
+    if (boundary !== undefined && boundary > state.worldHour) next = Math.min(next, boundary)
   }
   return Number.isFinite(next) ? next : undefined
 }
@@ -74,7 +78,7 @@ function arriveNpc(state: GameState, npc: NPC) {
   npc.activity = { kind: route.kind === 'quest' ? 'quest' : 'work' }
 }
 
-function scheduleLocks(state: GameState) {
+export function scheduleLocks(state: GameState) {
   const { reserved, detained } = npcQuestLocks(state)
   for (const quest of Object.values(state.quests)) {
     if (activeQuest(quest) || (quest.status === 'offered' && (quest.special || quest.chainId))) {
@@ -170,6 +174,12 @@ export function advanceNpcSchedules(state: GameState) {
   const day = Math.floor(state.worldHour / DAY)
   const residents = Object.values(state.npcs)
   if (dynamicSchedules(state)) {
+    // Resolve simultaneous risks in stable identity order before crossing
+    // into the next segment or considering new departures at midnight.
+    const due = residents.filter(npc => npc.status === 'travel' && npc.activity &&
+      nextRoadBoundary(npc.activity) === state.worldHour)
+    due.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    for (const npc of due) advanceRoadIncident(state, npc)
     for (const npc of residents) if (npc.status === 'travel') arriveNpc(state, npc)
     if (day > 0 && state.worldHour % DAY === 0) decideDailySchedules(state, day, residents)
     return
@@ -209,7 +219,8 @@ export function loseCompanion(state: GameState, npcId: ID, reason: string, kille
   const npc = state.npcs[npcId]
   if (!npc || npc.status === 'dead') return
   const place = npc.status === 'party' ? state.location.nodeId : npc.nodeId
-  if (npc.status === 'travel' && npc.activity?.purpose) recordJourney(state, npc, 'cancelled')
+  const onRoad = npc.status === 'travel'
+  if (onRoad && npc.activity?.purpose) recordJourney(state, npc, 'cancelled')
   const witnessed = npc.status === 'party' || questGuests(state).includes(npc) ||
     (npcIsLocal(state, npc) && knownNpcIds(state).includes(npc.id))
   recordFallenCompanion(state, npc)
@@ -222,6 +233,7 @@ export function loseCompanion(state: GameState, npcId: ID, reason: string, kille
   state.settings.autoBattleIds = state.settings.autoBattleIds.filter(id => id !== npcId)
   const event = log(state, 'NpcDied', `${npc.name}${reason}。`, [npc.id])
   event.locationId = place
+  if (onRoad) Object.assign(event, { onRoad: true })
   resolveBountyDeath(state, npc.id, killedByParty)
   if (witnessed) observeNpc(state, npc.id)
   npc.memory.push(event.id)

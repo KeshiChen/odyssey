@@ -24,7 +24,7 @@ import { worldNode } from '../world/access'
 import { WORLD_SIZES } from '../world/generation-config'
 import { chaosBand, DEFAULT_INITIAL_CHAOS } from '../world/initial-chaos'
 import type { WorldSize } from '../world/world-types'
-import { art, Atlas, nodeArt } from './Atlas'
+import { art, Atlas, nodeArt, travelFeeText } from './Atlas'
 import { CurrentName } from './NpcName'
 import { BattleScreen } from './BattleScreen'
 import { DungeonCanvas } from './DungeonCanvas'
@@ -527,6 +527,7 @@ export function App() {
   const hasAffairs = Boolean(game?.politics || game?.worldSimulation)
   const locate = (id: string, intel?: IntelPin) => { setSelected(id); go('world', intel) }
   const subtitle = game?.ending ? dateText(game.ending.hour) :
+    game?.combat && game.travel?.meeting ? `${worldNode(game, game.travel.meeting.from).name} → ${worldNode(game, game.travel.meeting.to).name} · ATB 等待模式` :
     game?.combat ? `${town(game).name} · ATB 等待模式` :
     page === 'world' && game?.world ? `${WORLD_SIZE_NAME[game.world.size]}随机世界 · 种子 ${game.world.worldSeed}` :
     page === 'world' ? Object.values(REGIONS).map(region => region.name).join(' · ') :
@@ -613,8 +614,8 @@ export function App() {
     {overlay === 'travel' && game && route && <Modal title={`前往${worldNode(game, selected).name}`} onClose={() => setOverlay(null)}>
       <div className="confirm-body">
         <p>{route.path.map(id => worldNode(game, id).name).join(' → ')}</p>
-        <p>预计 {durationText(route.hours)}，旅费每人 {route.perPersonGold} G{route.borderGold > 0 && `，入境税 ${route.borderGold} G`}，总计 {route.gold} G。</p>
-        <p>至少一次遭遇的概率为 {Math.round(route.risk * 100)}%。</p>
+        <p>预计 {durationText(route.hours)}，旅费每人 {travelFeeText(route)}{route.borderGold > 0 && `，入境税 ${route.borderGold} G`}，总计 {route.gold} G。</p>
+        <p>途中至少遇敌一次的概率为 {Math.round(route.risk * 100)}%。</p>
         <p>预计抵达 {dateText(game.worldHour + route.hours, true)}。</p>
         {route.path.slice(1).map((id, index) => {
           const border = borderQuote(game, route.path[index], id)

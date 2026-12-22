@@ -1,6 +1,6 @@
 <a name="en"></a>
 
-# Crime, town fines, and bounties · v0.8.0
+# Crime, town fines, and bounties · v0.9.0
 
 **English** · [简体中文](#zh-cn)
 
@@ -27,11 +27,15 @@ An [Information Agency report](information-agency.md) records the wanted status 
 
 A warrant can predate a capture contract. A different town may subsequently offer a separate price for bringing that person in alive. Use the quest action to pursue a live capture. Killing the target cannot count as a successful arrest.
 
+## Road jurisdiction
+
+During a [road encounter](road-encounters.md), only the target fights back. Assault on an ordinary traveler raises the wanted level by 40 under the authority controlling the nearer endpoint. At the exact midpoint the smaller node ID wins in either direction. No town fine or local security loss applies. An existing town fine still triggers its normal gate interception. A wanted target keeps the original bounty, and an independent death earns no reward.
+
 ## Settle a town fine
 
-Assaulting an ordinary resident immediately incurs a 1,000 G fine in that town. The resident fights alongside 2–5 guards. The same rule applies when a failed theft or assassination turns into an assault. Each incident is charged once, regardless of the battle outcome. The assault also costs 8 regional reputation and, where applicable, 8 national reputation.
+Assaulting an ordinary resident in town immediately incurs a 1,000 G fine in that town. The resident fights alongside 2–5 guards. The same rule applies when a failed theft or assassination turns into an assault. Each incident is charged once, regardless of the battle outcome. The assault also costs 8 regional reputation and, where applicable, 8 national reputation.
 
-For both assaults and gate interceptions, two guards always respond. Each of three additional guards independently joins with a probability that increases linearly from 15% at security 0 to 85% at security 100. Without local security data, each has a 50% chance. The town and in-game hour determine the seeded draw. Once the guards stop you, payment options and partial payments keep the same group.
+For both town assaults and gate interceptions, two guards always respond. Each of three additional guards independently joins with a probability that increases linearly from 15% at security 0 to 85% at security 100. Without local security data, each has a 50% chance. The town and in-game hour determine the seeded draw. Once the guards stop you, payment options and partial payments keep the same group.
 
 - In any town, open **Major fines** (重罪罚款) under **Current location** (当前地点) or at the **Square** (广场). Expand a debt to see each victim, date, original authority, charge, and amount paid. **Pay in full** (缴清重罪罚款) and **Partial payment** (部分缴纳) use the protagonist’s own gold and pay the oldest charges first.
 - At 500 G of unpaid fines in a town, guards begin intercepting every return. Paying 600 G of a 1,000 G fine leaves 400 G due and keeps interception active. Pay the remaining 400 G to stop it. Time, escape, surrender, detention, and victory leave the debt in place.
@@ -50,7 +54,7 @@ The next generation keeps the world’s warrants, outstanding bounty claims, and
 
 <a name="zh-cn"></a>
 
-# 犯罪、城镇罚款与悬赏 · v0.8.0
+# 犯罪、城镇罚款与悬赏 · v0.9.0
 
 [English](#en) · **简体中文**
 
@@ -64,6 +68,10 @@ The next generation keeps the world’s warrants, outstanding bounty claims, and
 想试试正面交战，可用相同设置重新开局，改选「袭击」。本局布伦有 105 点生命、50 点灵力、55 点体力，装备芦渡短弓。战斗沿用居民本人的实际属性、技能与装备。换个种子，布伦的能力和身家可能改变，但开局悬赏仍是 150 G。[招募费](npc-interactions.md#zh-cn)和个人财产价值都不决定赏金。
 
 [情报所的报告](information-agency.md#zh-cn)保留查询时的通缉状态。旧情报可能已经过时，行动前请核对确认窗口里的当前状态。
+
+## 道路辖区
+
+[旅途偶遇](road-encounters.md#zh-cn)时，只有目标本人迎战。袭击普通旅人时，较近端点的管辖方将通缉提高 40。正中间按端点标识符的字典序取较小者，两种行进方向结果一致。不会新增城镇罚款或降低当地治安。此前未清的重罪罚款仍会触发入城拦截。通缉犯沿用原签发地的悬赏，自行遇难不会产生可领赏金。
 
 ## 不同结果怎样结算
 
@@ -79,9 +87,9 @@ The next generation keeps the world’s warrants, outstanding bounty claims, and
 
 ## 缴纳城镇罚款
 
-袭击普通居民时，当地立即记下 1,000 G 重罪罚款，居民与 2～5 名卫兵一起迎战。偷窃或暗杀失败转入袭击时也沿用这一规则。无论战斗结果如何，同一事件只罚一次。袭击还会降低 8 点地区声望，有国家管辖时另降 8 点国家声望。
+在城内袭击普通居民时，当地立即记下 1,000 G 重罪罚款，居民与 2～5 名卫兵一起迎战。偷窃或暗杀失败转入袭击时也沿用这一规则。无论战斗结果如何，同一事件只罚一次。袭击还会降低 8 点地区声望，有国家管辖时另降 8 点国家声望。
 
-袭击普通居民和城门拦截均有 2 名卫兵到场，另有 3 名卫兵分别独立判定是否增援。每人的增援概率随当地治安从 0 到 100 线性提高，由 15% 升至 85%。没有治安数据时按 50% 计算。相同种子下，同一城镇在同一游戏小时内的抽取结果一致。被拦截后，查看选项和部分缴款都不会重抽人数。
+城内袭击普通居民和城门拦截均有 2 名卫兵到场，另有 3 名卫兵分别独立判定是否增援。每人的增援概率随当地治安从 0 到 100 线性提高，由 15% 升至 85%。没有治安数据时按 50% 计算。相同种子下，同一城镇在同一游戏小时内的抽取结果一致。被拦截后，查看选项和部分缴款都不会重抽人数。
 
 - 在任意城镇的「当前地点」或「广场」查看「重罪罚款」。展开账目可查看每起事件的受害人、日期、原签发机关、罚金和已缴金额。「缴清重罪罚款」和「部分缴纳」都使用主角的个人金币，按时间先后清偿。
 - 某城累计欠款达到 500 G 后，每次再次入城都会遭到卫兵拦截。例如，欠款 1,000 G 时缴纳 600 G，仍欠 400 G，拦截继续。缴清剩余 400 G 后才会解除。等待、逃跑、投降、拘押和战胜卫兵都不会抵扣欠款。

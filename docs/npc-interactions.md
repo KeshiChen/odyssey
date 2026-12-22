@@ -1,6 +1,6 @@
 <a name="en"></a>
 
-# NPC interactions, recruitment and stealth · v0.8.0
+# NPC interactions, recruitment and stealth · v0.9.0
 
 **English** · [简体中文](#zh-cn)
 
@@ -29,7 +29,9 @@ Item values use catalog prices. Round the final total to the nearest whole G, wi
 
 ## Who can act
 
-You can interact during a town stop without cancelling your destination. Finish any road encounter, battle or guard interception first. Only living residents physically present in the same town can be targeted. Party members, escort and rescue guests, travelers and people in custody are unavailable. An active quest alone gives no protection. Killing a required contact can close a quest or cause another resident to take over a handoff.
+A [road encounter](road-encounters.md) lets you interact with the person you actually meet. You cannot select a traveler elsewhere. During a roadside attack, choose whether to intervene first.
+
+The following table covers town interactions. You can interact during a town stop without cancelling your destination. Finish any battle or guard interception first. Only living residents present in town are eligible. Party members, escort and rescue guests and people in custody are unavailable. An active quest alone gives no protection. Killing a required contact can close a quest or cause another resident to take over a handoff.
 
 | Action | Success or immediate effect | If a check fails |
 | --- | --- | --- |
@@ -66,7 +68,7 @@ Only new residents, including replacements, receive starting abilities and posse
 
 <a name="zh-cn"></a>
 
-# 居民互动、招募与潜行 · v0.8.0
+# 居民互动、招募与潜行 · v0.9.0
 
 [English](#en) · **简体中文**
 
@@ -95,7 +97,9 @@ Only new residents, including replacements, receive starting abilities and posse
 
 ## 行动条件
 
-在中途城镇停靠时可以保留目的地与居民互动。路上遭遇、战斗或卫兵拦截须先处理完。只能对同城且实际在场的存活居民行动。队员、临时护送或营救对象、在途和被拘押的居民均不可选。参与委托本身不提供豁免，杀死关键人物可能导致委托终止或改由其他居民接手交接。
+[旅途偶遇](road-encounters.md#zh-cn)时可以与眼前的旅人互动，不能选择远处的在途居民。碰到有人遇袭时，须先选择是否介入。
+
+下表列出城内行动的规则。在中途城镇停靠时可以保留目的地与居民互动。战斗或卫兵拦截须先处理完。只能对同城且实际在场的存活居民行动。队员、临时护送或营救对象和被拘押的居民均不可选。参与委托本身不提供豁免，杀死关键人物可能导致委托终止或改由其他居民接手交接。
 
 | 行动 | 成功或立即生效的结果 | 检定失败 |
 | --- | --- | --- |
