@@ -108,6 +108,8 @@ describe('临时同行者的旅行与交接', () => {
     expect(state.combat?.source.type).toBe('escort')
     expect(state.combat?.allies.filter(unit => unit.questGuest).map(unit => unit.id)).toEqual(expect.arrayContaining(both))
     state = winBattle(state)
+    state = roundTripSave(state)
+    expectGuests(state, both)
     expect(state.travel?.paused).toBe('town')
     expect(state.quests[first.id]).toMatchObject({ status: 'accepted', escorting: true, handoffReady: true })
     expect(state.quests[second.id].handoffReady).toBeUndefined()

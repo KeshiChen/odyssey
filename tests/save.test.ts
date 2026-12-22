@@ -76,6 +76,88 @@ describe('安全存档', () => {
     expect(listSaves(storage)).toEqual(rows);
   });
 
+  it('保留途中已解决的遭遇和剩余路线，手动存档、自动存档及导入后均可继续或结束', () => {
+    const storage = memoryStorage();
+    const road = dispatch(start(24000), { type: 'TRAVEL_TO', nodeId: 'port' });
+    if (!road.ok) throw Error(road.error);
+    expect(road.state.travel?.paused).toBe('encounter');
+    expect(road.autosave).toBe(false);
+    expect(saveGame('1', road.state, false, storage).ok).toBe(false);
+    const stop = dispatch(road.state, { type: 'PEACE_TRAVEL' });
+    if (!stop.ok) throw Error(stop.error);
+    expect(stop.autosave).toBe(true);
+    expect(stop.state.travel?.segments[0]).toMatchObject({ to: 'oak', elapsed: 48, resolved: true });
+    expect(saveGame('auto', stop.state, false, storage).ok).toBe(true);
+    expect(saveGame('1', stop.state, false, storage).ok).toBe(true);
+    const json = exportSave('1', storage);
+    if (!json.ok) throw Error(json.error);
+    expect(importSave('2', json.value, false, storage).ok).toBe(true);
+    const reference = apply(stop.state, { type: 'CONTINUE_TRAVEL' });
+    expect(reference.location.nodeId).toBe('port');
+    expect(reference.travel).toBeUndefined();
+    for (const slot of ['auto', '1', '2'] as const) {
+      const loaded = loadGame(slot, storage);
+      if (!loaded.ok) throw Error(loaded.error);
+      const state = loaded.value.state;
+      expect(state).toEqual(stop.state);
+      expect(apply(state, { type: 'CONTINUE_TRAVEL' })).toEqual(reference);
+      const ended = dispatch(state, { type: 'RETREAT_TRAVEL' });
+      if (!ended.ok) throw Error(ended.error);
+      expect(ended.autosave).toBe(true);
+      expect(ended.state.travel).toBeUndefined();
+      expect(ended.state.location.nodeId).toBe('oak');
+      expect(ended.state.worldHour).toBe(state.worldHour);
+    }
+  });
+
+  it('大型随机世界穿过迷宫路口后读档保留目的地和预先生成的下段遭遇', () => {
+    const storage = memoryStorage();
+    const initial = newGame({ name: '洛岚', origin: 'warrior', worldMode: 'random', worldSize: 'large', seed: 12 });
+    let state = apply(initial, { type: 'TRAVEL_TO', nodeId: 'w-town-52' });
+    for (let i = 0; i < 3; i++) state = apply(state, { type: 'CONTINUE_TRAVEL' });
+    expect(state.travel?.edgeIndex).toBe(4);
+    expect(state.travel?.segments.at(-1)?.encounter.length).toBeGreaterThan(0);
+    expect(saveGame('1', state, false, storage).ok).toBe(true);
+    const loaded = loadGame('1', storage);
+    if (!loaded.ok) throw Error(loaded.error);
+    expect(loaded.value.state.travel).toEqual(state.travel);
+    const resumed = apply(loaded.value.state, { type: 'CONTINUE_TRAVEL' });
+    expect(resumed).toEqual(apply(state, { type: 'CONTINUE_TRAVEL' }));
+    expect(resumed.travel?.paused).toBe('encounter');
+    expect(saveGame('1', resumed, true, storage).ok).toBe(false);
+    expect(loadGame('1', storage)).toEqual(loaded);
+  });
+
+  it('拒绝伪造的停靠点、路段、遭遇及绕过拦截的标记，不覆盖存档', () => {
+    const storage = memoryStorage();
+    const stop = apply(start(42), { type: 'TRAVEL_TO', nodeId: 'port' });
+    expect(saveGame('1', stop, false, storage).ok).toBe(true);
+    const original = storage.values.values().next().value!;
+    const mutations: ((state: GameState) => void)[] = [
+      s => { s.location.nodeId = 'home'; },
+      s => { s.travel!.paused = 'encounter'; },
+      s => { s.travel!.edgeIndex++; },
+      s => { s.travel!.segments.pop(); },
+      s => { s.travel!.path[2] = 'home'; },
+      s => { s.travel!.segments[0].elapsed = 1; },
+      s => { s.travel!.segments[0].encounter = ['rat']; },
+      s => { s.travel!.segments[1].from = 'port'; },
+      s => { s.travel!.segments[1].hours = 0; },
+      s => { s.travel!.segments[1].elapsed = 1; },
+      s => { s.travel!.segments[1].resolved = true; },
+      s => { s.travel!.segments[1].encounter = ['missing']; },
+      s => { s.travel!.segments[1].encounter = Array(5).fill('rat'); },
+      s => { s.travel!.bypassGuard = true; },
+      s => { s.travel!.returning = true; },
+    ];
+    for (const mutate of mutations) {
+      const data = JSON.parse(original);
+      mutate(data.state);
+      expect(importSave('1', JSON.stringify(data), true, storage).ok).toBe(false);
+      expect(storage.values.values().next().value).toBe(original);
+    }
+  });
+
   it('损坏或未知版本的 JSON 不替换有效存档，损坏槽不影响其他槽', () => {
     const storage = memoryStorage();
     expect(saveGame('1', start(), false, storage).ok).toBe(true);

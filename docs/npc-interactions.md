@@ -14,7 +14,7 @@ Start a Classic World (经典世界) with seed `7`, world simulation enabled, an
 
 ## Who can act
 
-Finish the current route, battle or guard encounter first. Only living residents physically present in the same town can be targeted. Party members, escort and rescue guests, travelers and people in custody are unavailable. An active quest alone gives no protection. Killing a required contact can close a quest or cause another resident to take over a handoff.
+You can interact during a town stop without cancelling your destination. Finish any road encounter, battle or guard interception first. Only living residents physically present in the same town can be targeted. Party members, escort and rescue guests, travelers and people in custody are unavailable. An active quest alone gives no protection. Killing a required contact can close a quest or cause another resident to take over a handoff.
 
 | Action | Success or immediate effect | If a check fails |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ The highest final percentage wins. Ties favor the protagonist, then the lowest s
 
 In a shop (商铺), choose the buyer, then **Buy and equip** (购买并装备). Check the personal balance, slot, displaced gear and stat changes before confirming. The purchase uses the ordinary quote and tax. Replaced gear returns to the same buyer. A full bag works if nothing needs to go back into it. If any check fails, the stock, money, gear and treasury stay unchanged.
 
-A lethal fight records the resident’s death even if a guard is still fighting. Direct kills give no automatic corpse loot. The existing capture command remains nonlethal. Save after the battle or journey ends. The history records the assault’s target, cause and wanted status at the start of combat. Earlier saves retain existing backpacks. Only newly created residents receive seeded supplies. Succession keeps the world’s deaths and residents’ personal skills. A new protagonist learns stealth independently.
+A lethal fight records the resident’s death even if a guard is still fighting. Direct kills give no automatic corpse loot. The existing capture command remains nonlethal. You can save after battle while the party is stopped in a town, even with another leg to travel. The history records the assault’s target, cause and wanted status at the start of combat. Earlier saves retain existing backpacks. Only newly created residents receive seeded supplies. Succession keeps the world’s deaths and residents’ personal skills. A new protagonist learns stealth independently.
 
 ---
 
@@ -63,7 +63,7 @@ A lethal fight records the resident’s death even if a guard is still fighting.
 
 ## 行动条件
 
-先结束当前路线、战斗或卫兵拦截。只能对同城且实际在场的存活居民行动。队员、临时护送或营救对象、在途和被拘押的居民均不可选。参与委托本身不提供豁免，杀死关键人物可能导致委托终止或改由其他居民接手交接。
+在中途城镇停靠时可以保留目的地与居民互动。路上遭遇、战斗或卫兵拦截须先处理完。只能对同城且实际在场的存活居民行动。队员、临时护送或营救对象、在途和被拘押的居民均不可选。参与委托本身不提供豁免，杀死关键人物可能导致委托终止或改由其他居民接手交接。
 
 | 行动 | 成功或立即生效的结果 | 检定失败 |
 | --- | --- | --- |
@@ -92,4 +92,4 @@ A lethal fight records the resident’s death even if a guard is still fighting.
 
 在商铺选好交易队员，再点「购买并装备」。确认前可查看个人余额、栏位、卸下的装备与属性变化。沿用普通购买的报价与税费，换下的装备回到买家本人的背包。无需收回旧装备时，背包满了也可直接穿戴。任一条件不符合，库存、金币、装备和国库都保持原状。
 
-居民在交战中死亡时立即结算，即使卫兵还在战斗。直接击杀不会自动搜取遗物，原有拘捕指令仍会活捉目标。战斗或旅途结束后可保存，旅途记录保留开战时的目标、起因和通缉状态。旧档保留原有背包，仅新创建的居民按种子获得随身物资。换代保留居民的死亡结果与个人技能，新主角独立学习潜行。
+居民在交战中死亡时立即结算，即使卫兵还在战斗。直接击杀不会自动搜取遗物，原有拘捕指令仍会活捉目标。中途停靠时，战斗结束后即可保存，旅途记录保留开战时的目标、起因和通缉状态。旧档保留原有背包，仅新创建的居民按种子获得随身物资。换代保留居民的死亡结果与个人技能，新主角独立学习潜行。

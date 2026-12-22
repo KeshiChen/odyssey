@@ -36,7 +36,7 @@ The development and preview servers both use port 3000. Stop the development ser
 - **Explore a dungeon.** Move with the arrow keys, WASD, or the touch controls. Use E, Space, or **Interact** (互动) for mechanisms and stairs. Choose **Observe** (观察) to read a description of what you can see. The field log records the results of interactions. Near a trap, the most capable party member can attempt to disarm it. Agility, intelligence, and the **Trap Disarm** skill (机关拆解) taught at training halls affect the chance of success. The character earns XP and potential on success. Failure triggers the trap.
 - **Explore the lower floors.** Moss Stone Cave (苔石洞), Ringing Iron Mine (鸣铁旧矿), and Starfall Pit (星陨深坑) have 4, 5, and 6 floors respectively. Deeper floors bring stronger groups. Even familiar enemies have higher stats and yield greater rewards. Existing saves retain boss and quest locations on earlier floors. Ordinary supply chests refill 14 days after opening.
 
-## P4.2.2 NPC interactions, crime and bounties (v0.7.0)
+## P4.2.2 NPC interactions, crime and bounties (v0.7.1)
 
 - Visit the **Square** (广场) or **Tavern → Travelers and companions** (酒馆 → 旅人和同伴). Inspect a recruit for free. The cards also offer assault, assassination and theft. Check the executor, success chance and risks before committing. Learn stealth (潜行) at a training hall.
 - Red names marked **Wanted** (通缉) carry a bounty. In a new Classic World, look for Bren (布伦) in Creekbridge Village. Defeating him in a lethal fight earns a 150 G claim at the village tavern even without a quest. Use **Attempt capture** (尝试拘捕) for a live arrest.
@@ -111,7 +111,7 @@ Saves from P0 through P3 can migrate to format 5. Dynamic worlds from v0.4.1 ret
 
 New games use expanded combat by default. P0 and P1 saves gain the expanded map and family features while retaining classic combat. After loading, select **Enable expanded combat** (启用扩展战斗) from the current location, world map, or settings to add the P2 encounters, items, spells, and physical skills to the current journey. The save list shows each slot’s combat mode. The page footer shows the game version.
 
-The online and offline versions use separate browser storage. Transfer a save between them by exporting and importing JSON. Finish combat, a journey, or a guard interception before saving.
+The online and offline versions use separate browser storage. Transfer a save between them by exporting and importing JSON. From v0.7.1, arriving at an intermediate town triggers an autosave. You can save manually, visit the tavern and interact with residents while keeping your destination. Loading restores the remaining route and its encounters. Choose **Continue travel** (继续旅行) to leave or **End route here** (在此结束路线) to stay. Finish road encounters, combat and guard interceptions before saving. Use v0.7.1 or later to load saves made at a stopover.
 
 ## Verification
 
@@ -157,7 +157,7 @@ npm run preview
 - 迷宫可用方向键、WASD 或触屏按钮移动，按 E、空格或「互动」操作机关和楼梯。点「观察」可读到视野内的环境描述，互动结果记入现场记录。靠近陷阱后可让最擅长的队员尝试解除，敏捷、智力与训练所教授的「机关拆解」都会影响成功率。成功给操作者经验和潜能，失败触发陷阱。
 - 苔石洞、鸣铁旧矿和星陨深坑分别延伸至 4、5、6 层。越深的楼层有更强的敌群，同种敌人的属性与战斗收益也随楼层提高。既有楼层的首领和委托坐标可继续读档。普通补给箱每次开启后 14 天补货。
 
-## P4.2.2 居民互动、犯罪与悬赏（v0.7.0）
+## P4.2.2 居民互动、犯罪与悬赏（v0.7.1）
 
 - 在「广场」或「酒馆 → 旅人和同伴」可对居民发起袭击、暗杀或偷窃，招募前可免费查看属性。潜行行动会显示执行者、成功率与风险，潜行可在训练所学习。
 - 红名旁带「通缉」标记的角色有独立悬赏。经典世界开局可在溪桥村找到布伦，不接委托也能在击杀后到村中酒馆领取 150 G。需活捉时请使用委托里的「尝试拘捕」。
@@ -230,7 +230,7 @@ npm run preview
 
 新档默认启用扩展战斗。P0、P1 存档会直接获得扩展地图与家族内容，并沿用经典战斗。载入后可从当前地点、世界地图或设置选择「启用扩展战斗」，当前旅程即可使用 P2 的新敌群、物品、法术和武技。存档列表显示每个档位的战斗模式，页面底部显示游戏版本。
 
-预览页与离线文件使用各自地址的浏览器存档，可通过 JSON 在两者间转移。战斗、路途中及卫兵拦截期间需等结算后保存。
+预览页与离线文件使用各自地址的浏览器存档，可通过 JSON 在两者间转移。从 v0.7.1 起，抵达中途城镇时会自动存档。保留目的地也能手动保存、去酒馆与居民互动。读档后可选择「继续旅行」或「在此结束路线」，剩余路段和原定遭遇会保留。路上遭遇、战斗和卫兵拦截仍需处理完才能保存。中途停靠存档请用 v0.7.1 或更新版本读取。
 
 ## 验证
 

@@ -41,6 +41,17 @@ export const countItem = (state: GameState, id: ID) => state.inventory[id] ?? 0
 export const itemStock = (state: GameState, id: ID, nodeId = state.location.nodeId) => state.marketState[nodeId]?.[id] ?? 0
 export const restCost = (state: GameState) => party(state).length * (state.location.nodeId === 'home' ? BALANCE.rest.homeGoldPerPerson : BALANCE.rest.goldPerPerson)
 
+// A town stop still carries the itinerary. edgeIndex points at the leg just completed.
+export function isSafeLocation(state: GameState) {
+  const { combat, guard, location, travel } = state
+  if (combat || guard || (location.kind !== 'town' && location.kind !== 'dungeon')) return false
+  if (!travel) return true
+  if (travel.paused !== 'town' || location.kind !== 'town') return false
+  const arrived = travel.segments?.[travel.edgeIndex]
+  return arrived?.to === location.nodeId && arrived.elapsed === arrived.hours &&
+    travel.segments[travel.edgeIndex + 1]?.from === location.nodeId
+}
+
 export function isNpcDetained(state: GameState, id: ID) {
   return Boolean(state.eventFlags[`custody:${id}`]) || Object.values(state.quests).some(quest =>
     quest.templateId === 'kidnapping' && quest.status === 'accepted' && quest.targetNpcId === id && quest.escorting)

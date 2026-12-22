@@ -387,7 +387,8 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
   const currentSelected = node.id === current.id
   const travelPlan = state ? travelQuote(state, node.id) : null
   const plan = state ? travelPlan : worldShortestPath(graph, current.id, node.id)
-  const routePath = state?.travel ? state.travel.path.slice(state.travel.edgeIndex) : plan?.path ?? []
+  const trip = state?.travel
+  const routePath = trip ? trip.path.slice(trip.paused === 'town' ? trip.edgeIndex + 1 : trip.edgeIndex) : plan?.path ?? []
   const onRoad = state?.location.kind === 'travel' || Boolean(state?.guard)
   const insideDungeon = state?.location.kind === 'dungeon' && Boolean(state.location.floor)
   const conflicts = state && plan ? deadlineConflicts(state, plan.hours) : []

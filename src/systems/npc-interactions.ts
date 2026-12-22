@@ -1,6 +1,6 @@
 import { BALANCE, ITEMS } from '../content/catalog'
 import { questGuests } from '../core/quest-guests'
-import { changeAffinity, clamp, derived, log, npcIsLocal, random } from '../core/shared'
+import { changeAffinity, clamp, derived, isSafeLocation, log, npcIsLocal, random } from '../core/shared'
 import type { AssaultSource, Combat, Command, GameState, HistoryEvent, ID, NPC, NpcAction } from '../core/types'
 import { activeBounty } from './bounties'
 import { startNpcCombat } from './combat'
@@ -14,11 +14,11 @@ import { stealthPreview, theftError, transferTheft } from './stealth'
 import { recordAssault } from './town-fines'
 
 export function interactionError(state: GameState, npcId: ID): string | undefined {
-  if (state.ending || state.location.kind !== 'town' || state.combat || state.travel || state.guard ||
-      !state.player.alive || state.player.hp <= 0) return '请先结束当前旅程或交战，再到城镇与居民互动。'
+  if (state.ending || state.location.kind !== 'town' || !isSafeLocation(state) ||
+      !state.player.alive || state.player.hp <= 0) return '请先在城镇停靠并处理完战斗或拦截。'
   const npc = Object.hasOwn(state.npcs, npcId) && state.npcs[npcId]
   if (!npc || npc.hp <= 0 || npc.status !== 'alive' || !npcIsLocal(state, npc) ||
-      npc.activity?.kind === 'travel' || npc.activity?.kind === 'quest') return '这位居民目前无法接触。'
+      npc.activity?.kind === 'travel' || npc.activity?.path) return '这位居民目前无法接触。'
   if (state.partyIds.includes(npcId) || questGuests(state).includes(npc)) return '不能对同行者采取这种行动。'
 }
 

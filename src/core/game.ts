@@ -21,7 +21,7 @@ import { chooseStory, getLifeRumor, resolveStoryBattle } from '../systems/storie
 import { afterEscortBattle, afterFine, afterTravelBattle, continueTravel, peaceTravel, retreatTravel, settleTownFine, startTravel } from '../systems/travel'
 import { facilityUnavailable, initializeWorldSimulation, recordTownTrade, relieveTown } from '../systems/world-events'
 import {
-  actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, itemStock,
+  actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, isSafeLocation, itemStock,
   log, npcIsLocal, party, random, removeItem, restCost, STATS, STAT_NAME, town, trapTrainingQuote,
 } from './shared'
 import { itemPrice, marketTraders, marketTransactionTax } from './economy'
@@ -704,8 +704,8 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
   const error = execute(state, command)
   if (error) return { ok: false, error }
   const events = state.history.slice(previous.history.length)
-  const safe = !state.travel && !state.combat && !state.guard
-  const autosave = safe && (Boolean(previous.travel || previous.combat || state.ending) ||
+  const travelEnded = previous.travel && !state.travel
+  const autosave = isSafeLocation(state) && (Boolean(travelEnded || previous.combat || previous.guard || state.ending) ||
     command.type === 'NPC_ACTION' ||
     (command.type === 'WAIT' && state.settings.dynamicWorld !== undefined) ||
     ['BUY_ITEM', 'BUY_AND_EQUIP', 'SELL_ITEM', 'QUERY_NPC_INTEL', 'QUERY_ITEM_INTEL', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_STEALTH', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',

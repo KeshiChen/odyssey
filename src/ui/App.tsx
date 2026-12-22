@@ -14,7 +14,7 @@ import {
 } from '../core/shared'
 import type { Command, Dispatch, EndingType, Facility, GameState, IntelPin } from '../core/types'
 import { browserExportSave, browserImportSave, browserListSaves, browserLoadGame, browserSaveGame } from '../persistence/browser-save'
-import { isSafeToSave, type SaveSlot, type SaveSlotInfo } from '../persistence/save'
+import { isSafeToSave, SAVE_BLOCKED, type SaveSlot, type SaveSlotInfo } from '../persistence/save'
 import { borderQuote, canUseBlackMarket, wantedAt } from '../systems/law'
 import { countryAt } from '../systems/politics'
 import { questDestination, questObjectiveAction } from '../systems/quests'
@@ -60,7 +60,7 @@ const APPEARANCES = ['旅人', '斗篷', '轻甲']
 const GENDERS = ['未说明', '女性', '男性', '非二元']
 
 function ArsenalNotice({ state, send }: { state: GameState; send: Dispatch }) {
-  const safe = isSafeToSave(state)
+  const safe = isSafeToSave(state) && !state.travel
   return <section className="arsenal-notice" aria-label="扩展内容">
     <Swords size={19} aria-hidden="true" />
     <div>
@@ -338,9 +338,11 @@ function Saves({ state, load, saved, close }: { state: GameState | null; load: (
   }
   return <div className="save-body">
     {!slots && <p role="status">正在读取存档…</p>}
-    {state && !safe && <p className="warm">旅行或战斗进行中，载入会回到最近一次保存的安全状态。</p>}
+    {state && !safe && <p className="warm">{SAVE_BLOCKED}</p>}
+    {safe && state?.travel && <p className="safe">已在{town(state).name}停靠。存档将保留前往{worldNode(state, state.travel.path.at(-1)!).name}的剩余路线。</p>}
     {slots?.map(({ slot, file, error }) => <article key={slot} className="save-slot">
       <div><h3>{SLOT_NAME[slot]}</h3><p>{file ? `${file.state.player.name} · ${town(file.state).name} · ${dateText(file.state.worldHour)}` : error ?? '空存档位'}</p>
+        {file?.state.travel && <p>中途停靠 · 前往{worldNode(file.state, file.state.travel.path.at(-1)!).name}</p>}
         {file && <small className={file.state.settings.expandedArsenal === false ? 'warm' : 'safe'}>
           {file.state.settings.expandedArsenal === false ? '经典战斗' : '扩展战斗已启用'}
           {file.state.world ? ` · ${WORLD_SIZE_NAME[file.state.world.size]}随机世界 · 种子 ${file.state.world.worldSeed}` :
@@ -351,7 +353,7 @@ function Saves({ state, load, saved, close }: { state: GameState | null; load: (
       </div>
       <div className="card-actions">
         {file && <button className="secondary" disabled={working} onClick={() => state && !state.ending ? setPending({ slot, action: 'load' }) : void run(slot, 'load')}>读取</button>}
-        {slot !== 'auto' && state && <button className="secondary" disabled={!safe || working} title={safe ? undefined : '抵达目的地或结束战斗后才能保存'} onClick={() => file || error ? setPending({ slot, action: 'save' }) : void run(slot, 'save')}>保存</button>}
+        {slot !== 'auto' && state && <button className="secondary" disabled={!safe || working} title={safe ? undefined : SAVE_BLOCKED} onClick={() => file || error ? setPending({ slot, action: 'save' }) : void run(slot, 'save')}>保存</button>}
         {file && <button className="icon-button" disabled={working} aria-label={`导出${SLOT_NAME[slot]}`} onClick={() => void exportSlot(slot)}><Download size={16} /></button>}
         {slot !== 'auto' && <label className="icon-button upload-control" title={`导入到${SLOT_NAME[slot]}`}><Upload size={16} /><input type="file" disabled={working} accept=".json,application/json" aria-label={`导入到${SLOT_NAME[slot]}`} onChange={async event => {
           const input = event.currentTarget

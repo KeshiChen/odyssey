@@ -1,5 +1,5 @@
 import type { GameState } from '../core/types';
-import { initializeActorArsenal } from '../core/shared';
+import { initializeActorArsenal, isSafeLocation as isSafeToSave } from '../core/shared';
 import { BALANCE } from '../content/catalog';
 import { LEGACY_CONTENT_VERSIONS, migrateLegacyState, normalizeParsedEquipment } from './migrations';
 import { validateGameState } from './validate';
@@ -48,10 +48,8 @@ function getStorage(storage?: SaveStorage): SaveStorage {
   return result;
 }
 
-export function isSafeToSave(state: GameState): boolean {
-  return !state.combat && !state.travel && !state.guard &&
-    (state.location.kind === 'town' || state.location.kind === 'dungeon');
-}
+export { isSafeToSave };
+export const SAVE_BLOCKED = '请先处理当前遭遇或战斗。抵达沿途城镇即可保存。';
 
 export function decodeSave(text: string): SaveResult<SaveFile> {
   let data: unknown;
@@ -153,7 +151,7 @@ export function saveGame(
   allowOverwrite = false,
   storage?: SaveStorage,
 ): SaveResult<SaveFile> {
-  if (!isSafeToSave(state)) return fail('抵达目的地或结束战斗后才能保存。');
+  if (!isSafeToSave(state)) return fail(SAVE_BLOCKED);
   if (!validateGameState(state)) return fail('当前世界状态无法保存。');
   const file = {
     schemaVersion: SCHEMA_VERSION,

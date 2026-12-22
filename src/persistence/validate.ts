@@ -4,6 +4,7 @@ import travelRules from '../content/npc-travel.json';
 import { itemReportLimit } from '../content/npc-intelligence.json';
 import { itemIntelAvailable } from '../systems/item-intelligence';
 import { BALANCE, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog';
+import { isRoadEncounter } from '../content/ecology';
 import { itemSlot } from '../core/equipment';
 import { activeQuest, maxStamina, npcQuestLocks } from '../core/shared';
 import { dungeonLayouts, dungeonFloor, isDungeonBoss, validateDungeonPosition } from '../systems/dungeon';
@@ -141,6 +142,33 @@ function location(value: unknown, seed: number, rules: SaveRules): boolean {
   if (value.kind !== 'dungeon' || !Object.hasOwn(dungeonLayouts(rules.world), value.nodeId)) return false;
   if (value.floor !== undefined && !integer(value.floor, 1, floorLimit(value.nodeId, rules))) return false;
   return validateDungeonPosition(value as Location, seed, rules.world);
+}
+
+// Only a completed stop with another connected leg can be resumed. Never accept
+// a saved interruption, a bypass flag, or progress on a future leg.
+function townStopover(state: Fields, rules: SaveRules): boolean {
+  const route = state.travel;
+  if (route === undefined) return true;
+  if (rules.version !== currentRules.version || state.ending !== undefined ||
+      !fields(state.location) || state.location.kind !== 'town' || state.location.nodeId !== state.recentTown ||
+      !fields(route) || route.paused !== 'town' || route.bypassGuard !== undefined ||
+      route.returning !== undefined || route.escortIds !== undefined) return false;
+  const { path, segments, edgeIndex } = route;
+  const nodes = worldNodes(rules);
+  if (!idList(path) || path.length > Object.keys(nodes).length || new Set(path).size !== path.length ||
+      !path.every(place => node(place, rules)) || !Array.isArray(segments) || segments.length !== path.length - 1 ||
+      !integer(edgeIndex, 0, segments.length - 2) || path[edgeIndex + 1] !== state.location.nodeId) return false;
+  const classic = fields(state.settings) && state.settings.expandedArsenal === false;
+  return segments.every((segment, i) => {
+    const edge = worldEdge(rules, path[i], path[i + 1]);
+    if (!edge || !fields(segment) || segment.from !== path[i] || segment.to !== path[i + 1] ||
+        segment.hours !== edge.hours || segment.elapsed !== (i <= edgeIndex ? edge.hours : 0) ||
+        !idList(segment.encounter) || segment.resolved !== (i <= edgeIndex && segment.encounter.length > 0)) return false;
+    if (!segment.encounter.length) return true;
+    if (classic) return segment.encounter.length <= 2 &&
+      segment.encounter.every(enemy => ['bandit', 'skeleton', 'rat', 'wolf'].includes(enemy));
+    return isRoadEncounter(nodes[path[i + 1]].region, segment.encounter);
+  });
 }
 
 function equipment(value: unknown, version: number): boolean {
@@ -379,7 +407,7 @@ function validateBaseState(value: unknown, rules: SaveRules): value is Fields {
       !idList(value.partyIds) || value.partyIds.length > 3 ||
       new Set(value.partyIds).size !== value.partyIds.length ||
       !value.partyIds.every(member => Object.hasOwn(value.npcs as Fields, member)) ||
-      !location(value.location, value.seed, rules) || value.travel !== undefined || value.combat !== undefined ||
+      !location(value.location, value.seed, rules) || !townStopover(value, rules) || value.combat !== undefined ||
       value.guard !== undefined) return false;
 
   const seed = value.seed;

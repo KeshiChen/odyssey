@@ -122,6 +122,12 @@ function rollWeighted(state: GameState, candidates: WeightedGroup[]): ID[] {
   return [...candidates[candidates.length - 1].members]
 }
 
+// The departure-time danger may have changed since the itinerary was rolled.
+export function isRoadEncounter(region: Region, members: ID[]) {
+  return members.length <= maxEnemies && Boolean(roads.get(region)?.some(tier => tier.some(group =>
+    group.members.length === members.length && group.members.every((id, i) => id === members[i]))))
+}
+
 export function rollEncounter(state: GameState, region: Region, danger: number): ID[] {
   const tier = Number.isFinite(danger) ? Math.min(maxDanger, Math.max(1, Math.trunc(danger))) : 1
   return rollWeighted(state, roads.get(region)?.[tier - 1] ?? [])
