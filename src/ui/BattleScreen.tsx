@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { BALANCE, ITEMS, SKILLS } from '../content/catalog'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { BALANCE, ENEMIES, ITEMS, SKILLS } from '../content/catalog'
 import { EQUIPMENT_SLOTS } from '../core/equipment'
 import { personalInventory } from '../core/party-property'
 import type { Actor, CombatAction, Dispatch, Element, GameState, Item, SkillDef, Slot, StatusId, Unit } from '../core/types'
@@ -7,6 +7,8 @@ import {
   canSurrender, combatAbilityError, combatActionError, combatItemTargetMode, combatUnitAutomatic, escapeChance, negotiationChance,
 } from '../systems/combat'
 import { STATUS_NAMES } from '../systems/effects'
+import { activeBounty } from '../systems/bounties'
+import { NpcName, npcNameText } from './NpcName'
 import { BattleSprite } from './BattleSprite'
 import './BattleScreen.css'
 
@@ -53,8 +55,8 @@ function UnitStatuses({ unit }: { unit: Unit }) {
   </>
 }
 
-function UnitCard({ unit, active, target, automatic, showStamina, equipment, onChoose }: {
-  unit: Unit; active: boolean; target: boolean; automatic: boolean; showStamina: boolean
+function UnitCard({ unit, wanted, active, target, automatic, showStamina, equipment, onChoose }: {
+  unit: Unit; wanted: boolean; active: boolean; target: boolean; automatic: boolean; showStamina: boolean
   equipment?: Actor['equipment']; onChoose?: () => void
 }) {
   const gear = equipment && (Object.keys(EQUIPMENT_SLOTS) as Slot[]).flatMap(slot => {
@@ -64,7 +66,7 @@ function UnitCard({ unit, active, target, automatic, showStamina, equipment, onC
   const body = (
     <>
       <BattleSprite unit={unit} />
-      <span className="battle-unit-name" title={unit.name}>{unit.name}</span>
+      <span className="battle-unit-name" title={npcNameText(unit.name, wanted)}><NpcName name={unit.name} wanted={wanted} /></span>
       {unit.questGuest && <small className="battle-guest-tag">临时同行</small>}
       {gear && gear.length > 0 && <small className="battle-gear">{gear.join(' · ')}</small>}
       {unit.hp > 0 && (unit.guarding || Boolean(unit.wardHits) || automatic || unit.summoned) &&
@@ -82,7 +84,7 @@ function UnitCard({ unit, active, target, automatic, showStamina, equipment, onC
     unit.summoned && 'is-summon', unit.questGuest && 'is-guest',
   ].filter(Boolean).join(' ')
   if (onChoose) return (
-    <button type="button" className={className} onClick={onChoose} aria-label={`${target ? '目标' : '指挥'} ${unit.name}`}>
+    <button type="button" className={className} onClick={onChoose} aria-label={`${target ? '目标' : '指挥'} ${npcNameText(unit.name, wanted)}`}>
       {body}
     </button>
   )
@@ -129,7 +131,14 @@ export function BattleScreen({ state, send }: Props) {
   const source = {
     escort: '护卫战', travel: '道路遭遇', dungeon: '地下城遭遇',
     quest: '委托交战', guard: '卫兵拦截', story: '人生事件',
+    assault: combat.source.type === 'assault' && combat.source.wanted ? '追讨悬赏' : '城镇袭击',
   }[combat.source.type]
+
+  const guards = combat.source.type === 'guard' || combat.source.type === 'assault'
+    ? combat.enemies.filter(unit => unit.enemyId === 'guard').length : 0
+  const headline = guards ? combat.enemies.filter(unit => unit.enemyId !== 'guard') : combat.enemies
+  const wanted = (unit: Unit) => Boolean(activeBounty(state, unit.npcId ?? unit.id))
+  const nameOf = (unit: Unit) => <NpcName name={unit.name} wanted={wanted(unit)} />
 
   function chooseUnit(unit: Unit, ally: boolean) {
     const action = selection ? { ...selection, targetId: unit.id } : undefined
@@ -141,7 +150,7 @@ export function BattleScreen({ state, send }: Props) {
           if (result.ok) setPending(undefined)
         }
       : canSelectActor ? () => setPreferred(unit.id) : undefined
-    return <UnitCard key={unit.id} unit={unit} active={actor?.id === unit.id} target={target} onChoose={onChoose}
+    return <UnitCard key={unit.id} unit={unit} wanted={wanted(unit)} active={actor?.id === unit.id} target={target} onChoose={onChoose}
       equipment={!ally && unit.npcId ? state.npcs[unit.npcId]?.equipment : undefined}
       showStamina={arsenal} automatic={ally && combatUnitAutomatic(state, unit)} />
   }
@@ -205,7 +214,11 @@ export function BattleScreen({ state, send }: Props) {
       <header className="battle-header">
         <div>
           <span className="battle-kicker">{source}</span>
-          <h2>{combat.enemies.map(unit => unit.name).join(' · ')}</h2>
+          <h2>
+            {headline.map((unit, index) =>
+              <Fragment key={unit.id}>{index > 0 && ' · '}{nameOf(unit)}</Fragment>)}
+            {guards > 0 && <>{headline.length > 0 && ' · '}{ENEMIES.guard.name} × {guards}</>}
+          </h2>
         </div>
         <span className={`battle-mode ${actor ? 'is-paused' : ''}`}>
           {actor ? '已暂停 · 等候指令' : allAutomatic ? '自动行动中' : '行动条蓄力中'}
@@ -215,14 +228,14 @@ export function BattleScreen({ state, send }: Props) {
         <legend>自动行动</legend>
         {controllable.map(unit => (
           <label key={unit.id} className="battle-automation-control">
-            <input type="checkbox" aria-label={`自动行动 ${unit.name}`} checked={combatUnitAutomatic(state, unit)}
+            <input type="checkbox" aria-label={`自动行动 ${npcNameText(unit.name, wanted(unit))}`} checked={combatUnitAutomatic(state, unit)}
               onChange={event => toggleAutomatic(unit, event.target.checked)} />
-            <span>{unit.name}</span>
+            <span>{nameOf(unit)}</span>
             {unit.questGuest && <small>本场</small>}
           </label>
         ))}
       </fieldset>
-      <div className={`battle-field battle-field--${combat.source.type}`}>
+      <div className={`battle-field battle-field--${combat.source.type}${guards ? ' has-patrol' : ''}`}>
         <section className="battle-side" aria-label="我方队伍">
           <span className="battle-side-label">我方队伍</span>
           <div className="battle-units">{combat.allies.map(unit => chooseUnit(unit, true))}</div>
@@ -235,7 +248,7 @@ export function BattleScreen({ state, send }: Props) {
       <div className="battle-lower">
         <section className="battle-actions" aria-label="战斗指令">
           <div className="battle-actor-line">
-            <h3>{actor ? `${actor.name}的行动` : '等待行动'}</h3>
+            <h3>{actor ? <>{nameOf(actor)}的行动</> : '等待行动'}</h3>
             {actor && <span>{arsenal && actor.maxSP ? `SP ${actor.sp ?? 0}/${actor.maxSP} · ` : ''}MP {actor.mp}/{actor.maxMP}</span>}
           </div>
           {actor && selection && (
@@ -254,7 +267,7 @@ export function BattleScreen({ state, send }: Props) {
                 <button type="button" onClick={() => issue('escape')}>撤退 <small>{chance}%</small></button>
                 {negotiate !== undefined && <button type="button" onClick={() => issue('negotiate')}>交涉 <small>{Math.round(negotiate * 100)}%</small></button>}
                 {canSurrender(combat) && <button type="button" onClick={() => issue('surrender')}>
-                  投降 <small>{combat.source.type === 'guard' ? '拘押' : '最多 10 G'}</small>
+                  投降 <small>{combat.source.type === 'guard' ? '拘押' : combat.source.type === 'assault' ? '罚款保留' : '最多 10 G'}</small>
                 </button>}
               </div>
               {!!availableGroups.length && <>
@@ -267,7 +280,7 @@ export function BattleScreen({ state, send }: Props) {
                   {selectedGroup === 'spell' && spells.map(abilityButton)}
                   {selectedGroup === 'item' && (items.length
                     ? items.map(itemButton)
-                    : <p className="battle-waiting">{actor.name}随身没有战斗消耗品。</p>)}
+                    : <p className="battle-waiting">{nameOf(actor)}随身没有战斗消耗品。</p>)}
                 </div>
               </>}
             </>

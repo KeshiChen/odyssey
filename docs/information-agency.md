@@ -1,6 +1,6 @@
 <a name="en"></a>
 
-# P4.2.1 Information Agency and character records
+# P4.2.2 Information Agency, item holders and character records
 
 **English** · [简体中文](#zh-cn)
 
@@ -13,6 +13,15 @@
 5. In a separate game, take the same quest, reach White Oak Town (白橡镇) before the deadline, deliver the letter, and return to report back. When the quest closes, characters linked only to that quest disappear from **Quest-related characters**. The recipient you met stays on your list of known characters.
 
 In the Classic World, Creekbridge Village, White Oak Town, Red Cedar Town (赤杉镇), and other settlements have an Information Agency. New random worlds also provide one at the starting settlement, each regional center, and every city. You can still buy reports with world simulation disabled. Missing details, such as citizenship, appear as **Unknown** (不详).
+
+## Find an item holder
+
+1. In the Information Agency, set **Query category** (查询对象) to **Item holders** (物品持有人). Choose **Item category** (物品类别), then **Select item** (选择物品). The lists cover weapons, armor, accessories, consumables, materials and trade goods. Quest items, keys, bound items and items that cannot be sold are excluded.
+2. Check the price and select **Query holders** (查询持有人). A completed search costs the protagonist 10 G by default, including a search with no matches. An invalid selection or insufficient funds costs nothing. You can investigate strangers and travelers in other regions. The search excludes shops, the protagonist, companions, temporary guests, deceased residents and people whose location cannot be disclosed.
+3. Each card shows one person's name, profession, status, total quantity, last known location and report date. **Backpack** (背包) counts carried copies that can be targeted for theft when the person is accessible. **Equipped** (已装备) counts worn gear, which cannot be stolen. Use **Previous page** (上一页) and **Next page** (下一页) to browse six holders per page. **Locate on map** marks the recorded town or road.
+4. **Recent reports** (近期记录) reopens the last five distinct item searches for free. A repeat purchase replaces the report for that item. Later changes in ownership, equipment, location, wanted status or life status do not change an old report, even after you personally meet the holder. Finding someone this way gives you no other personal details and does not add them to your acquaintances.
+
+To see a traveling holder, start a Classic World with seed `42` and world simulation enabled. Wait seven days at the inn in Creekbridge Village. Search **Weapons → Short sword** (武器 → 短剑). Aldren (阿尔德伦) is on the road from White Oak Town to Shallowford Town (浅川镇). Wait another seven days and reopen the old report. The map still highlights the original road. Buy an update to check where he went.
 
 ## Sources and freshness
 
@@ -33,16 +42,17 @@ In the Classic World, Creekbridge Village, White Oak Town, Red Cedar Town (赤�
 
 - The `info` facility provides this service. The Classic World defines its locations in `src/content/world.json`. Random worlds assign it through `src/world/generated-settlements.ts`. In `src/content/npc-intelligence.json`, `consultationGold` sets the fee per query.
 - `src/systems/npc-intelligence.ts` builds the lists and sorts them by Chinese name. Professions, hometowns, and sequence numbers where necessary distinguish people with identical names. The `QUERY_NPC_INTEL` command checks the character ID and category, then verifies the facility, current eligibility, and the player's gold before charging.
+- `src/systems/item-intelligence.ts` handles `QUERY_ITEM_INTEL`. The command validates the agency, enabled item definition and funds, then looks up carriers by item ID. It reads each resident's own inventory and equipment. The newest report for each searched item goes into `itemIntel`, limited by `itemReportLimit` in `src/content/npc-intelligence.json`. Save validation checks holder IDs, quantities, timestamps and map references. Both character and item reports store the **Wanted** (通缉) marker as seen at the time. An older v0.6.0 save starts without item reports and keeps the original character reports without inferring past warrants. Newly purchased item reports stay private to the current generation.
 - `knownNpcIds` tracks the people the current player character has met. `npcIntel` keeps the latest report per character ID. Each report copies the relevant values and timestamp without retaining references to live characters, activities, or routes. Save validation checks character and town references, road connectivity, and timestamps. An old report may contain an estimated arrival time that has already passed.
 - If an older save, including v0.5.2, lacks a list of acquaintances, the game reconstructs it from the current generation's interactions, relationships, and family records. For someone elsewhere with no reliable location record, the game displays “No whereabouts report yet. Visit an Information Agency to ask.” (暂无行踪情报，请前往情报所查询。) An heir starts out knowing their close relatives. The previous character's private contact list and reports stay behind when the heir receives the estate. Residents and journeys continue in the same world.
 
-Run `npm test -- tests/npc-intelligence.test.ts` to check queries, character lists, historical map locations, and succession rules in isolation.
+Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts` to check queries, item ownership, character lists, historical map locations, and succession rules in isolation.
 
 ---
 
 <a name="zh-cn"></a>
 
-# P4.2.1 情报所与人物档案
+# P4.2.2 情报所、物品持有人与人物档案
 
 [English](#en) · **简体中文**
 
@@ -55,6 +65,15 @@ Run `npm test -- tests/npc-intelligence.test.ts` to check queries, character lis
 5. 另开一局，在送信期限内前往白橡镇，交信后返回报告。委托结案后，专属于这份委托的角色会从「任务相关角色」移除，见过面的收件人仍在熟人名册中。
 
 经典世界的溪桥村、白橡镇、赤杉镇等地设有情报所。新随机世界的起点、各地区中心和城市也有这项设施。关闭动态世界模拟后仍可查询，缺少国籍等资料时显示「不详」。
+
+## 查找物品持有人
+
+1. 在情报所把「查询对象」切换为「物品持有人」，依次选择「物品类别」和「选择物品」。可查武器、防具、饰品、消耗品、材料和贸易品。委托物品、钥匙、绑定或不可出售的物品不在列表内。
+2. 核对费用后点击「查询持有人」。完成一次查询默认收取主角 10 G，即使没有查到持有人也会收费。无效选择和余额不足时不收费。可查外地陌生人和旅途中的居民，结果排除商店、主角、正式队员、临时同行者、已故居民及位置无法公开的人物。
+3. 每张卡片列出一位持有人的姓名、职业、状态、持有总数、最后已知位置和情报日期。「背包」显示随身携带的数量，实际接触到本人时可尝试偷窃。「已装备」显示穿戴中的数量，无法偷取。每页最多六人，用「上一页」「下一页」翻页。点击「地图定位」查看当时的城镇或路段。
+4. 「近期记录」可免费回看最近查询的五种物品。再次付费查询同一种物品会替换该物品的旧记录。此后即使物品转手、换装、人物移动、通缉状态变化、人物离世或亲自见面，旧报告仍保留查询时的信息。查出陌生人不会获得其他个人资料，也不会使对方进入熟人名册。
+
+想查看旅途中的持有人，可开启经典世界，种子填 `42`，启用世界模拟。在溪桥村旅店等待七天，到情报所查询「武器 → 短剑」。阿尔德伦正从白橡镇前往浅川镇。再等七天后打开旧报告，地图依然标出原来的道路。再次付费查询可以查看后来的行踪。
 
 ## 消息来源与时效
 
@@ -75,7 +94,8 @@ Run `npm test -- tests/npc-intelligence.test.ts` to check queries, character lis
 
 - 城镇由设施 `info` 提供服务。经典地图在 `src/content/world.json` 中配置，随机地图的分配规则在 `src/world/generated-settlements.ts`。单次费用在 `src/content/npc-intelligence.json` 的 `consultationGold` 中配置。
 - `src/systems/npc-intelligence.ts` 生成候选名册，按中文名称排序，同名者用职业、故乡和必要的序号区分。命令 `QUERY_NPC_INTEL` 用角色标识和类别校验查询，付款前重新核对设施、当前资格和主角金币。
+- `src/systems/item-intelligence.ts` 处理 `QUERY_ITEM_INTEL`。先核验设施、已启用的物品定义和支付能力，再按物品标识查询每位居民的个人背包与装备。每种物品仅保留最新报告，储存在 `itemIntel` 中，数量上限由 `src/content/npc-intelligence.json` 的 `itemReportLimit` 配置。存档会校验持有人标识、数量、时间及地图引用。人物与物品报告均保存查询时的「通缉」标记。v0.6.0 旧档初始没有物品报告，原有人物情报原样保留，不追补当时的通缉状态。新购买的物品情报也不会传给继承人。
 - `knownNpcIds` 保存本代主角结识的人，`npcIntel` 以人物标识索引最新一份记录。记录复制当时的字段和时间，不持有角色、活动或路线对象的引用。存档校验会核对人物与城镇引用、路段连通性和时间，允许预计抵达时间早于当前日期。
 - v0.5.2 等旧档缺少名册时，从本代的交往记录、关系和家庭资料恢复。没有可信位置记录的异地人物显示「暂无行踪情报，请前往情报所查询。」继承时新主角认识近亲，上一代的私人名册和情报不随财产传递，世界中的居民和旅程继续存在。
 
-运行 `npm test -- tests/npc-intelligence.test.ts` 可单独检查查询、名册、历史定位和代际规则。
+运行 `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts` 可单独检查查询、物品归属、名册、历史定位和代际规则。

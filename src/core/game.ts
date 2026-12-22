@@ -1,6 +1,8 @@
+import { purchaseItemIntel } from '../systems/item-intelligence'
+import { actOnNpc, syncAssaultTarget } from '../systems/npc-interactions'
 import { observeNpc, purchaseNpcIntel } from '../systems/npc-intelligence'
 import { BALANCE, ENEMIES, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog'
-import { actCombat, setCombatAutoBattle, startCombat, tickCombat } from '../systems/combat'
+import { actCombat, fightGuards, setCombatAutoBattle, tickCombat } from '../systems/combat'
 import { disarmTrap, enterDungeon, interactDungeon, isDungeonBoss, moveDungeon, observeDungeon, resolveDungeonCombat } from '../systems/dungeon'
 import { dungeonEnemyProfile } from '../systems/dungeon-depth'
 import { addChild, inherit, newDynasty } from '../systems/dynasty'
@@ -10,13 +12,14 @@ import { buryFallenCompanion, carryFallenCompanion, recoverFallenEstate } from '
 import { awardLoot, goldShareText, lootAwardText, shareGold } from '../systems/party-rewards'
 import { countryAt, initializePolitics, runFactionAction } from '../systems/politics'
 import { claimCaptureLoot, takeCaptureAssets } from '../systems/quest-capture'
+import { claimBounty, initializeBounties } from '../systems/bounties'
 import {
   abandonQuest, acceptQuest, actQuestObjective, markRescuesAtExit, declineChain, declineNightWatcher, deliverQuest,
   markHuntWins, onNpcDeath, onNpcInteraction, questReservesNpc, queryIntel, refreshOffers, reportQuest, resolveQuestBattle,
 } from '../systems/quests'
 import { chooseStory, getLifeRumor, resolveStoryBattle } from '../systems/stories'
-import { afterEscortBattle, afterFine, afterTravelBattle, continueTravel, peaceTravel, retreatTravel, startTravel } from '../systems/travel'
-import { facilityUnavailable, initializeWorldSimulation, recordTownTrade, relieveTown, townConditions } from '../systems/world-events'
+import { afterEscortBattle, afterFine, afterTravelBattle, continueTravel, peaceTravel, retreatTravel, settleTownFine, startTravel } from '../systems/travel'
+import { facilityUnavailable, initializeWorldSimulation, recordTownTrade, relieveTown } from '../systems/world-events'
 import {
   actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, itemStock,
   log, npcIsLocal, party, random, removeItem, restCost, STATS, STAT_NAME, town, trapTrainingQuote,
@@ -29,6 +32,8 @@ import { questGuests } from './quest-guests'
 import { skillLearningError } from './skill-learning'
 import { advanceTime, refillMarkets } from './time'
 import { trainingPlan } from './training'
+import { stealthTrainingQuote } from '../systems/stealth'
+import { initialResidentInventory } from '../systems/population'
 import { worldNode, worldResidents } from '../world/access'
 import { generateWorld } from '../world/generation'
 import { randomStream, streamSeed } from '../world/generation-rng'
@@ -85,6 +90,7 @@ export function newGame(options: CreateOptions): GameState {
   if (world) state.world = useChaos ? { ...world, initialChaos } : world
   else if (options.worldMode === 'random') state.settings.worldFallback = true
   seedResidents(state)
+  for (const npc of Object.values(state.npcs)) npc.inventory = initialResidentInventory(state, npc)
   initializeLifespans(state)
   if (options.dynamicWorld !== undefined || options.worldMode !== undefined) {
     state.settings.dynamicWorld = options.dynamicWorld ?? true
@@ -94,6 +100,7 @@ export function newGame(options: CreateOptions): GameState {
     initializeWorldSimulation(state)
   }
   refillMarkets(state)
+  initializeBounties(state)
   refreshOffers(state)
   // Borders and stock change how many offers can be drawn. Start the adventure
   // on its own stream so these extra draws cannot reroll the player's first action.
@@ -138,7 +145,7 @@ function requireFacility(state: GameState, facility: Facility) {
   return facilityUnavailable(state, state.location.nodeId, facility)
 }
 
-function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_ITEM' | 'SELL_ITEM' }>) {
+function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_ITEM' | 'BUY_AND_EQUIP' | 'SELL_ITEM' }>) {
   const { itemId, market, type, actorId = state.player.id } = command
   const error = requireFacility(state, market ?? 'shop')
   if (error) return error
@@ -147,16 +154,21 @@ function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_IT
   const gold = personalGold(state, actorId)
   const item = ITEMS[itemId]
   if (!item || item.type === 'quest' || item.sellable === false) return '这件物品不能交易。'
-  if (type === 'BUY_ITEM' && state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
+  const direction = type === 'SELL_ITEM' ? 'sell' : 'buy'
+  if (direction === 'buy' && state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
   const stockId = market ?? state.location.nodeId
   const stock = state.marketState[stockId]
-  const direction = type === 'BUY_ITEM' ? 'buy' : 'sell'
   const price = itemPrice(state, itemId, direction, state.location.nodeId, market)
   const tax = marketTransactionTax(state, itemId, direction, state.location.nodeId, market)
-  if (type === 'BUY_ITEM') {
+  if (direction === 'buy') {
     if (!stock || itemStock(state, itemId, stockId) <= 0) return '这件物品已经缺货。'
     if (gold < price) return '金币不足。'
-    if (!addPersonalItem(state, actorId, itemId)) return '背包已满或达到该物品的携带上限。'
+    if (type === 'BUY_AND_EQUIP') {
+      const slot = itemSlot(item)
+      if (!slot) return '这件物品无法装备。'
+      const reason = changeEquipment(state, trader, slot, item, 'shop')
+      if (reason) return reason
+    } else if (!addPersonalItem(state, actorId, itemId)) return '背包已满或达到该物品的携带上限。'
     if (!setPersonalGold(state, actorId, gold - price)) return '无法结算交易金额。'
     stock[itemId]--
     log(state, 'ItemBought', `${trader.name}购入${item.name}，花费 ${price} G。`, [itemId, actorId])
@@ -226,17 +238,22 @@ function train(state: GameState, { stat, actorId, specialist = false }: Extract<
   }
 }
 
-function learnTrapDisarm(state: GameState, actorId?: ID) {
+function learnFieldSkill(state: GameState, type: 'LEARN_STEALTH' | 'LEARN_TRAP_DISARM', actorId?: ID) {
   const facilityError = requireFacility(state, 'training')
   if (facilityError) return facilityError
   const trainee = actorById(state, actorId)
   if (!trainee) return '需要选择一名能够参加训练的队员。'
-  const course = trapTrainingQuote(state, trainee)
+  const course = type === 'LEARN_STEALTH' ? stealthTrainingQuote(state, trainee) : trapTrainingQuote(state, trainee)
   if (course.reason) return course.reason
   setPersonalGold(state, trainee.id, personalGold(state, trainee.id) - course.gold)
   trainee.potential -= course.potential
   advanceTime(state, course.hours)
   if (state.ending || !trainee.alive) return
+  if (type === 'LEARN_STEALTH') {
+    trainee.stealthLevel = (trainee.stealthLevel ?? 0) + 1
+    log(state, 'StealthTrained', `${trainee.name}的潜行提升至 ${trainee.stealthLevel} 级。`, [trainee.id])
+    return
+  }
   trainee.trapTraining = true
   log(state, 'TrapTrainingLearned', `${trainee.name}学会了机关拆解，能更稳妥地解除地牢陷阱。`, [trainee.id])
 }
@@ -349,8 +366,8 @@ function serveDetention(state: GameState) {
   if (!guard || !hours) return '当地没有正在处理的卫兵拦截。'
   advanceTime(state, hours)
   if (state.ending) return
-  clearWanted(state, guard.region, guard.to, guard.countryId)
-  log(state, 'DetentionServed', `在${town(state).name}接受 ${durationText(hours)}拘押后获释。违约债仍可缴清。`)
+  if (!guard.townOnly) clearWanted(state, guard.region, guard.to, guard.countryId)
+  log(state, 'DetentionServed', `在${town(state).name}接受 ${durationText(hours)}拘押后获释。拘押不抵扣违约债或重罪罚款。`)
   afterFine(state)
 }
 
@@ -393,7 +410,9 @@ function finishBattle(state: GameState) {
       onNpcDeath(state, actor.id)
       continue
     }
-    actor.hp = outcome === 'victory' && unit.id !== state.player.id ? Math.max(1, unit.hp) : unit.hp
+    // Guests and permanent deaths were settled above. A knocked-out companion
+    // who survives a retreat or surrender must also leave combat alive.
+    actor.hp = unit.id === state.player.id ? unit.hp : Math.max(1, unit.hp)
     actor.mp = unit.mp
     if (unit.sp !== undefined) actor.sp = clamp(unit.sp, 0, derived(actor).maxSP)
     actor.alive = actor.hp > 0
@@ -459,6 +478,7 @@ function finishBattle(state: GameState) {
     grantXP(state, earnedXP)
     const names = defeated.map(enemy => enemy.name).join('、')
     const victoryText = captured.length ? `制服了${captured.join('、')}。`
+      : source.type === 'assault' ? `击败了${state.npcs[source.npcId].name}。`
       : '敌人退去，队伍安全通过。'
     log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${earnedXP} 潜能。${shares.length ? `分账 ${goldShareText(shares)}。` : ''}${drops.length ? `战利品 ${drops.join('、')}。` : ''}` : victoryText,
       [...defeated.map(enemy => enemy.id), ...enemies.flatMap(unit => unit.npcId && unit.hp === 0 && !unit.fled ? [unit.npcId] : [])])
@@ -488,7 +508,7 @@ function finishBattle(state: GameState) {
   } else if (outcome === 'negotiated') {
     log(state, 'BattleNegotiated', '双方同意停止战斗。')
   } else {
-    const fee = source.type === 'guard' ? 0 : Math.min(10, state.gold)
+    const fee = source.type === 'guard' || source.type === 'assault' ? 0 : Math.min(10, state.gold)
     state.gold -= fee
     log(state, 'BattleSurrendered', fee ? `队伍投降并交出 ${fee} G。` : '队伍投降，结束战斗。')
   }
@@ -512,7 +532,7 @@ function finishBattle(state: GameState) {
       else if (outcome === 'escape') retreatTravel(state)
       else if (state.guard) {
         const guard = state.guard
-        changeWanted(state, guard.region, outcome === 'victory' ? 25 : -20, guard.to, guard.countryId)
+        if (!guard.townOnly) changeWanted(state, guard.region, outcome === 'victory' ? 25 : -20, guard.to, guard.countryId)
         afterFine(state)
       }
       break
@@ -524,6 +544,20 @@ function finishBattle(state: GameState) {
 
 function execute(state: GameState, command: Command): string | undefined {
   const { type } = command
+  if (type === 'PAY_TOWN_FINE') return settleTownFine(state, command.townId, command.amount)
+  if (state.guard?.awaitingDecision) {
+    if (type === 'GUARD_BATTLE') {
+      delete state.guard.awaitingDecision
+      return
+    }
+    if (type === 'GUARD_DETENTION') {
+      state.combat = undefined
+      return serveDetention(state)
+    }
+    if (type !== 'RETREAT_TRAVEL') return '请先选择缴纳重罪罚款、接受拘押、折返或迎战。'
+    state.combat = undefined
+    return retreatTravel(state)
+  }
   if (type === 'SET_AUTO_BATTLE') return setCombatAutoBattle(state, command.npcId, command.enabled)
   if (state.combat) {
     if (type === 'COMBAT_TICK') tickCombat(state)
@@ -531,6 +565,9 @@ function execute(state: GameState, command: Command): string | undefined {
       const error = actCombat(state, command)
       if (error) return error
     } else return '请先结束战斗。'
+    // The target can fall before the guards. Resolve each ATB command before
+    // settlement, including automatic attacks, counters and damage over time.
+    if (state.combat?.source.type === 'assault') syncAssaultTarget(state, state.combat)
     if (state.combat?.outcome) finishBattle(state)
     return
   }
@@ -561,13 +598,17 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'DELIVER_QUEST_ITEM': return deliverQuest(state, command.questId)
     case 'REPORT_QUEST': return reportQuest(state, command.questId)
     case 'ABANDON_QUEST': return abandonQuest(state, command.questId)
+    case 'QUERY_ITEM_INTEL': return purchaseItemIntel(state, command.itemId)
+    case 'NPC_ACTION': return actOnNpc(state, command)
     case 'QUERY_NPC_INTEL': return purchaseNpcIntel(state, command.category, command.npcId)
     case 'QUERY_INTEL': return queryIntel(state, command.questId)
     case 'QUEST_OBJECTIVE': return actQuestObjective(state, command.questId, advanceTime)
     case 'CLAIM_CAPTURE_LOOT': return claimCaptureLoot(state, state.quests[command.questId])
+    case 'CLAIM_BOUNTY': return requireFacility(state, 'tavern') ?? claimBounty(state, command.bountyId)
     case 'DECLINE_CHAIN': return declineChain(state, command.questId)
     case 'DECLINE_EVENT': return declineNightWatcher(state)
     case 'BUY_ITEM':
+    case 'BUY_AND_EQUIP':
     case 'SELL_ITEM': return marketTrade(state, command)
     case 'EQUIP_ITEM':
     case 'UNEQUIP_ITEM': return equip(state, command)
@@ -581,7 +622,8 @@ function execute(state: GameState, command: Command): string | undefined {
       else return '请选择有效的训练属性。'
       return
     }
-    case 'LEARN_TRAP_DISARM': return learnTrapDisarm(state, command.actorId)
+    case 'LEARN_STEALTH':
+    case 'LEARN_TRAP_DISARM': return learnFieldSkill(state, type, command.actorId)
     case 'REST': return rest(state)
     case 'TALK':
     case 'GIFT':
@@ -621,13 +663,7 @@ function execute(state: GameState, command: Command): string | undefined {
       log(state, 'ArsenalEnabled', '启用了扩展装备、技能与敌人生态。')
       return
     case 'GUARD_DETENTION': return serveDetention(state)
-    case 'GUARD_BATTLE': {
-      if (!state.guard) return '当前没有卫兵拦截。'
-      const nodeId = state.guard.to
-      const garrison = townConditions(state, nodeId)?.garrisonStrength ?? 50
-      const guards = wantedAt(state, nodeId, state.guard.countryId) >= 80 && garrison >= 35 ? ['guard', 'guard'] : ['guard']
-      return startCombat(state, guards, { type: 'guard' })
-    }
+    case 'GUARD_BATTLE': return fightGuards(state)
     case 'PAY_FINE': {
       const error = payFine(state)
       if (!error) afterFine(state)
@@ -670,11 +706,12 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
   const events = state.history.slice(previous.history.length)
   const safe = !state.travel && !state.combat && !state.guard
   const autosave = safe && (Boolean(previous.travel || previous.combat || state.ending) ||
+    command.type === 'NPC_ACTION' ||
     (command.type === 'WAIT' && state.settings.dynamicWorld !== undefined) ||
-    ['BUY_ITEM', 'SELL_ITEM', 'QUERY_NPC_INTEL', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
-      'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN', 'FACTION_ACTION', 'TOWN_RELIEF',
+    ['BUY_ITEM', 'BUY_AND_EQUIP', 'SELL_ITEM', 'QUERY_NPC_INTEL', 'QUERY_ITEM_INTEL', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_STEALTH', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
+      'CLAIM_BOUNTY', 'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN', 'FACTION_ACTION', 'TOWN_RELIEF',
       'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
-    events.some(event => ['Arrived', 'BattleWon', 'BattleEscaped', 'BossLootRecovered',
+    events.some(event => ['Arrived', 'BattleWon', 'BattleEscaped', 'BossLootRecovered', 'TownFinePaid',
       'QuestGuestJoined', 'QuestGuestLeft', 'QuestHandoffReady'].includes(event.type)))
   return { ok: true, state, events, autosave }
 }

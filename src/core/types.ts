@@ -64,7 +64,7 @@ export interface Actor {
   id: ID; name: string; birthHour: number; origin: ID; gender: string; appearance: string
   stats: Stats; hp: number; mp: number; fatigue: number; lifetimeXP: number; potential: number
   equipment: Partial<Record<Slot, ID>>; spells: ID[]; alive: boolean
-  lifespanHour?: number; skills?: ID[]; sp?: number; trapTraining?: boolean
+  lifespanHour?: number; skills?: ID[]; sp?: number; trapTraining?: boolean; stealthLevel?: number
 }
 export type TravelPurpose = 'visit' | 'explore' | 'trade' | 'seek_work' | 'return_home' | 'avoid_danger' | 'quest'
 export interface NpcJourneyEvent {
@@ -72,11 +72,19 @@ export interface NpcJourneyEvent {
   hour: number; nodeId: ID; destinationId: ID; purpose: TravelPurpose; departureHour: number
 }
 export type IntelCategory = 'known' | 'quest'
-export interface NpcIntel {
-  npcId: ID; hour: number; source: 'agency' | 'encounter'
+export interface IntelPin {
+  npcId: ID; name: string; hour: number; wanted?: boolean
+  nodeId?: ID; nextNodeId?: ID
   status: 'resident' | 'work' | 'rest' | 'travel' | 'party' | 'detained' | 'unavailable' | 'dead' | 'interrupted'
-  name: string; role: string; homeNodeId: ID; citizenshipId?: ID
-  nodeId?: ID; nextNodeId?: ID; purpose?: TravelPurpose; originId?: ID; destinationId?: ID
+}
+export interface ItemHolder extends IntelPin {
+  role: string; nodeId: ID; wanted: boolean; carried: number; equipped: number
+}
+export interface ItemIntel { itemId: ID; hour: number; holders: ItemHolder[] }
+export interface NpcIntel extends IntelPin {
+  source: 'agency' | 'encounter'
+  role: string; homeNodeId: ID; citizenshipId?: ID
+  purpose?: TravelPurpose; originId?: ID; destinationId?: ID
   estimatedArrivalHour?: number; deathHour?: number
 }
 export interface NpcActivity {
@@ -113,20 +121,36 @@ export interface Quest {
   rewardGold: number; rewardXP: number; reimbursement: number; discovered: boolean; settled: boolean; special?: boolean; intel?: boolean
   chainId?: ID; chainStep?: number; parentQuestId?: ID; escorting?: boolean; handoffReady?: true; captureLoot?: Record<ID, number>
 }
+export interface Bounty {
+  id: ID; targetNpcId: ID; townId: ID; jurisdictionId: ID; rewardGold: number; issuedHour: number
+  status: 'active' | 'claimable' | 'claimed' | 'cancelled'; resolvedHour?: number; claimedHour?: number
+}
 export interface Debt { regionId: Region; amount: number; createdHour: number; escalated: boolean; countryId?: ID }
+export interface TownFine {
+  townId: ID; jurisdictionId: ID; outstanding: number; enforced: boolean
+  incidents: {
+    type: 'assault'; targetId: ID; jurisdictionId: ID; hour: number
+    amount: number; paid: number; balanceBefore: number; historyIndex: number
+  }[]
+}
 export interface Segment { from: ID; to: ID; hours: number; elapsed: number; encounter: ID[]; resolved: boolean }
 export interface Travel {
   path: ID[]; edgeIndex: number; segments: Segment[]; paused: 'road' | 'town' | 'encounter' | 'guard' | 'escort'
   returning?: boolean; escortIds?: ID[]; bypassGuard?: boolean
 }
-export interface Guard { region: Region; from?: ID; to: ID; hours: number; countryId?: ID }
+export interface Guard {
+  region: Region; from?: ID; to: ID; hours: number; countryId?: ID
+  count: number; awaitingDecision?: boolean; townOnly?: boolean
+}
 export interface DungeonProgress {
   explored: Record<ID, string[]>; opened: Record<ID, boolean>; defeated: Record<ID, number>
   leftHour?: number; immuneSteps: number
   chestHours?: Record<ID, number>; keys?: ID[]; traps?: Record<ID, boolean>; doors?: Record<ID, boolean>
   bossLoot?: Record<ID, Record<ID, number>>
 }
-export type BattleSource = { type: 'travel' } | { type: 'escort'; questId: ID } |
+export type NpcAction = 'assault' | 'assassinate' | 'theft'
+export interface AssaultSource { type: 'assault'; npcId: ID; wanted: boolean; trigger: NpcAction }
+export type BattleSource = AssaultSource | { type: 'travel' } | { type: 'escort'; questId: ID } |
   { type: 'quest'; questId: ID } | { type: 'guard' } | { type: 'story'; storyId: ID } |
   { type: 'dungeon'; nodeId: ID; entityId: ID; from: { x: number; y: number }; questId?: ID }
 export type BattleOutcome = 'victory' | 'defeat' | 'escape' | 'negotiated' | 'surrender'
@@ -144,7 +168,7 @@ export interface Combat {
   allies: Unit[]; enemies: Unit[]; readyQueue: ID[]; source: BattleSource; log: string[]
   outcome?: BattleOutcome; settled: boolean
 }
-export interface HistoryEvent { id: ID; hour: number; type: string; subjectIds: ID[]; locationId: ID; text: string; reputation?: number[] }
+export interface HistoryEvent { id: ID; hour: number; type: string; subjectIds: ID[]; locationId: ID; text: string; reputation?: number[]; battleSource?: AssaultSource; fineGold?: number; bountyGold?: number }
 export interface House { purchasedHour: number; storage: Record<ID, number> }
 export interface Partner { npcId: ID; sinceHour: number; nodeId: ID; lastContactDay: number; neglectedAtDay?: number }
 export interface FallenCompanion { place: Location; carried?: boolean; buriedAt?: ID }
@@ -156,6 +180,7 @@ export interface Descendant {
 }
 export interface DynastyArchive {
   generation: number; lineageId: ID; actor: Actor; ending: LifeEnding
+  townFines?: Record<ID, TownFine>
   historyStart: number; historyEnd: number; discovered: ID[]; reported: number; failed: number
   gold: number; inheritedGold: number
 }
@@ -168,6 +193,7 @@ export interface GameState {
   npcs: Record<ID, NPC>; partyIds: ID[]; gold: number; inventory: Record<ID, number>
   questItems: Record<ID, { questId: ID; itemId: ID; count: number }>
   alignment: number; regionalReputation: Record<Region, number>; wanted: Record<Region, number>
+  townFines?: Record<ID, TownFine>
   debts: Record<ID, Debt>; underworldReputation: number; quests: Record<ID, Quest>; nextQuestId: number
   dungeonState: Record<ID, DungeonProgress>; marketState: Record<ID, Record<ID, number>>
   location: Location; travel?: Travel; combat?: Combat; guard?: Guard
@@ -183,10 +209,16 @@ export interface GameState {
   warfare?: WarfareState
   knownNpcIds?: ID[]
   npcIntel?: Record<ID, NpcIntel>
+  bounties?: Record<ID, Bounty>
+  itemIntel?: ItemIntel[]
 }
 export type Command =
+  | { type: 'NPC_ACTION'; npcId: ID; action: NpcAction; itemId?: ID }
+  | { type: 'CLAIM_BOUNTY'; bountyId: ID }
+  | { type: 'QUERY_ITEM_INTEL'; itemId: ID }
   | { type: 'QUERY_NPC_INTEL'; category: IntelCategory; npcId: ID }
   | { type: 'TRAVEL_TO'; nodeId: ID }
+  | { type: 'PAY_TOWN_FINE'; townId: ID; amount: number }
   | { type: 'FACTION_ACTION'; factionId: ID; action: 'join' | 'leave' | 'work' | 'learn' }
   | { type: 'TOWN_RELIEF'; mode: 'gold' | 'grain' | 'patrol' | 'agitation' }
   | { type: 'ADD_CHILD'; name: string; origin: ID }
@@ -195,13 +227,14 @@ export type Command =
   | { type: 'GUARD_DETENTION' | 'GUARD_BATTLE' | 'BUY_HOUSE' | 'REST_HOUSE' | 'SEPARATE' | 'DIVINE' | 'LIFE_RUMOR' | 'HELP_STRANGER' | 'ENABLE_ARSENAL' }
   | { type: 'OBSERVE_DUNGEON' | 'DISARM_TRAP' }
   | { type: 'ACCEPT_QUEST' | 'DELIVER_QUEST_ITEM' | 'REPORT_QUEST' | 'ABANDON_QUEST' | 'QUERY_INTEL' | 'QUEST_OBJECTIVE' | 'DECLINE_CHAIN' | 'CLAIM_CAPTURE_LOOT'; questId: ID }
-  | { type: 'BUY_ITEM' | 'SELL_ITEM'; itemId: ID; actorId?: ID; market?: 'blackmarket' }
+  | { type: 'BUY_ITEM' | 'BUY_AND_EQUIP' | 'SELL_ITEM'; itemId: ID; actorId?: ID; market?: 'blackmarket' }
   | { type: 'EQUIP_ITEM'; itemId: ID; actorId?: ID }
   | { type: 'USE_ITEM'; itemId: ID; actorId?: ID }
   | { type: 'UNEQUIP_ITEM'; slot: Slot; actorId?: ID }
   | { type: 'TRAIN_STAT'; stat: Stat; actorId?: ID; specialist?: boolean }
   | { type: 'SET_TRAINING_PREFERENCE'; npcId: ID; stat: Stat | null }
   | { type: 'LEARN_TRAP_DISARM'; actorId?: ID }
+  | { type: 'LEARN_STEALTH'; actorId?: ID }
   | { type: 'TALK' | 'RECRUIT' | 'DISMISS'; npcId: ID }
   | { type: 'COURT' | 'PROPOSE'; npcId: ID }
   | { type: 'GIFT'; npcId: ID; itemId: ID }

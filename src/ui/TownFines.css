@@ -1,0 +1,10 @@
+.town-fines { margin-block: 16px; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.town-fines .panel-heading { flex-wrap: wrap; color: var(--gold); }
+.town-fines > p, .town-fines > footer, .fine-account { padding: 12px 16px; }
+.town-fines > p, .fine-account details, .fine-account small { color: var(--muted); }
+.town-fines > footer, .fine-account { border-top: 1px solid var(--line-soft); }
+.fine-account { display: grid; gap: 10px; }
+.fine-account summary { cursor: pointer; }
+.fine-account ul { margin: 8px 0; padding-left: 20px; max-height: 12em; overflow: auto; }
+.fine-account .field { width: 112px; }
+.fine-account .field input { min-width: 0; }

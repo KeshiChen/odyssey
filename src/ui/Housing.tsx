@@ -5,6 +5,8 @@ import { BALANCE, ITEMS } from '../content/catalog'
 import { dateText, deadlineConflicts, hasBagSpace, npcIsLocal } from '../core/shared'
 import type { Dispatch, GameState, ID, NPC } from '../core/types'
 import { actorAge, courtshipBlocker, housePrice, LIFE_RULES, separationBlocker } from '../systems/life'
+import { latestIntel } from '../systems/npc-intelligence'
+import { CurrentName, NpcName } from './NpcName'
 import { FamilyLine } from './Dynasty'
 import { familyWhereabouts } from './Intelligence'
 import './facilities.css'
@@ -13,8 +15,8 @@ import './Housing.css'
 interface Props { state: GameState; send: Dispatch }
 
 interface ConfirmChoice {
-  title: string
-  detail: string
+  title: ReactNode
+  detail: ReactNode
   label: string
   work: () => void
 }
@@ -144,8 +146,8 @@ function PartnerCard({ state, send, ask }: Props & { ask: (choice: ConfirmChoice
   const blocked = separationBlocker(state)
   const day = Math.floor(state.worldHour / BALANCE.time.hoursPerDay)
   return <article className="facility-card">
-    <div className="facility-card-head"><h3>{npc.name}</h3><span className="facility-badge">伴侣 · 好感 {npc.affinity}</span></div>
-    <p className="facility-meta">家庭住处 {worldNode(state, relationship.nodeId).name} · {dateText(relationship.sinceHour)}结为伴侣</p>
+    <div className="facility-card-head"><h3><NpcName name={npc.name} wanted={latestIntel(state, npc.id)?.wanted} /></h3><span className="facility-badge">伴侣 · 好感 {npc.affinity}</span></div>
+    <p className="facility-meta">性别 {npc.gender} · {npc.role} · 家庭住处 {worldNode(state, relationship.nodeId).name} · {dateText(relationship.sinceHour)}结为伴侣</p>
     <p className="facility-meta">{familyWhereabouts(state, npc.id)} · 上次相处 {dateText(relationship.lastContactDay * BALANCE.time.hoursPerDay)}</p>
     {relationship.neglectedAtDay !== undefined && <p className="facility-notice">分别已久。见面交谈或在家一起留宿可以重新相处。</p>}
     <div className="facility-actions">
@@ -153,7 +155,7 @@ function PartnerCard({ state, send, ask }: Props & { ask: (choice: ConfirmChoice
         onClick={() => send({ type: 'TALK', npcId: npc.id })}>聊聊近况 · 1 小时</HousingAction>
       <HousingAction tone="danger" reason={blocked} onClick={() => ask({
         title: '商量分离',
-        detail: `与${npc.name}结束伴侣关系？如果目前同队，仍可继续并肩旅行。`,
+        detail: <>与<CurrentName state={state} actor={npc} />（{npc.gender}）结束伴侣关系？如果目前同队，仍可继续并肩旅行。</>,
         label: '确认分离',
         work: () => send({ type: 'SEPARATE' }),
       })}>商量分离</HousingAction>
@@ -168,16 +170,16 @@ function Candidate({ npc, state, send, ask }: Props & { npc: NPC; ask: (choice: 
   const cooldown = npc.courtship?.nextProposalHour
   return <article className="facility-card">
     <div className="facility-card-head">
-      <h3>{npc.name}</h3>
+      <h3><CurrentName state={state} actor={npc} /></h3>
       <span className="facility-badge">{mutual ? '彼此有意' : `好感 ${npc.affinity}`}</span>
     </div>
-    <p className="facility-meta">{npc.role} · {actorAge(state, npc)} 岁 · {npc.personality.join(' / ')}</p>
+    <p className="facility-meta">性别 {npc.gender} · {npc.role} · {actorAge(state, npc)} 岁 · {npc.personality.join(' / ')}</p>
     <p className="facility-meta">好感 {npc.affinity} / {rules.marriageAffinity} · 相处 {npc.interactionDays?.length ?? 0} / {rules.interactionDays} 天</p>
     {cooldown !== undefined && cooldown > state.worldHour && <p className="facility-meta">{dateText(cooldown, true)}后可再次谈起。</p>}
     <div className="facility-actions">
       <HousingAction reason={blocker} onClick={() => {
         if (mutual) ask({
-          title: `与${npc.name}商议婚事`,
+          title: <>与<CurrentName state={state} actor={npc} />（{npc.gender}）商议婚事</>,
           detail: '谈话耗时 1 小时。对方会根据好感和价值观作出自己的决定。',
           label: '提出婚事',
           work: () => send({ type: 'PROPOSE', npcId: npc.id }),
@@ -188,7 +190,7 @@ function Candidate({ npc, state, send, ask }: Props & { npc: NPC; ask: (choice: 
   </article>
 }
 
-function Family(props: Props & { ask: (choice: ConfirmChoice) => void }) {
+export function Family(props: Props & { ask: (choice: ConfirmChoice) => void }) {
   const { state } = props
   const local = Object.values(state.npcs).filter(npc => npcIsLocal(state, npc))
   const { interestAffinity, interactionDays, marriageAffinity } = LIFE_RULES.courtship
@@ -209,6 +211,7 @@ export function Housing({ state, send }: Props) {
   const [choice, ask] = useState<ConfirmChoice | null>(null)
   const here = worldNode(state, state.location.nodeId)
   return <section className="facility-panel housing-panel" aria-label={`${here.name}住宅`}>
+    <p className="facility-meta">{state.player.name} · 性别 {state.player.gender}</p>
     <div className="facility-tabs housing-tabs" role="group" aria-label="住宅事务">
       {(Object.keys(TITLES) as Tab[]).map(id => {
         const Icon = TAB_ICONS[id]

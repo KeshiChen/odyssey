@@ -1,0 +1,72 @@
+.npc-wanted {
+  color: #ff827b;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.npc-wanted-tag {
+  display: inline-block;
+  margin-inline-start: .4em;
+  border: 1px solid #ef716887;
+  border-radius: 3px;
+  padding: .12em .35em;
+  background: #a32b2426;
+  font-size: .78em;
+  line-height: 1.3;
+  letter-spacing: .05em;
+  vertical-align: .08em;
+  white-space: nowrap;
+}
+.battle-unit-name:has(.npc-wanted) { white-space: normal; }
+.npc-inspect {
+  color: var(--facility-paper);
+  font-size: 13px;
+}
+.npc-inspect summary {
+  width: fit-content;
+  padding: 6px 0;
+  color: var(--facility-accent);
+  cursor: pointer;
+}
+.npc-inspect[open] summary { margin-bottom: 6px; }
+.npc-inspect .facility-stats {
+  grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+}
+.npc-action-menu {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--facility-line);
+}
+.npc-action-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.npc-action-buttons .facility-button {
+  padding-inline: 2px;
+}
+.npc-action-buttons .facility-button[aria-expanded="true"] {
+  background: #a46d4838;
+}
+.npc-theft-list {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.npc-theft-item {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--facility-line);
+  border-radius: 6px;
+  background: var(--facility-bright);
+}
+.npc-theft-item h4 { font-size: 13px; }
+.npc-bounty-list {
+  display: grid;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .npc-action-menu .facility-button, .npc-bounty-list .facility-button { min-height: 44px; }
+  .npc-inspect summary { padding-block: 12px; }
+}

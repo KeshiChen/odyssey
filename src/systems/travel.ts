@@ -6,12 +6,13 @@ import { clamp, countItem, log, random, REGION_NAME, removeItem, town } from '..
 import { advanceTime } from '../core/time'
 import type { GameState, ID, Segment } from '../core/types'
 import { worldEdge, worldNode, worldShortestPath } from '../world/access'
-import { startCombat } from './combat'
-import { borderQuote, borderRestriction, settleBorder, wantedAt } from './law'
+import { fightGuards, startCombat } from './combat'
+import { borderQuote, borderRestriction, guardResponseSize, settleBorder, wantedAt } from './law'
 import { isNpcVisible, knownNpcIds, observeNpc } from './npc-intelligence'
 import { canPayShared, payShared, rewardParticipants } from './party-rewards'
 import { countryAt } from './politics'
 import { finishEscort, nextEscortQuest, offerNightWatcher } from './quests'
+import { payTownFine, townFine } from './town-fines'
 import { townConditions, worldRoadRisk } from './world-events'
 
 export function travelQuote(state: GameState, nodeId: ID) {
@@ -142,6 +143,49 @@ function finishArrival(state: GameState) {
   }
 }
 
+export function settleTownFine(state: GameState, townId: ID, amount: number) {
+  const error = payTownFine(state, townId, amount)
+  if (error) return error
+  const guard = state.guard
+  if (!guard?.awaitingDecision || townFine(state, townId)?.outstanding) return
+  // The ATB clock was suspended before the first tick. Cancelling a paid
+  // interception must not spend a battle hour, drop loot or bypass other holds.
+  state.combat = undefined
+  delete guard.awaitingDecision
+  if (guard.townOnly) afterFine(state)
+  else log(state, 'GuardIntercepted', '本城重罪罚款已清，还须处理辖区通缉。')
+}
+
+function intercept(state: GameState, segment: Segment, national: boolean) {
+  const node = worldNode(state, segment.to)
+  const municipal = townFine(state, node.id)?.enforced
+  if (!municipal && !national) return false
+  state.guard = {
+    region: node.region, from: segment.from, to: node.id, hours: segment.hours,
+    countryId: countryAt(state, node.id)?.id, count: guardResponseSize(state, node.id),
+  }
+  state.travel!.paused = 'guard'
+  if (municipal) {
+    state.guard.townOnly = !national
+    state.guard.awaitingDecision = true
+    fightGuards(state)
+  }
+  log(state, 'GuardIntercepted', `${node.name}的 ${state.guard.count} 名卫兵拦下了队伍。`)
+  return true
+}
+
+// Even turning back halfway down a road counts as entering the original town
+// again. Keep the actual return leg so the guards never trap a returning party.
+function returnToOrigin(state: GameState, segment: Segment, retreat = false) {
+  placeAt(state, segment.from, true)
+  if (retreat) log(state, 'TravelRetreated', `队伍折返${worldNode(state, segment.from).name}。`)
+  state.travel = undefined
+  if (!townFine(state, segment.from)?.enforced) return
+  const reverse = { ...segment, from: segment.to, to: segment.from, resolved: true }
+  state.travel = { path: [reverse.from, reverse.to], segments: [reverse], edgeIndex: 0, paused: 'guard', returning: true }
+  intercept(state, reverse, false)
+}
+
 function arrive(state: GameState, segment: Segment) {
   const node = worldNode(state, segment.to)
   const refused = settleBorder(state, segment.from, segment.to)
@@ -149,8 +193,7 @@ function arrive(state: GameState, segment: Segment) {
     log(state, 'BorderTurnedBack', `${refused} 队伍折返${worldNode(state, segment.from).name}。`, [segment.to])
     spendRoadHours(state, segment.elapsed)
     if (state.ending) return
-    placeAt(state, segment.from, true)
-    state.travel = undefined
+    returnToOrigin(state, segment)
     return
   }
   placeAt(state, node.id, true)
@@ -158,12 +201,8 @@ function arrive(state: GameState, segment: Segment) {
     const wanted = wantedAt(state, node.id)
     const conditions = townConditions(state, node.id)
     const interceptionThreshold = conditions && conditions.security < 25 ? 70 : 50
-    if (wanted >= interceptionThreshold && !state.travel?.bypassGuard) {
-      state.guard = { region: node.region, from: segment.from, to: segment.to, hours: segment.hours, countryId: countryAt(state, node.id)?.id }
-      state.travel!.paused = 'guard'
-      log(state, 'GuardIntercepted', `${node.name}的卫兵拦下了队伍。`)
-      return
-    }
+    const national = wanted >= interceptionThreshold && !state.travel?.bypassGuard
+    if (intercept(state, segment, national)) return
     if (wanted >= 20) log(state, 'WantedNotice', `${countryAt(state, node.id)?.name ?? REGION_NAME[node.region]}仍有你的通缉记录（${wanted}）。`)
   }
   finishArrival(state)
@@ -227,14 +266,18 @@ export function retreatTravel(state: GameState) {
     return
   }
   if (route.paused !== 'encounter' && route.paused !== 'guard') return '现在无法主动折返。'
-  route.returning = true
   state.guard = undefined
+  if (route.returning) {
+    // A second retreat is a new full crossing, subject to current border checks.
+    const forward = { ...segment, from: segment.to, to: segment.from, elapsed: 0, resolved: true }
+    state.travel = { path: [forward.from, forward.to], segments: [forward], edgeIndex: 0, paused: 'road' }
+    runSegment(state)
+    return
+  }
   placeOnRoad(state, segment.from)
   spendRoadHours(state, segment.elapsed)
   if (state.ending) return
-  placeAt(state, segment.from, true)
-  state.travel = undefined
-  log(state, 'TravelRetreated', `队伍折返${worldNode(state, segment.from).name}。`)
+  returnToOrigin(state, segment, true)
 }
 
 export function afterFine(state: GameState) {

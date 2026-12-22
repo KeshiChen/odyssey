@@ -5,6 +5,7 @@ import { questGuests } from '../core/quest-guests'
 import { clamp, derived, party, random } from '../core/shared'
 import type { Actor, BattleSource, Combat, CombatAction, EffectDef, GameState, ID, Item, SkillDef, Unit } from '../core/types'
 import { dungeonEnemyProfile } from './dungeon-depth'
+import { guardResponseSize } from './law'
 import { applyEffects, battleSides, combatNote, finishStatusTurn, getStatus, hasApplicableEffects, living } from './effects'
 
 const STEP_SECONDS = BALANCE.combat.tickMs / 1000
@@ -73,6 +74,19 @@ export function startCombat(state: GameState, enemyIds: ID[], source: BattleSour
   deployCombat(state, enemies, source)
 }
 
+// Guard deployments can exceed the regular four-creature encounter limit.
+function guardUnits(state: GameState, count: number) {
+  return Array.from({ length: count }, (_, index) =>
+    creatureUnit('guard', `enemy:guard:${index}`, ` ${index + 1}`, expanded(state)))
+}
+
+export function fightGuards(state: GameState) {
+  if (!state.guard) return '当前没有卫兵拦截。'
+  const error = combatOpeningError(state)
+  if (error) return error
+  deployCombat(state, guardUnits(state, state.guard.count), { type: 'guard' })
+}
+
 export function startNpcCombat(state: GameState, npcId: ID, source: BattleSource): string | undefined {
   const error = combatOpeningError(state)
   if (error) return error
@@ -80,7 +94,11 @@ export function startNpcCombat(state: GameState, npcId: ID, source: BattleSource
   if (!npc?.alive || npc.hp <= 0 || npc.status === 'dead') return '这位居民已经无法交战。'
   if (state.partyIds.includes(npcId) || questGuests(state).some(guest => guest.id === npcId)) return '无法与同行的队员交战。'
   const enemy = { ...actorUnit(npc, expanded(state)), id: `enemy:npc:${npcId}`, npcId }
-  deployCombat(state, [enemy], source)
+  const enemies: Unit[] = [enemy]
+  if (source.type === 'assault' && !source.wanted) {
+    enemies.push(...guardUnits(state, guardResponseSize(state, state.location.nodeId)))
+  }
+  deployCombat(state, enemies, source)
 }
 
 function checkOutcome(state: GameState, combat: Combat) {
@@ -477,7 +495,7 @@ export function negotiationChance(state: GameState) {
 }
 
 export function canSurrender(combat: Combat) {
-  return combat.source.type === 'guard' ||
+  return combat.source.type === 'guard' || (combat.source.type === 'assault' && !combat.source.wanted) ||
     (combat.source.type === 'travel' || combat.source.type === 'dungeon') &&
     living(combat.enemies).every(unit => unit.enemyId === 'bandit')
 }

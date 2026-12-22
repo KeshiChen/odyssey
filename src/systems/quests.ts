@@ -1,4 +1,5 @@
 import { observeNpc } from './npc-intelligence';
+import { cancelBounty, canIssueCapture, registerCaptureOffer } from './bounties';
 import { BALANCE, DUNGEON_LAYOUTS, ENEMIES, ITEMS, NODES, shortestPath } from '../content/catalog';
 import templates from '../content/quest-templates.json';
 import { itemPrice } from '../core/economy';
@@ -181,7 +182,7 @@ function offerContext(state: GameState, locks = npcQuestLocks(state)): OfferCont
 
 function availableTargets(state: GameState, context: OfferContext, nodeId: ID, type: QuestType): NPC[] {
   return (context.targets.get(nodeId) ?? []).filter(npc =>
-    (type !== 'capture' || npc.alignment <= 0) &&
+    (type !== 'capture' || canIssueCapture(state, npc)) &&
     (type === 'find_person' || type === 'collect_debt' || type === 'theft' ||
       (npc.recruitable && state.partner?.npcId !== npc.id)));
 }
@@ -332,7 +333,7 @@ function newOffer(
       const objectiveText = {
         find_person: `在${place}与${target.name}交谈，确认对方是否安好。`,
         collect_debt: `与${targetText}交涉，取回欠款或清偿凭据。`,
-        capture: `在${place}找到通缉对象${target.name}，亲自击败此人后交当地卫兵拘捕。`,
+        capture: `在${place}找到通缉对象${target.name}，选择「尝试拘捕」将其活捉交给卫兵。击杀会使本委托失败。`,
         theft: `在${place}完成与${target.name}有关的虚构窃取事件，取得委托凭据。`,
         kidnapping: `在${place}完成针对${target.name}的虚构事件，并返回发布地交接。`,
         assassination: `在${place}处理与${target.name}有关的虚构暗杀委托。结果会改变人物命运。`,
@@ -382,6 +383,7 @@ function newOffer(
 
 function putOffer(state: GameState, offer: Quest) {
   state.quests[offer.id] = offer;
+  registerCaptureOffer(state, offer);
 }
 
 function reliefChain(state: GameState, event: WorldEvent, context: OfferContext, parent?: Quest) {
@@ -549,6 +551,7 @@ export function acceptQuest(state: GameState, id: ID): string | undefined {
   }
 
   if (npcIsLocal(state, state.npcs[quest.issuerId])) observeNpc(state, quest.issuerId);
+  registerCaptureOffer(state, quest);
   quest.status = 'accepted';
   quest.acceptedHour = state.worldHour;
   quest.deadlineHour = state.worldHour + questDurationHours(quest, state);
@@ -877,6 +880,12 @@ export function questObjectiveAction(state: GameState, quest: Quest): { label: s
     return { label, reason: '请先处理眼前的情况。' };
   }
   if (!target?.alive || target.hp <= 0) return { label, reason: '目标已经无法回应。' };
+  // Combat advances the clock before custody is registered. Never begin a
+  // seizure if the contract will already have expired by the end of the fight.
+  if (quest.templateId === 'capture' && quest.deadlineHour !== undefined &&
+      state.worldHour + BALANCE.time.battle > quest.deadlineHour) {
+    return { label, reason: '委托剩余时间不足以完成拘捕。' };
+  }
   if (handoff) {
     const destination = questDestination(state, quest);
     if (state.location.kind !== 'town' || state.location.nodeId !== destination) {
@@ -977,6 +986,7 @@ export function actQuestObjective(state: GameState, id: ID, advanceTime: (state:
         target.nodeId = quest.originNodeId;
         target.activity = { kind: 'rest' };
         state.eventFlags[`custody:${target.id}`] = true;
+        cancelBounty(state, target.id);
         log(state, 'QuestProgressed', `黑市完成了对${target.name}的交接。`, [id, target.id]);
         completeObjective(state, quest);
       } else {
@@ -1008,6 +1018,7 @@ export function resolveQuestBattle(state: GameState, id: ID, outcome: BattleOutc
   }
   if (quest.templateId === 'capture') {
     state.eventFlags[`custody:${target.id}`] = true;
+    cancelBounty(state, target.id);
     target.hp = Math.max(1, target.hp);
     target.activity = { kind: 'rest' };
     observeNpc(state, target.id);

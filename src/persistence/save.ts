@@ -4,6 +4,7 @@ import { BALANCE } from '../content/catalog';
 import { LEGACY_CONTENT_VERSIONS, migrateLegacyState, normalizeParsedEquipment } from './migrations';
 import { validateGameState } from './validate';
 import { normalizeQuestGuests } from '../systems/quests';
+import { initializeBounties } from '../systems/bounties';
 
 export const SCHEMA_VERSION = BALANCE.schemaVersion;
 export const CONTENT_VERSION = BALANCE.contentVersion;
@@ -96,6 +97,7 @@ function decodeFile(data: unknown): SaveResult<SaveFile> {
   for (const npc of Object.values(state.npcs)) initializeActorArsenal(npc);
   for (const archive of state.dynasty.archives) initializeActorArsenal(archive.actor);
   if (!state.ending) normalizeQuestGuests(state);
+  initializeBounties(state);
   return {
     ok: true,
     value: {

@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react'
 import { MapPin, Search } from 'lucide-react'
+import { ITEMS } from '../content/catalog'
+import { itemReportLimit } from '../content/npc-intelligence.json'
 import { dateText, durationText } from '../core/shared'
-import type { Dispatch, GameState, ID, IntelCategory, NpcIntel } from '../core/types'
+import type { Dispatch, GameState, ID, IntelCategory, IntelPin, ItemIntel, NpcIntel } from '../core/types'
 import {
   INTEL_FEE, INTEL_STATUS_LABELS, TRAVEL_PURPOSE_LABELS, intelMapNode, intelOptions, isNpcVisible, latestIntel,
 } from '../systems/npc-intelligence'
+import { ITEM_CATEGORIES, itemOptions, type ItemCategory } from '../systems/item-intelligence'
+import { NpcName, npcNameText } from './NpcName'
 import { worldNode } from '../world/access'
 
-export type Locate = (nodeId: ID, intel?: NpcIntel) => void
+export type Locate = (nodeId: ID, intel?: IntelPin) => void
 
 const UNKNOWN = '暂无行踪情报，请前往情报所查询。'
 
-export function intelLocation(state: GameState, intel: NpcIntel) {
+export function intelLocation(state: GameState, intel: IntelPin) {
   if (!intel.nodeId) return intel.status === 'party' ? '与你同行' : '不详'
   const place = worldNode(state, intel.nodeId).name
   return intel.nextNodeId ? `${place} → ${worldNode(state, intel.nextNodeId).name} 途中` : place
@@ -39,7 +43,7 @@ function Report({ state, intel, onLocate }: { state: GameState; intel: NpcIntel;
       <span className="facility-badge">{current ? '亲眼所见' : intel.source === 'agency' ? '情报所记录' : '相遇记录'}</span>
     </div>
     <dl className="intel-facts">
-      <div><dt>姓名</dt><dd>{intel.name}</dd></div>
+      <div><dt>姓名</dt><dd><NpcName name={intel.name} wanted={intel.wanted} /></dd></div>
       <div><dt>职业</dt><dd>{intel.role}</dd></div>
       <div><dt>国籍</dt><dd>{country || '不详'}</dd></div>
       <div><dt>故乡</dt><dd>{worldNode(state, intel.homeNodeId).name}</dd></div>
@@ -70,9 +74,53 @@ interface Props {
   agency?: { send: Dispatch; leave: () => void }
 }
 
+const PAGE_SIZE = 6
+
+function ItemReport({ state, report, onLocate }: Props & { report: ItemIntel }) {
+  const [page, setPage] = useState(0)
+  const pages = Math.ceil(report.holders.length / PAGE_SIZE)
+  const start = page * PAGE_SIZE
+  return <section className="facility-stack">
+    <div className="facility-card-head">
+      <h3 className="facility-section-title">{ITEMS[report.itemId].name} · 持有人 {report.holders.length} 位</h3>
+      <span className="facility-meta">情报获取日期 {dateText(report.hour, true)}</span>
+    </div>
+    {!report.holders.length
+      ? <p className="facility-empty">查询时没有查到持有此物的居民。</p>
+      : <>
+        <p className="facility-meta">这些记录不会自动更新。只有背包中的物品可以尝试偷窃，穿戴中的装备无法偷取。</p>
+        {pages > 1 && <nav aria-label="持有人翻页" className="facility-actions">
+          <button className="facility-button" disabled={!page} onClick={() => setPage(page - 1)}>上一页</button>
+          <span className="facility-meta">第 {page + 1} / {pages} 页</span>
+          <button className="facility-button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>下一页</button>
+        </nav>}
+        <div className="facility-grid">{report.holders.slice(start, start + PAGE_SIZE).map(holder =>
+          <article key={holder.npcId} className="facility-card intel-report">
+            <div className="facility-card-head">
+              <h4><NpcName name={holder.name} wanted={holder.wanted} /> · {holder.role}</h4>
+              <span className="facility-badge">{INTEL_STATUS_LABELS[holder.status]}</span>
+            </div>
+            <p className="facility-meta"><strong>持有 {holder.carried + holder.equipped} 件</strong>
+              <span>背包 ×{holder.carried}</span><span>已装备 ×{holder.equipped}</span>
+            </p>
+            <p className="facility-copy">最后已知位置 · {intelLocation(state, holder)}</p>
+            <p className="facility-meta">情报获取日期 {dateText(holder.hour, true)}</p>
+            <div className="facility-actions">
+              <button type="button" className="facility-button" onClick={() => onLocate(holder.nodeId, holder)}>
+                <MapPin size={15} aria-hidden="true" /> 地图定位
+              </button>
+            </div>
+          </article>,
+        )}</div>
+      </>}
+  </section>
+}
+
+type Category = IntelCategory | 'item'
+
 export function Intelligence({ state, onLocate, agency }: Props) {
-  const [category, setCategory] = useState<IntelCategory>('known')
-  const options = intelOptions(state, category)
+  const [category, setCategory] = useState<Category>('known')
+  const options = category === 'item' ? [] : intelOptions(state, category)
   const [choice, setChoice] = useState(agency ? '' : options[0]?.npcId ?? '')
   // Always resolve the selection against the current roster, including after a quest expires.
   const selected = options.find(option => option.npcId === choice)
@@ -82,29 +130,77 @@ export function Intelligence({ state, onLocate, agency }: Props) {
   const intel = selected && (agency ? state.npcIntel?.[selected.npcId] : latestIntel(state, selected.npcId))
   const affordable = state.gold >= INTEL_FEE
   const empty = category === 'known' ? '尚未认识任何人，可以先去广场与居民交谈。' : '当前委托中没有可查询的角色。'
-  return <section className="facility-stack intel-panel" aria-label={agency ? '查询行踪' : '人物档案'}>
+  const [itemId, setItemId] = useState(state.itemIntel?.[0]?.itemId ?? '')
+  const [group, setGroup] = useState<ItemCategory>((ITEMS[itemId]?.type as ItemCategory) ?? 'weapon')
+  const items = category === 'item' ? itemOptions(state, group) : []
+  const item = items.find(entry => entry.id === itemId)
+  const report = item && state.itemIntel?.find(entry => entry.itemId === item.id)
+  const [revision, setRevision] = useState(0)
+
+  function query() {
+    if (!agency) return
+    if (category === 'item') {
+      if (item && agency.send({ type: 'QUERY_ITEM_INTEL', itemId: item.id }).ok) setRevision(revision + 1)
+    } else if (selected) agency.send({ type: 'QUERY_NPC_INTEL', category, npcId: selected.npcId })
+  }
+
+  return <section className="facility-stack intel-panel" aria-label={agency ? '情报所' : '人物档案'}>
     <div className="facility-card">
-      <h3 className="facility-section-title">{agency ? '打听行踪' : '人物档案'}</h3>
+      <h3 className="facility-section-title">{!agency ? '人物档案' : category === 'item' ? '查询物品持有人' : '打听行踪'}</h3>
       <div className="intel-fields">
         {agency && <label>查询对象
           <select className="facility-select" value={category} onChange={event => {
-            setCategory(event.target.value as IntelCategory)
+            setCategory(event.target.value as Category)
             setChoice('')
           }}>
             <option value="known">已认识的角色</option>
             <option value="quest">任务相关角色</option>
+            <option value="item">物品持有人</option>
           </select>
         </label>}
-        <label>选择角色
+        {category === 'item' ? <>
+          <label>物品类别
+            <select className="facility-select" value={group} onChange={event => {
+              setGroup(event.target.value as ItemCategory)
+              setItemId('')
+            }}>
+              {Object.entries(ITEM_CATEGORIES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <label>选择物品
+            <select className="facility-select" value={item?.id ?? ''} disabled={!items.length} onChange={event => setItemId(event.target.value)}>
+              <option value="" disabled>{items.length ? '请选择物品' : '暂无可查物品'}</option>
+              {items.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            </select>
+          </label>
+          {!!state.itemIntel?.length && <label>近期记录
+            <select className="facility-select" value={report?.itemId ?? ''} onChange={event => {
+              setGroup(ITEMS[event.target.value].type as ItemCategory)
+              setItemId(event.target.value)
+            }}>
+              <option value="" disabled>查看过往查询</option>
+              {state.itemIntel.map(entry => <option key={entry.itemId} value={entry.itemId}>{ITEMS[entry.itemId].name} · {dateText(entry.hour, true)}</option>)}
+            </select>
+          </label>}
+        </> : <label>选择角色
           <select className="facility-select" value={selected?.npcId ?? ''} disabled={!options.length}
             onChange={event => setChoice(event.target.value)}>
             <option value="" disabled>{options.length ? '请选择角色' : '暂无可选角色'}</option>
-            {options.map(option => <option key={option.npcId} value={option.npcId}>{option.label}</option>)}
+            {options.map(option => {
+              const wanted = !agency && isNpcVisible(state, option.npcId)
+                ? latestIntel(state, option.npcId)?.wanted
+                : state.npcIntel?.[option.npcId]?.wanted
+              return <option key={option.npcId} value={option.npcId} className={wanted ? 'npc-wanted' : undefined}>
+                {npcNameText(option.label, wanted)}
+              </option>
+            })}
           </select>
-        </label>
+        </label>}
       </div>
-      {selected && category === 'quest' && <p className="facility-meta">{selected.label}</p>}
-      {!options.length && <p className="facility-meta" role="status">{empty}</p>}
+      {selected && category === 'quest' && <p className="facility-meta"><NpcName name={selected.label} wanted={intel?.wanted} /></p>}
+      {category === 'item'
+        ? <p className="facility-meta">查询各地居民的背包与装备，不含同行者和商店。无结果也收取查询费，保留最近 {itemReportLimit} 种物品的记录。</p>
+        : !options.length && <p className="facility-meta" role="status">{empty}</p>}
       {agency && <>
         <div className="facility-meta">
           <span>查询费用 <strong>{INTEL_FEE} G</strong></span>
@@ -112,15 +208,16 @@ export function Intelligence({ state, onLocate, agency }: Props) {
           {!affordable && <span className="facility-danger">金币不足</span>}
         </div>
         <div className="facility-actions">
-          <button type="button" className="facility-button" data-tone="primary" disabled={!selected || !affordable}
-            onClick={() => selected && agency.send({ type: 'QUERY_NPC_INTEL', category, npcId: selected.npcId })}>
-            <Search size={15} aria-hidden="true" /> 查询行踪
+          <button type="button" className="facility-button" data-tone="primary" disabled={(!selected && !item) || !affordable}
+            onClick={query}>
+            <Search size={15} aria-hidden="true" /> {category === 'item' ? '查询持有人' : '查询行踪'}
           </button>
           <button type="button" className="facility-button" data-tone="quiet" onClick={agency.leave}>离开</button>
         </div>
       </>}
     </div>
     <div aria-live="polite">
+      {report && <ItemReport key={`${report.itemId}-${revision}`} state={state} report={report} onLocate={onLocate} />}
       {intel ? <Report state={state} intel={intel} onLocate={onLocate} /> :
         !agency && selected && <p className="facility-empty">{UNKNOWN}</p>}
     </div>

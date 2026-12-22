@@ -1,5 +1,6 @@
-import { BALANCE, ORIGINS } from '../content/catalog'
+import { BALANCE, ITEMS, ORIGINS } from '../content/catalog'
 import { worldNode, worldResidents } from '../world/access'
+import { integerRoll, pick, randomStream, streamSeed } from '../world/generation-rng'
 import { calendar, derived, initializeActorArsenal, log, npcQuestLocks } from '../core/shared'
 import type { GameState, ID, NPC, NpcTemplate } from '../core/types'
 import { LIFE_RULES } from './life'
@@ -10,6 +11,25 @@ const settlerId = /^settler\/\d+\/([^/]+)$/
 const firstSyllables = '安艾奥贝博黛朵恩斐芙加卡凯莱蕾莉洛玛梅奈诺欧瑞萨索塔托维伊尤'
 const middleSyllables = '阿安奥白波丹德尔法菲加佳卡克兰莱利莉罗洛米纳尼帕瑞莎瓦亚伊泽'
 const lastSyllables = '安贝达德迪多恩尔法芙格迦可拉兰莱乐丽琳伦玛娜南斯塔特温雅伊泽'
+
+// Only run at creation, never when opening a menu or loading a resident's save.
+export function initialResidentInventory(state: GameState, npc: NPC): Record<ID, number> {
+  const { minQuantity, maxQuantity, goods, extraChance } = BALANCE.residentSupplies
+  const roll = randomStream(streamSeed(state.world?.streamSeeds.residents ?? state.seed, `supplies/${npc.id}`))
+  const ordinary = (id: ID) => {
+    const item = ITEMS[id]
+    return item && !item.unique && !item.tags?.includes('bound') && item.sellable !== false &&
+      !item.rarity && ['consumable', 'trade', 'material'].includes(item.type)
+  }
+  const pool = goods.filter(ordinary)
+  const first = ordinary(npc.preferredItem) ? npc.preferredItem : pick(pool, roll)
+  if (!first) return {}
+  const quantity = integerRoll(roll, minQuantity, maxQuantity)
+  const inventory = { [first]: Math.min(quantity, BALANCE.economy.capacity, ITEMS[first].stackLimit ?? Infinity) }
+  const extras = pool.filter(id => id !== first)
+  if (extras.length && inventory[first] < BALANCE.economy.capacity && roll() < extraChance) inventory[pick(extras, roll)] = 1
+  return inventory
+}
 
 function sample(seed: number, key: string, choices: number) {
   let hash = (2166136261 ^ seed) >>> 0
@@ -53,6 +73,7 @@ function makeSettler(state: GameState, id: ID, template: NpcTemplate, takenNames
   npc.hp = maxHP
   npc.mp = maxMP
   initializeActorArsenal(npc)
+  npc.inventory = initialResidentInventory(state, npc)
   return npc
 }
 
@@ -72,7 +93,7 @@ function roleAt(townId: ID, recruitable: boolean) {
 // A death can affect the home settlement and the town where a visitor died.
 // Only fill a vacant template slot, never duplicate a living traveller or ally.
 export function replaceVacancies(state: GameState, deadIds: ID[]): number {
-  if (!state.settings.dynamicWorld || state.ending || state.worldHour % yearHours === 0) return 0
+  if (!state.settings.dynamicWorld || state.ending) return 0
   const missing = new Set<string>()
   for (const id of deadIds) {
     const npc = state.npcs[id]

@@ -41,7 +41,7 @@ function ArchiveEntry({ archived, state }: { archived: DynastyArchive; state: Ga
   return <details className="facility-card dynasty-archive" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary><span>第 {archived.generation} 代 · {archived.actor.name}</span><span>{archived.ending.title}</span></summary>
     {open && <div className="facility-stack">
-      <p className="facility-copy">{ORIGINS[archived.actor.origin].name}出身，{age} 岁时{archived.ending.reason}</p>
+      <p className="facility-copy">性别 {archived.actor.gender} · {ORIGINS[archived.actor.origin].name}出身，{age} 岁时{archived.ending.reason}</p>
       <p className="facility-meta">完成 {archived.reported} 项委托 · 失败 {archived.failed} 项 · 到访 {archived.discovered.length} 处 · 留下 {archived.inheritedGold} G</p>
       {events.length > 0 && <ul className="chronicle-list dynasty-records">
         {events.map(event => <li key={event.id}><time>{dateText(event.hour)}</time><span>{event.text}</span></li>)}
@@ -69,7 +69,7 @@ function DescendantCard({ child, state }: { child: Descendant; state: GameState 
   const residence = npc ? familyWhereabouts(state, npc.id) : worldNode(state, child.homeNodeId).name
   return <article className="facility-card">
     <div className="facility-card-head"><h3>{child.name}</h3><span className="facility-badge">{npc?.status === 'dead' ? '已离世' : `${age} 岁`}</span></div>
-    <p className="facility-meta">{ORIGINS[child.origin].name} · {residence}</p>
+    <p className="facility-meta">性别 {npc?.gender ?? '未说明'} · {ORIGINS[child.origin].name} · {residence}</p>
     {!adult && <p className="facility-meta">成年日期 {dateText(adulthoodHour(child))}</p>}
   </article>
 }
@@ -143,7 +143,7 @@ export function Succession({ state, send }: Props) {
       <div className="facility-grid">
         {options.map(({ child, age, startHour, waitingHours, gold, reason }) => <article className="facility-card" key={child.id}>
           <div className="facility-card-head"><h3>{child.name}</h3><span className="facility-badge">{reason ?? `${age} 岁`}</span></div>
-          <p className="facility-meta">{ORIGINS[child.origin].name} · {worldNode(state, child.homeNodeId).name} · 继承 {gold} G</p>
+          <p className="facility-meta">性别 {state.npcs[child.id]?.gender ?? '未说明'} · {ORIGINS[child.origin].name} · {worldNode(state, child.homeNodeId).name} · 继承 {gold} G</p>
           {waitingHours > 0 && <p className="facility-copy">从 {dateText(startHour, true)} 开始，届时年满 18 岁。</p>}
           <div className="facility-actions">
             {!reason && <button className="facility-button" data-tone="primary" type="button" onClick={() => setDecision({

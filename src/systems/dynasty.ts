@@ -85,7 +85,7 @@ function newActor(child: Descendant): Actor {
   const origin = ORIGINS[child.origin]
   const actor: Actor = {
     id: child.id, name: child.name, birthHour: child.birthHour, origin: origin.id, gender: '未说明', appearance: '旅人',
-    stats: { ...origin.stats }, hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0,
+    stats: { ...origin.stats }, hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, stealthLevel: 0,
     equipment: { mainHand: origin.weapon, body: BALANCE.start.armor }, spells: [...origin.spells], skills: [], alive: true,
   }
   const max = derived(actor)
@@ -145,6 +145,7 @@ function archiveLife(state: GameState, gold: number) {
   const quests = Object.values(state.quests)
   const archived: DynastyArchive = {
     generation: state.dynasty.generation, lineageId: state.dynasty.lineageId,
+    townFines: state.townFines,
     actor: structuredClone(state.player), ending: { ...state.ending! },
     historyStart: state.dynasty.historyStart, historyEnd: state.history.length,
     discovered: [...state.discovered], gold: state.gold, inheritedGold: gold,
@@ -158,6 +159,7 @@ function archiveLife(state: GameState, gold: number) {
 function clearPriorJourney(state: GameState, archived: DynastyArchive) {
   state.knownNpcIds = []
   state.npcIntel = {}
+  delete state.itemIntel
   settleCarriedRemains(state)
   for (const id of state.partyIds) {
     const npc = state.npcs[id]
@@ -196,6 +198,7 @@ function clearPriorJourney(state: GameState, archived: DynastyArchive) {
   state.partner = undefined
   state.questItems = {}
   state.debts = {}
+  delete state.townFines
   state.lastCrime = {}
   state.lastWanted = {}
   state.alignment = 0
@@ -237,6 +240,8 @@ export function inherit(
   initializeLifespans(state)
   heir.lifespanHour = state.npcs[child.id].lifespanHour
   delete state.npcs[child.id]
+  // The heir is no longer a resident. Other warrants and unpaid family rewards stay with the world.
+  if (state.bounties) delete state.bounties[child.id]
   state.player = { ...heir, id: 'player' }
   state.dynasty.generation += 1
   state.dynasty.lineageId = child.id

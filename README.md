@@ -36,6 +36,15 @@ The development and preview servers both use port 3000. Stop the development ser
 - **Explore a dungeon.** Move with the arrow keys, WASD, or the touch controls. Use E, Space, or **Interact** (互动) for mechanisms and stairs. Choose **Observe** (观察) to read a description of what you can see. The field log records the results of interactions. Near a trap, the most capable party member can attempt to disarm it. Agility, intelligence, and the **Trap Disarm** skill (机关拆解) taught at training halls affect the chance of success. The character earns XP and potential on success. Failure triggers the trap.
 - **Explore the lower floors.** Moss Stone Cave (苔石洞), Ringing Iron Mine (鸣铁旧矿), and Starfall Pit (星陨深坑) have 4, 5, and 6 floors respectively. Deeper floors bring stronger groups. Even familiar enemies have higher stats and yield greater rewards. Existing saves retain boss and quest locations on earlier floors. Ordinary supply chests refill 14 days after opening.
 
+## P4.2.2 NPC interactions, crime and bounties (v0.7.0)
+
+- Visit the **Square** (广场) or **Tavern → Travelers and companions** (酒馆 → 旅人和同伴). Inspect a recruit for free. The cards also offer assault, assassination and theft. Check the executor, success chance and risks before committing. Learn stealth (潜行) at a training hall.
+- Red names marked **Wanted** (通缉) carry a bounty. In a new Classic World, look for Bren (布伦) in Creekbridge Village. Defeating him in a lethal fight earns a 150 G claim at the village tavern even without a quest. Use **Attempt capture** (尝试拘捕) for a live arrest.
+- Assaulting an ordinary resident brings 2–5 guards into the same battle, with larger patrols more likely in safer towns, and immediately incurs a 1,000 G town fine. Pay from **Current location** (当前地点) or at the gate. A partial payment leaves active enforcement in place.
+- The Information Agency’s **Item holders** (物品持有人) search costs 10 G and marks the reported town or road on the map. In shops, **Buy and equip** (购买并装备) uses the selected buyer’s personal gold and backpack.
+- Save format 5 remains compatible with v0.6.0. Existing residents keep their belongings and ongoing trips. The heir keeps outstanding bounty claims and starts free of the previous protagonist’s personal fines.
+- [Interaction walkthrough and stealth rules](docs/npc-interactions.md) · [Crime and bounties](docs/crime-and-bounties.md) · [Item holder reports](docs/information-agency.md)
+
 ## P4.2.1 Autonomous NPC travel and the Information Agency (v0.6.0)
 
 - With world simulation enabled, residents choose destinations based on health, wealth, family, occupation, personality, and current conditions. They follow roads one segment at a time. Border closures, wars, and changing road conditions can force a detour. Turning off the simulation preserves the original schedules and access to the agency.
@@ -106,7 +115,7 @@ The online and offline versions use separate browser storage. Transfer a save be
 
 ## Verification
 
-`npm test` covers quests, combat, the economy, training, relationships, saves, map generation, jurisdictions, daily events, warfare, territorial changes, truce protection, war save validation, and inheritance. It also checks autonomous travel, resident replacement, intelligence purchases, and report persistence.
+`npm test` covers quests, combat, the economy, training, relationships, saves, map generation, jurisdictions, daily events, warfare, territorial changes, truce protection, war save validation, and inheritance. It also checks autonomous travel, resident replacement, intelligence purchases, report persistence, stealth, assault outcomes, bounty receipts, gate interceptions, and equipment purchases.
 
 ---
 
@@ -147,6 +156,15 @@ npm run preview
 - 拘捕对象使用本人属性、装备和技能，战败后被活捉，其金币和装备转交队伍。背包放不下的装备可在拘捕地点通过委托日志领取。
 - 迷宫可用方向键、WASD 或触屏按钮移动，按 E、空格或「互动」操作机关和楼梯。点「观察」可读到视野内的环境描述，互动结果记入现场记录。靠近陷阱后可让最擅长的队员尝试解除，敏捷、智力与训练所教授的「机关拆解」都会影响成功率。成功给操作者经验和潜能，失败触发陷阱。
 - 苔石洞、鸣铁旧矿和星陨深坑分别延伸至 4、5、6 层。越深的楼层有更强的敌群，同种敌人的属性与战斗收益也随楼层提高。既有楼层的首领和委托坐标可继续读档。普通补给箱每次开启后 14 天补货。
+
+## P4.2.2 居民互动、犯罪与悬赏（v0.7.0）
+
+- 在「广场」或「酒馆 → 旅人和同伴」可对居民发起袭击、暗杀或偷窃，招募前可免费查看属性。潜行行动会显示执行者、成功率与风险，潜行可在训练所学习。
+- 红名旁带「通缉」标记的角色有独立悬赏。经典世界开局可在溪桥村找到布伦，不接委托也能在击杀后到村中酒馆领取 150 G。需活捉时请使用委托里的「尝试拘捕」。
+- 袭击普通居民时，目标与 2～5 名卫兵共同迎战，并立即记下该城 1000 G 重罪罚款。治安越好，派出较多卫兵的概率越高。可在「当前地点」或入城时缴纳。已启动的拦截会持续到欠款全部结清。
+- 情报所新增「物品持有人」，每次查询 10 G，可定位报告中的城镇或路段。商铺新增「购买并装备」，使用所选交易队员本人的金币与背包。
+- 存档格式仍为 5，兼容 v0.6.0，保留已有居民的财物和在途行程。继承人可领取家族未领赏金，无需承担前代个人罚款。
+- [互动试玩与潜行规则](docs/npc-interactions.md#zh-cn) · [犯罪、城镇罚款与悬赏](docs/crime-and-bounties.md#zh-cn) · [持有人查询](docs/information-agency.md#zh-cn)
 
 ## P4.2.1 居民自主旅行与情报所（v0.6.0）
 
@@ -216,4 +234,4 @@ npm run preview
 
 ## 验证
 
-`npm test` 覆盖原有任务、战斗、经济、训练、关系与存档，以及地图生成、司法辖区、每日事件、战争进程、领土变动、停战保护、战争存档校验与继承。还会检查居民自主旅行、岗位补员、情报购买与快照存读档。
+`npm test` 覆盖原有任务、战斗、经济、训练、关系与存档，以及地图生成、司法辖区、每日事件、战争进程、领土变动、停战保护、战争存档校验与继承。还会检查居民自主旅行、岗位补员、情报购买与快照存读档、潜行、袭击结算、赏金收据、卫兵拦截和装备交易。

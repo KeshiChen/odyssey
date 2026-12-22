@@ -1,5 +1,5 @@
 import { BALANCE, ITEMS } from '../content/catalog'
-import { addItem, changeAffinity, clamp, derived, log, random, removeItem } from './shared'
+import { addItem, changeAffinity, clamp, derived, log, random, registerRelic, removeItem } from './shared'
 import type { Actor, GameState, ID, NPC, PropertyAsset } from './types'
 
 const EMPTY_BAG: Readonly<Record<ID, number>> = Object.freeze({})
@@ -33,7 +33,7 @@ export function personalBagLoad(state: GameState, actorId = state.player.id): nu
   return Object.values(personalInventory(state, actorId)).reduce((total, quantity) => total + quantity, 0)
 }
 
-function personalItemError(state: GameState, actorId: ID, itemId: ID, quantity: number, transfer: boolean) {
+export function personalItemError(state: GameState, actorId: ID, itemId: ID, quantity: number, transfer: boolean) {
   const item = ITEMS[itemId]
   if (!item || item.type === 'quest' || !Number.isSafeInteger(quantity) || quantity <= 0) return '请选择可交接的物品与数量。'
   if (actorId !== state.player.id && !findNpc(state, actorId)) return '找不到物品的接收者。'
@@ -48,9 +48,7 @@ export function addPersonalItem(state: GameState, actorId: ID, itemId: ID, quant
   if (actorId === state.player.id) return addItem(state, itemId, quantity, transfer)
   const npc = findNpc(state, actorId)
   if (!npc || personalItemError(state, actorId, itemId, quantity, transfer)) return false
-  if (ITEMS[itemId].unique && !state.relics?.[itemId]) {
-    (state.relics ??= {})[itemId] = { instanceId: `relic-${itemId}`, itemId, sourceNodeId: state.location.nodeId }
-  }
+  registerRelic(state, itemId)
   const bag = npc.inventory ??= {}
   bag[itemId] = (bag[itemId] ?? 0) + quantity
   return true

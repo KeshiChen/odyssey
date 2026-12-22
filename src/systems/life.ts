@@ -6,6 +6,7 @@ import type { Actor, Command, GameState, ID, NPC, TravelPurpose } from '../core/
 import { streamSeed } from '../world/generation-rng'
 import { decideNpcAction, NPC_TRAVEL } from './npc-decisions'
 import { advanceJourney, dynamicSchedules, embark, nearestShelter, npcRoutes, recordJourney } from './npc-routes'
+import { resolveBountyDeath } from './bounties'
 import { knownNpcIds, observeNpc } from './npc-intelligence'
 import { isCloseRelative } from './dynasty'
 import { recordFallenCompanion } from './party-estates'
@@ -204,7 +205,7 @@ export function advanceNpcSchedules(state: GameState) {
   }
 }
 
-export function loseCompanion(state: GameState, npcId: ID, reason: string) {
+export function loseCompanion(state: GameState, npcId: ID, reason: string, killedByParty = false) {
   const npc = state.npcs[npcId]
   if (!npc || npc.status === 'dead') return
   const place = npc.status === 'party' ? state.location.nodeId : npc.nodeId
@@ -221,6 +222,7 @@ export function loseCompanion(state: GameState, npcId: ID, reason: string) {
   state.settings.autoBattleIds = state.settings.autoBattleIds.filter(id => id !== npcId)
   const event = log(state, 'NpcDied', `${npc.name}${reason}。`, [npc.id])
   event.locationId = place
+  resolveBountyDeath(state, npc.id, killedByParty)
   if (witnessed) observeNpc(state, npc.id)
   npc.memory.push(event.id)
   if (state.partner?.npcId === npcId) {

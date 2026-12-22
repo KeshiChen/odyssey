@@ -2,6 +2,7 @@ import type { Debt, GameState, ID, Region } from '../core/types';
 import { clamp, log, random } from '../core/shared';
 import { BALANCE, ITEMS, REGIONS } from '../content/catalog';
 import { worldNode } from '../world/access';
+import { randomStream, streamSeed } from '../world/generation-rng';
 import { canPayShared, payShared, rewardParticipants } from './party-rewards';
 import { actorIdentity, adjustCountryReputation, adjustOrderChaos, countryAt, defaultCountry, diplomacyBetween, type Country } from './politics';
 import { recordTownCrime } from './world-events';
@@ -12,6 +13,20 @@ const DEBT_GRACE_HOURS = 15 * DAY;
 const WANTED_DECAY_HOURS = 30 * DAY;
 const CRIME_COOLDOWN_HOURS = 3 * DAY;
 const WANTED_FINE_PER_POINT = 3;
+
+// A local shift has a guaranteed patrol and up to three independent reinforcements.
+// Keep the dispatch separate from the RNG used for stealth, escape and combat.
+export function guardResponseSize(state: GameState, townId: ID): number {
+  const { min, max, chanceMin, chanceMax } = BALANCE.townJustice.guardResponse;
+  const security = clamp(state.politics?.towns[townId]?.security ?? 50, 0, 100);
+  const chance = chanceMin + (chanceMax - chanceMin) * security / 100;
+  const roll = randomStream(streamSeed(state.seed, `guards/${townId}/${state.worldHour}`));
+  let count = min;
+  for (let slot = min; slot < max; slot++) {
+    if (roll() < chance) count++;
+  }
+  return count;
+}
 
 export function canUseBlackMarket(state: GameState): boolean {
   return state.alignment <= -25 || state.underworldReputation >= 20;
@@ -81,7 +96,7 @@ export function clearWanted(state: GameState, region: Region, nodeId = state.loc
 
 export function recordViolation(
   state: GameState, region: Region, wanted: number, cause: string,
-  nodeId = state.location.nodeId, caseId?: ID, incidentSeverity = wanted,
+  nodeId = state.location.nodeId, caseId?: ID, incidentSeverity = wanted, discovered = wanted > 0,
 ) {
   const scope = jurisdictionAt(state, region, nodeId);
   const { wanted: scores, lastWanted } = ledger(state, scope);
@@ -93,11 +108,12 @@ export function recordViolation(
     if (prior && (prior.discovered || wanted <= 0)) return;
     cases[id] = {
       id, actorId: state.player.id, nodeId, countryId: scope.id, hour: state.worldHour,
-      severity: clamp(Math.max(incidentSeverity, wanted), 0, 100), reason: cause, discovered: wanted > 0,
+      severity: clamp(Math.max(incidentSeverity, wanted), 0, 100), reason: cause, discovered,
     };
     if (!prior) recordTownCrime(state, nodeId, cases[id].severity / 10, id);
     if (wanted <= 0) return;
   } else {
+    if (discovered && wanted <= 0) return; // Locally billed crimes do not reset the regional clock.
     // Preserve the classic regional decay schedule for pre-P3 saves.
     lastWanted[scope.id] = state.worldHour;
     if (wanted <= 0) return;

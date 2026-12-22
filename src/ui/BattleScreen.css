@@ -409,3 +409,25 @@
   .battle-sprite { width: 45px; }
   .battle-meter strong { display: inline; }
 }
+
+/* Keep the resident and up to five numbered guards visible as a group. */
+@media (min-width: 900px) {
+  .battle-field.has-patrol .battle-side + .battle-side .battle-units {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .battle-field.has-patrol { grid-template-columns: minmax(0, 1fr); }
+  .battle-field.has-patrol .battle-side + .battle-side {
+    border-left: 0;
+    border-top: 1px solid #b8b19142;
+    padding: 6px 0 0;
+  }
+  .battle-field.has-patrol .battle-units {
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  }
+  .battle-field.has-patrol .battle-sprite { width: 40px; }
+  .battle-field.has-patrol .battle-unit { padding: 4px; gap: 3px; font-size: 12px; }
+  .battle-field.has-patrol .battle-meter strong { display: none; }
+}

@@ -23,6 +23,7 @@ describe('独立的队友财物', () => {
   it('多次赠送分别转移金币与装备，首次心意增加好感，卸下的装备归原主人', () => {
     const state = recruit()
     const initialWallet = personalGold(state, COMPANION)
+    const originalBag = personalInventory(state, COMPANION)
     const initialAffinity = state.npcs[COMPANION].affinity
     state.inventory.road_sabre = 1
     expect(dispatch(state, { type: 'EQUIP_ITEM', actorId: COMPANION, itemId: 'road_sabre' }).ok).toBe(false)
@@ -38,14 +39,14 @@ describe('独立的队友财物', () => {
       asset: { kind: 'item', itemId: 'road_sabre', quantity: 1 },
     })
     expect(next.npcs[COMPANION].affinity).toBe(initialAffinity + 3)
-    expect(personalBagLoad(next, COMPANION)).toBe(1)
+    expect(personalBagLoad(next, COMPANION)).toBe(personalBagLoad(state, COMPANION) + 1)
     expect(next.inventory.road_sabre).toBeUndefined()
     next = play(next, { type: 'EQUIP_ITEM', actorId: COMPANION, itemId: 'road_sabre' })
     expect(next.npcs[COMPANION].equipment.mainHand).toBe('road_sabre')
-    expect(personalInventory(next, COMPANION)).toEqual({ sword: 1 })
+    expect(personalInventory(next, COMPANION)).toEqual({ ...originalBag, sword: 1 })
     expect(next.inventory.sword).toBeUndefined()
     next = play(next, { type: 'UNEQUIP_ITEM', actorId: COMPANION, slot: 'mainHand' })
-    expect(personalInventory(next, COMPANION)).toEqual({ sword: 1, road_sabre: 1 })
+    expect(personalInventory(next, COMPANION)).toEqual({ ...originalBag, sword: 1, road_sabre: 1 })
     expect(next.inventory.road_sabre).toBeUndefined()
   })
 

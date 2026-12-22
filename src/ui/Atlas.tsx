@@ -6,7 +6,7 @@ import {
 import { ENEMIES, REGIONS } from '../content/catalog'
 import { detentionHours } from '../core/game'
 import { clamp, dateText, deadlineConflicts, durationText, REGION_NAME } from '../core/shared'
-import type { Dispatch, GameState, NpcIntel, Region, WorldNode } from '../core/types'
+import type { Dispatch, GameState, IntelPin, Region, WorldNode } from '../core/types'
 import { peacefulPassage, travelQuote } from '../systems/travel'
 import { fineCost, wantedAt } from '../systems/law'
 import { countryAt } from '../systems/politics'
@@ -14,6 +14,7 @@ import { townConditions } from '../systems/world-events'
 import { worldEdges, worldNode, worldNodes, worldShortestPath } from '../world/access'
 import type { WorldSnapshot } from '../world/world-types'
 import { terrainArt } from './terrain-art'
+import { NpcName } from './NpcName'
 import { intelLocation } from './Intelligence'
 
 export const art = {
@@ -139,7 +140,7 @@ function Roads({ state, path, frame, region, intel }: Pick<Props, 'state' | 'int
 
 interface Props {
   state: GameState | null
-  intel?: NpcIntel
+  intel?: IntelPin
   selected: string
   select: (id: string) => void
   begin: () => void
@@ -162,7 +163,7 @@ function TravelCard({ state, send }: { state: GameState; send: Dispatch }) {
     const fine = fineCost(state, state.guard.region, guarded, state.guard.countryId)
     const detain = detentionHours(state)
     return <div className="journey-card">
-      <div className="card-kicker danger"><Shield size={14} /> 卫兵拦截</div>
+      <div className="card-kicker danger"><Shield size={14} /> 卫兵拦截 · {state.guard.count} 名</div>
       <h2>{place.name}</h2>
       <p>你在{jurisdiction?.name ?? REGION_NAME[state.guard.region]}的通缉值为 {wantedAt(state, guarded, state.guard.countryId)}。缴清罚款和债务后才能通行。</p>
       <button className="primary wide" disabled={state.gold < fine} title={state.gold < fine ? '金币不足' : undefined} onClick={() => send({ type: 'PAY_FINE' })}>缴纳罚款 · {fine} G</button>
@@ -402,7 +403,7 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
         {Object.values(REGIONS).map(area => <button type="button" key={area.id} aria-pressed={region === area.id} onClick={() => setRegion(area.id as Region)}>{area.name}</button>)}
       </div>
       {intel && state && <div className="map-intel" role="status">
-        <strong><MapPin size={15} aria-hidden="true" /> {intel.name} · 最后已知位置 {intelLocation(state, intel)}</strong>
+        <strong><MapPin size={15} aria-hidden="true" /> <NpcName name={intel.name} wanted={!!intel.wanted} /> · 最后已知位置 {intelLocation(state, intel)}</strong>
         <span>情报获取日期 {dateText(intel.hour, true)}</span>
       </div>}
       <MapViewport key={region} state={state} current={current.id} selected={node.id} select={select} path={routePath} region={region} nodes={mapNodes} frame={frame} intel={intel} />

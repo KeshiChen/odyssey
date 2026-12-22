@@ -1,12 +1,15 @@
 import type { Actor, Descendant, DynastyArchive, GameState, LifeEnding, Location, NPC, Region } from '../core/types';
 import questTemplates from '../content/quest-templates.json';
 import travelRules from '../content/npc-travel.json';
+import { itemReportLimit } from '../content/npc-intelligence.json';
+import { itemIntelAvailable } from '../systems/item-intelligence';
 import { BALANCE, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog';
 import { itemSlot } from '../core/equipment';
 import { activeQuest, maxStamina, npcQuestLocks } from '../core/shared';
 import { dungeonLayouts, dungeonFloor, isDungeonBoss, validateDungeonPosition } from '../systems/dungeon';
 import { validatePolitics } from '../systems/politics';
 import { validateWarfare } from '../systems/warfare-validation';
+import { validateBounties } from '../systems/bounties';
 import { validateWorldSimulation } from '../systems/world-events';
 import { worldEdge, worldEdges, worldNodes } from '../world/access';
 import { validateWorldSnapshot } from '../world/generation';
@@ -168,6 +171,7 @@ function actor(value: unknown, rules: SaveRules): value is Fields {
     (value.lifespanHour === undefined || integer(value.lifespanHour)) &&
     (value.sp === undefined || integer(value.sp, 0, maxStamina(value as unknown as Actor))) &&
     (value.trapTraining === undefined || flag(value.trapTraining)) &&
+    (value.stealthLevel === undefined || integer(value.stealthLevel, 0, BALANCE.stealth.training.maxLevel)) &&
     (value.skills === undefined || (idList(value.skills) && new Set(value.skills).size === value.skills.length &&
       value.skills.every(skill => SKILLS[skill]?.kind === 'physical')));
 }
@@ -231,7 +235,7 @@ function courtship(value: unknown): boolean {
 }
 
 function npc(value: unknown, key: string, rules: SaveRules, worldHour: number): boolean {
-  return actor(value, rules) && value.id === key && town(value.homeNodeId, rules) && node(value.nodeId, rules) &&
+  return key !== 'player' && actor(value, rules) && value.id === key && town(value.homeNodeId, rules) && node(value.nodeId, rules) &&
     idList(value.personality) && value.personality.every(label => personalities.has(label)) &&
     integer(value.alignment, -100, 100) && integer(value.affinity, -100, 100) && integer(value.gold) &&
     text(value.role) && (value.status === 'alive' || value.status === 'party' || value.status === 'dead' ||
@@ -249,7 +253,7 @@ function npc(value: unknown, key: string, rules: SaveRules, worldHour: number): 
     (value.interactionDays === undefined || (Array.isArray(value.interactionDays) &&
       value.interactionDays.every(day => integer(day)) && new Set(value.interactionDays).size === value.interactionDays.length)) &&
     (value.courtship === undefined || courtship(value.courtship)) &&
-    (value.inventory === undefined || inventory(value.inventory)) &&
+    (value.inventory === undefined || inventory(value.inventory, true)) &&
     (value.trainingPreference === undefined || (id(value.trainingPreference) && statKeys.includes(value.trainingPreference))) &&
     (value.lastPropertyRequestDay === undefined || integer(value.lastPropertyRequestDay));
 }
@@ -325,7 +329,18 @@ function dungeon(value: unknown, key: string, seed: number, rules: SaveRules): b
         integer(quantity, 1, ITEMS[itemId].stackLimit ?? BALANCE.economy.capacity))));
 }
 
-function history(value: unknown, rules: SaveRules): boolean {
+function history(value: unknown, rules: SaveRules, state: Fields, worldHour: number): boolean {
+  if (!fields(value)) return false;
+  const source = value.battleSource;
+  if (value.type === 'NpcAssault') {
+    if (!fields(source) || source.type !== 'assault' || !flag(source.wanted) ||
+        !id(source.npcId) || !town(value.locationId, rules) || !integer(value.hour, 0, worldHour) ||
+        !Array.isArray(value.subjectIds) || value.subjectIds[0] !== source.npcId ||
+        (source.trigger !== 'assault' && source.trigger !== 'assassinate' && source.trigger !== 'theft')) return false;
+    // A former NPC may since have become the protagonist of this dynasty.
+    if (!Object.hasOwn(state.npcs as Fields, source.npcId) &&
+        (!fields(state.dynasty) || state.dynasty.lineageId !== source.npcId)) return false;
+  } else if (source !== undefined) return false;
   return fields(value) && id(value.id) && integer(value.hour) && id(value.type) &&
     idList(value.subjectIds) && node(value.locationId, rules) && text(value.text) &&
     (value.reputation === undefined || (Array.isArray(value.reputation) &&
@@ -338,10 +353,14 @@ function ending(value: unknown, allowedTypes: ReadonlySet<string>): value is Lif
     integer(value.hour) && text(value.reason) && text(value.title);
 }
 
-function inventory(value: unknown): boolean {
+function inventory(value: unknown, personalBag = false): boolean {
+  let load = 0;
   return dictionary(value, (amount, key) => {
     const type = itemType(key);
-    return type !== undefined && type !== 'quest' && integer(amount);
+    if (type === undefined || type === 'quest' || !integer(amount)) return false;
+    if (!personalBag) return true;
+    load += amount;
+    return load <= BALANCE.economy.capacity && amount <= (ITEMS[key].stackLimit ?? BALANCE.economy.capacity);
   });
 }
 
@@ -386,7 +405,7 @@ function validateBaseState(value: unknown, rules: SaveRules): value is Fields {
       (town(key, rules) || key === 'blackmarket') &&
       dictionary(stock, (count, itemId) => Boolean(itemType(itemId)) && integer(count))) &&
     dictionary(value.eventFlags, flag) && Array.isArray(value.history) &&
-    value.history.every(event => history(event, rules)) &&
+    value.history.every(event => history(event, rules, value, worldHour)) &&
     idList(value.discovered) && value.discovered.every(place => node(place, rules)) &&
     integer(value.travelRemainder, 0, 23) && town(value.recentTown, rules) &&
     dictionary(value.lastCrime, (hour, key) => town(key, rules) && integer(hour, -1)) &&
@@ -549,6 +568,7 @@ function intelLabel(value: unknown): boolean {
 
 function intelligence(value: unknown, key: string, state: GameState, rules: SaveRules, maxTravelHours: number): boolean {
   if (!fields(value) || value.npcId !== key || !Object.hasOwn(state.npcs, key) ||
+      (value.wanted !== undefined && !flag(value.wanted)) ||
       !integer(value.hour, 0, state.worldHour) || (value.source !== 'agency' && value.source !== 'encounter') ||
       !id(value.status) || !intelStatuses.has(value.status) || !intelLabel(value.name) || !intelLabel(value.role) ||
       !town(value.homeNodeId, rules) || (value.citizenshipId !== undefined &&
@@ -571,7 +591,39 @@ function intelligence(value: unknown, key: string, state: GameState, rules: Save
   return nodeId !== undefined || status === 'party' || status === 'dead' || status === 'detained';
 }
 
+function itemReports(state: GameState, rules: SaveRules): boolean {
+  const reports = state.itemIntel;
+  if (reports === undefined) return true; // Legacy saves have no item reports.
+  if (!Array.isArray(reports) || reports.length > itemReportLimit) return false;
+  const seen = new Set<string>();
+  let latest = state.worldHour;
+  for (const report of reports) {
+    if (!fields(report) || !id(report.itemId) || !itemIntelAvailable(state, report.itemId) || seen.has(report.itemId) ||
+        !integer(report.hour, 0, latest) || !Array.isArray(report.holders)) return false;
+    seen.add(report.itemId);
+    latest = report.hour;
+    const item = ITEMS[report.itemId];
+    const people = new Set<string>();
+    // Reports can outlive equipment changes, journeys and deaths. Check the
+    // snapshot's internal consistency, never compare it to the current owner.
+    for (const holder of report.holders) {
+      if (!fields(holder) || !id(holder.npcId) || !Object.hasOwn(state.npcs, holder.npcId) || people.has(holder.npcId) ||
+          !intelLabel(holder.name) || !intelLabel(holder.role) || !flag(holder.wanted) || holder.hour !== report.hour ||
+          !integer(holder.carried, 0, Math.min(item.stackLimit ?? Infinity, BALANCE.economy.capacity)) ||
+          !integer(holder.equipped, 0, itemSlot(item) ? 1 : 0) || holder.carried + holder.equipped === 0 ||
+          (item.unique && (report.holders.length > 1 || holder.carried + holder.equipped > 1)) ||
+          !id(holder.status) || !['resident', 'work', 'rest', 'travel', 'detained', 'interrupted'].includes(holder.status) ||
+          !id(holder.nodeId) || !town(holder.nodeId, rules)) return false;
+      if (holder.nextNodeId !== undefined && (holder.status !== 'travel' || !id(holder.nextNodeId) ||
+          !town(holder.nextNodeId, rules) || !worldEdge(rules, holder.nodeId, holder.nextNodeId))) return false;
+      people.add(holder.npcId);
+    }
+  }
+  return true;
+}
+
 function npcKnowledge(state: GameState, rules: SaveRules): boolean {
+  if (!itemReports(state, rules)) return false;
   const { knownNpcIds, npcIntel } = state;
   if (knownNpcIds !== undefined && (!idList(knownNpcIds) || new Set(knownNpcIds).size !== knownNpcIds.length ||
       !knownNpcIds.every(key => Object.hasOwn(state.npcs, key)))) return false;
@@ -580,6 +632,73 @@ function npcKnowledge(state: GameState, rules: SaveRules): boolean {
   // longer than traversing every road in this immutable map once.
   const maxHours = worldEdges(rules).reduce((sum, edge) => sum + edge.hours, 0);
   return dictionary(npcIntel, (entry, key) => intelligence(entry, key, state, rules, maxHours));
+}
+
+// Replay each generation's receipts. A small partial payment must never clear an
+// enforcement flag, even if the player saves before reaching the gate again.
+function municipalAccounts(state: GameState, rules: SaveRules): boolean {
+  const periods = [...state.dynasty.archives, {
+    historyStart: state.dynasty.historyStart, historyEnd: state.history.length,
+    lineageId: state.dynasty.lineageId, townFines: state.townFines,
+  }];
+  for (const { historyStart, historyEnd, townFines, lineageId } of periods) {
+    if (townFines !== undefined && !dictionary(townFines, (account, key) =>
+      fields(account) && account.townId === key && town(key, rules) && Array.isArray(account.incidents) &&
+      account.incidents.length > 0 && integer(account.outstanding) && flag(account.enforced))) return false;
+    const ledger = new Map<string, { balance: number; count: number; enforced: boolean }>();
+    let lastHour = 0;
+    for (let i = historyStart; i < historyEnd; i++) {
+      const event = state.history[i];
+      if (event.type !== 'TownFineIssued' && event.type !== 'TownFinePaid') {
+        if (event.fineGold !== undefined) return false;
+        continue;
+      }
+      const issued = event.type === 'TownFineIssued';
+      const amount = event.fineGold;
+      const townId = issued ? event.locationId : event.subjectIds[0];
+      const account = townFines?.[townId];
+      if (!account || !town(townId, rules) || !integer(event.hour, lastHour, state.worldHour) || !integer(amount, 1)) return false;
+      lastHour = event.hour;
+      const running = ledger.get(townId) ?? { balance: 0, count: 0, enforced: false };
+      if (issued) {
+        const [targetId, jurisdictionId] = event.subjectIds;
+        const incident = account.incidents[running.count];
+        if (!fields(incident) || incident.type !== 'assault' || incident.historyIndex !== i ||
+            incident.targetId !== targetId || incident.hour !== event.hour || incident.amount !== amount ||
+            incident.jurisdictionId !== jurisdictionId || incident.balanceBefore !== running.balance ||
+            !integer(incident.paid, 0, amount) || (!running.count && account.jurisdictionId !== jurisdictionId) ||
+            (!Object.hasOwn(state.npcs, targetId) && (targetId !== state.dynasty.lineageId || lineageId === targetId))) return false;
+        if (state.politics) {
+          const crime = state.politics.cases[`${jurisdictionId}:${lineageId}:${event.id}`];
+          if (!crime?.discovered || crime.countryId !== jurisdictionId || crime.nodeId !== townId || crime.hour !== event.hour ||
+              crime.actorId !== (lineageId === state.dynasty.lineageId ? state.player.id : lineageId)) return false;
+        } else if (worldNodes(rules)[townId].region !== jurisdictionId) return false;
+        running.balance += amount;
+        running.count++;
+        if (!integer(running.balance)) return false;
+        if (running.balance >= BALANCE.townJustice.enforcementThreshold) running.enforced = true;
+      } else {
+        if (amount > running.balance) return false;
+        running.balance -= amount;
+        if (!running.balance) running.enforced = false;
+      }
+      ledger.set(townId, running);
+    }
+    for (const [townId, account] of Object.entries(townFines ?? {})) {
+      const running = ledger.get(townId);
+      if (!running || running.count !== account.incidents.length || running.balance !== account.outstanding ||
+          running.enforced !== account.enforced) return false;
+      // Oldest incidents are paid first, so the newest hold the remaining debt.
+      let owed = running.balance;
+      for (let i = account.incidents.length - 1; i >= 0; i--) {
+        const { amount, paid } = account.incidents[i];
+        const remaining = Math.min(owed, amount);
+        if (amount - paid !== remaining) return false;
+        owed -= remaining;
+      }
+    }
+  }
+  return true;
 }
 
 function validateWorldState(value: unknown, version: number): boolean {
@@ -594,9 +713,9 @@ function validateWorldState(value: unknown, version: number): boolean {
   const simulationEnabled = state.settings.dynamicWorld ?? Boolean(world || state.settings.worldFallback || state.politics);
   if (simulationEnabled !== Boolean(state.politics) || simulationEnabled !== Boolean(state.worldSimulation) ||
       (world && state.settings.worldFallback) || (!simulationEnabled && world?.initialChaos !== undefined)) return false;
-  return validatePolitics(state) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
+  return validatePolitics(state) && municipalAccounts(state, rules) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
     debt.countryId === undefined || Object.hasOwn(state.politics?.countries ?? {}, debt.countryId)) &&
-    npcLocations(state) && npcKnowledge(state, rules) &&
+    npcLocations(state) && npcKnowledge(state, rules) && validateBounties(state) &&
     fallenCompanions(value.fallenCompanions, state, rules) && uniqueRelicOwnership(state);
 }
 

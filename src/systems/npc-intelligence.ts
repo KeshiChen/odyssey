@@ -1,9 +1,10 @@
 import { consultationGold } from '../content/npc-intelligence.json'
 import { questGuests } from '../core/quest-guests'
 import { activeQuest, isNpcDetained, log, npcIsLocal } from '../core/shared'
-import type { GameState, ID, IntelCategory, NPC, NpcIntel, TravelPurpose } from '../core/types'
+import type { GameState, ID, IntelCategory, IntelPin, NPC, NpcIntel, TravelPurpose } from '../core/types'
 import { worldEdge, worldNode } from '../world/access'
 import { isCloseRelative } from './dynasty'
+import { activeBounty } from './bounties'
 import { actorIdentity } from './politics'
 import { facilityUnavailable } from './world-events'
 
@@ -91,7 +92,7 @@ function townId(state: GameState, id?: ID) {
 
 // The marker is a property of the report. Never follow the live actor or
 // recalculate a route to obtain its location.
-export function intelMapNode(state: GameState, intel: NpcIntel): ID | undefined {
+export function intelMapNode(state: GameState, intel: IntelPin): ID | undefined {
   return townId(state, intel.nodeId)
 }
 
@@ -129,9 +130,9 @@ function travellingIntel(state: GameState, npc: NPC, base: NpcIntel): NpcIntel {
   }
 }
 
-function snapshot(state: GameState, npc: NPC, source: NpcIntel['source']): NpcIntel {
+export function snapshot(state: GameState, npc: NPC, source: NpcIntel['source']): NpcIntel {
   const base: NpcIntel = {
-    npcId: npc.id, hour: state.worldHour, source, status: 'unavailable',
+    npcId: npc.id, hour: state.worldHour, source, status: 'unavailable', wanted: !!activeBounty(state, npc.id),
     name: npc.name, role: npc.role, homeNodeId: npc.homeNodeId, citizenshipId: actorIdentity(state, npc.id)?.citizenshipId,
   }
   const nodeId = townId(state, npc.nodeId)
@@ -174,10 +175,15 @@ export function latestIntel(state: GameState, npcId: ID): NpcIntel | undefined {
   return state.npcIntel?.[npcId]
 }
 
-export function purchaseNpcIntel(state: GameState, category: IntelCategory, npcId: ID): string | undefined {
+export function agencyUnavailable(state: GameState): string | undefined {
   const { nodeId, kind } = state.location
-  if (state.combat || state.guard || state.ending || kind !== 'town' || !worldNode(state, nodeId)?.facilities.includes('info')) return '请在情报所查询行踪。'
-  const closed = facilityUnavailable(state, nodeId, 'info')
+  if (state.combat || state.guard || state.ending || kind !== 'town' || (state.travel && state.travel.paused !== 'town') ||
+      !worldNode(state, nodeId)?.facilities.includes('info')) return '请在情报所查询。'
+  return facilityUnavailable(state, nodeId, 'info')
+}
+
+export function purchaseNpcIntel(state: GameState, category: IntelCategory, npcId: ID): string | undefined {
+  const closed = agencyUnavailable(state)
   if (closed) return closed
   if (!Object.hasOwn(state.npcs, npcId) || !intelOptions(state, category).some(option => option.npcId === npcId)) {
     return '请选择有效的查询对象。'

@@ -1,6 +1,6 @@
 import { BALANCE, ITEMS } from '../content/catalog'
 import { addPersonalItem, clampEquipmentResources, personalBagLoad, personalInventory, removePersonalItem } from './party-property'
-import { derived, log, STAT_NAME } from './shared'
+import { derived, log, registerRelic, STAT_NAME } from './shared'
 import type { Actor, GameState, Item, Slot, Stats } from './types'
 
 export const EQUIPMENT_SLOTS: Record<Slot, string> = {
@@ -36,16 +36,28 @@ function returnError(state: GameState, actor: Actor, toReturn: { id: string }[],
   }
 }
 
-export function equipmentError(state: GameState, actor: Actor, item: Item) {
+type EquipmentSource = 'bag' | 'shop'
+
+export function equipmentError(state: GameState, actor: Actor, item: Item, source: EquipmentSource = 'bag') {
   const slot = itemSlot(item)
   if (!slot) return '这件物品无法装备。'
   if (!actor.alive || actor.hp <= 0) return '队员需要休养。'
-  if (!personalInventory(state, actor.id)[item.id]) return '此队员的背包中没有这件装备。'
+  if (source === 'bag' && !personalInventory(state, actor.id)[item.id]) return '此队员的背包中没有这件装备。'
+  if (source === 'shop' && item.unique && state.relics?.[item.id]) return '此遗物已有归属。'
   if (state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
   const requirement = statRequirementError(actor, item.requirements)
   if (requirement) return requirement
   if (slot === 'offHand' && ITEMS[actor.equipment.mainHand ?? '']?.twoHanded) return '双手武器正在占用副手，请先卸下主手武器。'
-  return returnError(state, actor, returningGear(actor, slot, item), item)
+  // A direct purchase goes straight to the slot. Only a bag equip frees a bag space.
+  return returnError(state, actor, returningGear(actor, slot, item), source === 'bag' ? item : undefined)
+}
+
+export function equipmentPreview(actor: Actor, slot: Slot, item: Item) {
+  const equipment = { ...actor.equipment }
+  const removed = returningGear(actor, slot, item)
+  for (const entry of removed) delete equipment[entry.slot]
+  equipment[slot] = item.id
+  return { before: derived(actor), after: derived({ ...actor, equipment }), removed }
 }
 
 export function unequipError(state: GameState, actor: Actor, slot: Slot) {
@@ -55,16 +67,19 @@ export function unequipError(state: GameState, actor: Actor, slot: Slot) {
   return returnError(state, actor, [{ id: previous }])
 }
 
-export function changeEquipment(state: GameState, actor: Actor, slot: Slot, item?: Item) {
-  const error = item ? equipmentError(state, actor, item) : unequipError(state, actor, slot)
+export function changeEquipment(state: GameState, actor: Actor, slot: Slot, item?: Item, source: EquipmentSource = 'bag') {
+  const error = item ? equipmentError(state, actor, item, source) : unequipError(state, actor, slot)
   if (error) return error
   const old = returningGear(actor, slot, item)
-  if (item) removePersonalItem(state, actor.id, item.id)
+  if (item && source === 'bag') removePersonalItem(state, actor.id, item.id)
   for (const entry of old) {
     delete actor.equipment[entry.slot]
     if (!addPersonalItem(state, actor.id, entry.id, 1, true)) return '背包无法收纳卸下的装备。'
   }
-  if (item) actor.equipment[slot] = item.id
+  if (item) {
+    if (source === 'shop') registerRelic(state, item.id)
+    actor.equipment[slot] = item.id
+  }
   clampEquipmentResources(actor)
   const removed = old.map(entry => ITEMS[entry.id].name).join('、')
   const text = item ? `装备了${item.name}${removed ? `，卸下${removed}` : ''}` : `卸下了${removed}`

@@ -85,13 +85,19 @@ export function hasBagSpace(state: GameState, quantity = 1) {
   return quantity <= BALANCE.economy.capacity - bagLoad(state)
 }
 
+export function registerRelic(state: GameState, id: ID) {
+  if (ITEMS[id].unique && !state.relics?.[id]) {
+    (state.relics ??= {})[id] = { instanceId: `relic-${id}`, itemId: id, sourceNodeId: state.location.nodeId }
+  }
+}
+
 export function addItem(state: GameState, id: ID, quantity = 1, transfer = false) {
   const item = ITEMS[id]
   if (!Number.isSafeInteger(quantity) || quantity <= 0 || !item || item.type === 'quest' || !hasBagSpace(state, quantity)) return false
   if (item.stackLimit && countItem(state, id) + quantity > item.stackLimit) return false
   if (item.unique) {
     if (quantity !== 1 || countItem(state, id) || (state.relics?.[id] && !transfer)) return false
-    if (!state.relics?.[id]) (state.relics ??= {})[id] = { instanceId: `relic-${id}`, itemId: id, sourceNodeId: state.location.nodeId }
+    registerRelic(state, id)
   }
   state.inventory[id] = countItem(state, id) + quantity
   return true
@@ -124,6 +130,7 @@ export function changeAffinity(state: GameState, id: ID, delta: number, reason: 
 
 export function initializeActorArsenal(actor: Actor) {
   actor.skills ??= []
+  actor.stealthLevel ??= 0
   actor.sp ??= maxStamina(actor)
 }
 

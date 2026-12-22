@@ -31,12 +31,39 @@
     "goldPerPerson": 6,
     "homeGoldPerPerson": 2
   },
+  "npcActions": {
+    "assaultAffinityLoss": 35,
+    "assaultAlignmentLoss": 10,
+    "assassinationAlignmentLoss": 20,
+    "theftAlignmentLoss": 2
+  },
+  "townJustice": {
+    "guardResponse": { "min": 2, "max": 5, "chanceMin": 0.15, "chanceMax": 0.85 },
+    "assaultFine": 1000,
+    "enforcementThreshold": 500,
+    "assaultSeverity": 40,
+    "assaultReputationLoss": 8
+  },
   "training": {
     "cap": 40,
     "baseCost": 8,
     "goldMultiplier": 2,
     "specialistCap": 80,
     "specialistMultiplier": 2
+  },
+  "stealth": {
+    "base": { "assassinate": 35, "theft": 50 },
+    "agilityFactor": 2,
+    "levelBonus": 5,
+    "minChance": 5,
+    "maxChance": 95,
+    "training": { "maxLevel": 10, "gold": 20, "goldStep": 5, "potential": 5, "potentialStep": 1, "hours": 24 }
+  },
+  "residentSupplies": {
+    "minQuantity": 1,
+    "maxQuantity": 3,
+    "extraChance": 0.4,
+    "goods": ["herb", "grain", "salt", "wolf_hide", "river_flax", "amber_resin", "blue_ore", "pearl_glass"]
   },
   "party": {
     "maxActors": 4,

@@ -269,6 +269,9 @@
 .facility-item-row .facility-info { gap: 4px; }
 .facility-item-row .facility-action { justify-content: flex-end; }
 .facility-items-head > .facility-tabs { min-width: 170px; }
+.market-choices { display: grid; gap: 5px; max-width: 128px; text-align: right; }
+.market-choices .facility-button { width: 100%; }
+.market-choices[data-blocked="true"] .facility-action + .facility-action small { display: none; }
 .market-traders {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
