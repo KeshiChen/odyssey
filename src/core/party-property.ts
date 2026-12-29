@@ -1,3 +1,4 @@
+import { recordTraitEvent } from '../systems/trait-events'
 import { BALANCE, ITEMS } from '../content/catalog'
 import { addItem, changeAffinity, clamp, derived, log, random, registerRelic, removeItem } from './shared'
 import type { Actor, GameState, ID, NPC, PropertyAsset } from './types'
@@ -152,7 +153,9 @@ export function transferPartyProperty(state: GameState, npcId: ID, asset: Proper
     if (npc.lastGiftDay !== day) {
       npc.lastGiftDay = day
       const favorite = asset.kind === 'item' && npc.preferredItem === asset.itemId
-      changeAffinity(state, npcId, favorite ? 8 : 3, '收下礼物')
+      const before = npc.affinity
+      changeAffinity(state, npcId, favorite ? 8 : 3, '收下礼物', true)
+      if (npc.affinity > before) recordTraitEvent(state, state.player, 'social')
     }
   } else {
     log(state, 'PropertyReceived', `${npc.name}同意交给你${description}。`, [npcId])

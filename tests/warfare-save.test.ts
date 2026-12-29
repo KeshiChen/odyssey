@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withLegacyChild } from './legacy-child'
 import { BALANCE } from '../src/content/catalog'
 import { advanceTime, dispatch, newGame } from '../src/core/game'
 import type { Command, GameState } from '../src/core/types'
@@ -142,7 +143,7 @@ describe('P4.1 战争存档与换代', () => {
     state.alignment = mate.alignment
     state.houses.home = { purchasedHour: 0, storage: {} }
     state.partner = { npcId: mate.id, nodeId: 'home', sinceHour: 0, lastContactDay: 0 }
-    state = play(state, { type: 'ADD_CHILD', name: '归雁', origin: 'ranger' })
+    state = withLegacyChild(state, '归雁', 'ranger')
     const child = state.dynasty.children[0]
     state.worldHour = adulthoodHour(child) - 2 * DAY
     state.worldSimulation!.lastDay = Math.floor(state.worldHour / DAY)

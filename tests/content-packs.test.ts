@@ -52,6 +52,16 @@ function merge(...data: unknown[]) {
 }
 
 describe('可扩展内容包', () => {
+  it('居民可指定先天特质，拒绝重复、冲突、未知和仅可后天获得的特质', () => {
+    const first = (base.npcs as { id: string }[])[0]
+    const pack = (innateTraits: unknown) => merge({ id: 'story', formatVersion: 1, npcs: [{ ...first, id: 'guest', innateTraits }] })
+    expect(pack(['robust']).npcs.guest.innateTraits).toEqual(['robust'])
+    expect(pack([]).npcs.guest.innateTraits).toEqual([])
+    for (const ids of [null, 'frail', ['unknown'], ['veteran'], ['frail', 'robust'], ['nimble', 'nimble']]) {
+      expect(() => pack(ids)).toThrow(/特质/)
+    }
+  })
+
   it('允许指定居民属性和装备，拒绝非法部位、遗物、双手冲突及未满足的属性要求', () => {
     const first = (base.npcs as { id: string }[])[0]
     const blade = { ...basicItem, id: 'blade', type: 'weapon', requirements: { STR: 13 }, twoHanded: true }

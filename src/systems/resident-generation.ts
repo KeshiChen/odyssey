@@ -3,6 +3,7 @@ import rules from '../content/resident-generation.json'
 import { clamp, derived, STATS } from '../core/shared'
 import type { GameState, ID, NPC, NpcTemplate } from '../core/types'
 import { integerRoll, randomStream, streamSeed, type Roll } from '../world/generation-rng'
+import { generateTraits } from './trait-generation'
 import { generateLoadout } from './resident-loadout'
 import { generateResidentSkills } from './resident-skills'
 
@@ -60,14 +61,17 @@ export function generateResident(state: GameState, template: NpcTemplate,
     stats[stat] = fixed ?? clamp(Math.round(stats[stat] * aptitude.multiplier * ageFactor * modifier),
       minimum, BALANCE.training.specialistCap)
   }
+  const { innateTraits, ...identity } = template
   const npc: NPC = {
-    ...template, ...replacement, appearance: '旅人', birthHour, stats, spells, equipment,
+    ...identity, ...replacement, appearance: '旅人', birthHour, stats, spells, equipment,
     personality: [...template.personality], status: 'alive', affinity: 0, nodeId: template.homeNodeId,
     hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, alive: true, memory: [], relationships: {},
     gold: clamp(Math.round(rules.goldBase[profile] * wealth.multiplier), 1, rules.goldCap),
   }
   generateLoadout(state, npc, profile, wealth.multiplier, stream(state, id, 'equipment'), stream(state, id, 'backpack'))
   generateResidentSkills(state, npc, profile, aptitude.multiplier, stream(state, id, 'skills'))
+  // Skills keep their original draws and requirements, then traits adjust starting resources.
+  npc.traits = generateTraits(state, id, profile, replacement ? undefined : innateTraits, npc)
   const { maxHP, maxMP, maxSP } = derived(npc)
   npc.hp = maxHP
   npc.mp = maxMP

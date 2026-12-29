@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withLegacyChild } from './legacy-child'
 import { BALANCE } from '../src/content/catalog'
 import { marketReportLimit } from '../src/content/npc-intelligence.json'
 import { commodityIds, equilibriumStock, localQuote, supplyStatus } from '../src/core/economy'
@@ -166,7 +167,7 @@ describe('商品市场行情与商业存档', () => {
     state.alignment = partner.alignment
     state.houses.oak = { purchasedHour: 0, storage: {} }
     state.partner = { npcId: partner.id, nodeId: 'oak', sinceHour: 0, lastContactDay: 0 }
-    state = play(state, { type: 'ADD_CHILD', name: '新月', origin: 'scholar' })
+    state = withLegacyChild(state, '新月', 'scholar')
     const heir = state.dynasty.children[0]
     state.worldHour = adulthoodHour(heir)
     state = play(state, { type: 'RETIRE' })

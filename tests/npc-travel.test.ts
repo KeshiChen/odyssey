@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withLegacyChild } from './legacy-child'
 import { BALANCE } from '../src/content/catalog'
 import { advanceTime, dispatch, newGame } from '../src/core/game'
 import { questGuests } from '../src/core/quest-guests'
@@ -180,7 +181,7 @@ describe('自主出行与原有人物日程', () => {
     state.alignment = mate.alignment
     state.houses.home = { purchasedHour: 0, storage: {} }
     state.partner = { npcId: mate.id, nodeId: 'home', sinceHour: 0, lastContactDay: 0 }
-    state = play(state, { type: 'ADD_CHILD', name: '清川', origin: 'ranger' })
+    state = withLegacyChild(state, '清川', 'ranger')
     const child = state.dynasty.children[0]
     state.worldHour = adulthoodHour(child) - DAY
     state.worldSimulation!.lastDay = state.worldHour / DAY

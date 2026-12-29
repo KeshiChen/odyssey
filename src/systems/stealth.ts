@@ -1,3 +1,4 @@
+import { traitEffect, traitScale } from './traits'
 import { BALANCE } from '../content/catalog'
 import { addPersonalItem, personalGold, personalItemError, removePersonalItem } from '../core/party-property'
 import { questGuests } from '../core/quest-guests'
@@ -18,7 +19,7 @@ export function stealthTrainingQuote(state: GameState, actor: Actor) {
   const course = rules.training
   const level = actor.stealthLevel ?? 0
   const gold = course.gold + level * course.goldStep
-  const potential = course.potential + level * course.potentialStep
+  const potential = traitScale(actor, 'training', course.potential + level * course.potentialStep, 1)
   let reason: string | undefined
   if (level >= course.maxLevel) reason = '潜行已达到最高等级。'
   else if (!availableMember(state, actor)) reason = '请选择能行动的正式队员。'
@@ -36,12 +37,17 @@ function effectiveAgility(actor: Actor) {
 export function stealthPreview(state: GameState, npcId: ID, action: keyof typeof rules.base) {
   const target = state.npcs[npcId]
   if (!target?.alive) return
-  const awareness = effectiveAgility(target) * rules.agilityFactor
+  return bestStealthCheck(state, action, effectiveAgility(target), traitEffect(target, 'awareness'))
+}
+
+export function bestStealthCheck(state: GameState, action: keyof typeof rules.base, targetAgility: number, extraAwareness = 0) {
+  const awareness = targetAgility * rules.agilityFactor + extraAwareness
   let best: { actorId: ID; chance: number } | undefined
   for (const actor of party(state)) {
     if (!availableMember(state, actor)) continue
     const power = effectiveAgility(actor) * rules.agilityFactor + (actor.stealthLevel ?? 0) * rules.levelBonus
-    const chance = clamp(rules.base[action] + power - awareness, rules.minChance, rules.maxChance)
+    const bonus = traitEffect(actor, action === 'assassinate' ? 'assassination' : 'theft')
+    const chance = clamp(rules.base[action] + power + bonus - awareness, rules.minChance, rules.maxChance)
     // Compare the actual capped chances. The protagonist wins ties, then the lowest stable ID.
     if (!best || chance > best.chance ||
         (chance === best.chance && best.actorId !== state.player.id && actor.id < best.actorId)) {

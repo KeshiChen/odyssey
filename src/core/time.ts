@@ -2,8 +2,9 @@ import { BALANCE, BLACK_MARKET, ITEMS } from '../content/catalog'
 import { expireQuests, nextQuestBoundary, onNpcDeath, refreshOffers } from '../systems/quests'
 import { nextLawBoundary, updateLaw } from '../systems/law'
 import { holdCrossing } from '../systems/road-encounters'
+import { nextFamilyBoundary } from '../systems/childhood'
 import { advanceDescendants } from '../systems/dynasty'
-import { advanceAging, advanceNpcSchedules, nextNpcBoundary } from '../systems/life'
+import { advanceAging, advanceNpcSchedules, nextDeclineHour, nextNpcBoundary } from '../systems/life'
 import { ensurePoliticalIdentities, updatePoliticalResidence } from '../systems/politics'
 import { replenishPopulation, replaceVacancies } from '../systems/population'
 import { advanceWorldSimulation, townMarketFactors } from '../systems/world-events'
@@ -38,8 +39,8 @@ export function refillMarkets(state: GameState, replenish = true) {
 // a quest deadline that releases a resident to start the journey home.
 export function nextTimeBoundary(state: GameState) {
   const day = BALANCE.time.hoursPerDay
-  let next = (Math.floor(state.worldHour / day) + 1) * day
-  for (const hour of [nextQuestBoundary(state), nextLawBoundary(state), nextNpcBoundary(state)]) {
+  let next = Math.min((Math.floor(state.worldHour / day) + 1) * day, nextDeclineHour(state, state.player))
+  for (const hour of [nextQuestBoundary(state), nextLawBoundary(state), nextNpcBoundary(state), nextFamilyBoundary(state)]) {
     if (hour !== undefined && hour > state.worldHour) next = Math.min(next, hour)
   }
   return next
@@ -66,20 +67,18 @@ export function advanceTime(state: GameState, hours: number, skipOfferRefresh = 
       }
     }
     updateLaw(state)
-    if (state.worldHour === midnight) {
-      const deaths: string[] = []
-      advanceAging(state, id => {
-        deaths.push(id)
-        onNpcDeath(state, id)
-      }, () => endLife(state, 'old_age'))
-      if (!state.ending) {
-        if (replenishPopulation(state) || (deaths.length && replaceVacancies(state, deaths))) {
-          ensurePoliticalIdentities(state)
-          if (!skipOfferRefresh) refreshOffers(state)
-        }
-        advanceDescendants(state)
-        updatePoliticalResidence(state)
+    if (state.dynasty.pregnancy || state.dynasty.children.length) advanceDescendants(state)
+    const deaths: string[] = []
+    advanceAging(state, id => {
+      deaths.push(id)
+      onNpcDeath(state, id)
+    }, () => endLife(state, 'old_age'))
+    if (state.worldHour === midnight && !state.ending) {
+      if (replenishPopulation(state) || (deaths.length && replaceVacancies(state, deaths))) {
+        ensurePoliticalIdentities(state)
+        if (!skipOfferRefresh) refreshOffers(state)
       }
+      updatePoliticalResidence(state)
     }
   }
 }

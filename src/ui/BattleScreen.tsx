@@ -75,7 +75,8 @@ function UnitCard({ unit, wanted, active, target, automatic, showStamina, equipm
       <UnitMeter type="HP" value={unit.hp} max={unit.maxHP} />
       {unit.maxMP > 0 && <UnitMeter type="MP" value={unit.mp} max={unit.maxMP} />}
       {showStamina && Boolean(unit.maxSP) && <UnitMeter type="SP" value={unit.sp ?? 0} max={unit.maxSP!} />}
-      <UnitMeter type="ATB" value={unit.atb} max={100} />
+      <UnitMeter type="ATB" value={Math.max(0, unit.atb)} max={100} />
+      {unit.hp > 0 && unit.atb < 0 && <small>行动迟滞 · 还需积累 {Math.ceil(-unit.atb)} 点行动值</small>}
       {unit.hp > 0 && <UnitStatuses unit={unit} />}
     </>
   )
@@ -127,15 +128,20 @@ export function BattleScreen({ state, send }: Props) {
   const availableGroups = groups.filter(option => option.id === 'item' || option.count > 0)
   const selectedGroup = availableGroups.find(option => option.id === group)?.id ?? availableGroups[0]?.id
   const chance = Math.round(escapeChance(combat) * 100)
-  const negotiate = negotiationChance(state)
+  const negotiate = negotiationChance(state, actor?.id)
   const source = {
     escort: '护卫战', travel: '道路遭遇', dungeon: '地下城遭遇',
     quest: '委托交战', guard: '卫兵拦截', story: '人生事件',
     roadRescue: '路边救援',
+    merchantRaid: combat.source.type === 'merchantRaid' && combat.source.trigger === 'theft' ? '偷窃败露' : '打劫行商',
     assault: combat.source.type === 'assault' && combat.source.wanted ? '追讨悬赏'
       : combat.source.type === 'assault' && combat.source.road ? '路上袭击' : '城镇袭击',
   }[combat.source.type]
 
+  const surrenderEffect = combat.source.type === 'guard' ? '拘押'
+    : combat.source.type === 'merchantRaid' ? '通缉保留'
+    : combat.source.type === 'assault' ? (combat.source.road ? '通缉保留' : '罚款保留')
+    : '最多 10 G'
   const guards = combat.source.type === 'guard' || combat.source.type === 'assault'
     ? combat.enemies.filter(unit => unit.enemyId === 'guard').length : 0
   const headline = guards ? combat.enemies.filter(unit => unit.enemyId !== 'guard') : combat.enemies
@@ -269,7 +275,7 @@ export function BattleScreen({ state, send }: Props) {
                 <button type="button" onClick={() => issue('escape')}>撤退 <small>{chance}%</small></button>
                 {negotiate !== undefined && <button type="button" onClick={() => issue('negotiate')}>交涉 <small>{Math.round(negotiate * 100)}%</small></button>}
                 {canSurrender(combat) && <button type="button" onClick={() => issue('surrender')}>
-                  投降 <small>{combat.source.type === 'guard' ? '拘押' : combat.source.type === 'assault' ? (combat.source.wanted ? '放弃追讨' : combat.source.road ? '通缉保留' : '罚款保留') : '最多 10 G'}</small>
+                  投降 <small>{surrenderEffect}</small>
                 </button>}
               </div>
               {!!availableGroups.length && <>

@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { withLegacyChild } from './legacy-child'
 import { describe, expect, it } from 'vitest'
 import { BALANCE } from '../src/content/catalog'
 import { dispatch, newGame } from '../src/core/game'
@@ -201,7 +202,7 @@ describe('城镇重罪罚款及守卫', () => {
     state.houses.home = { purchasedHour: 0, storage: {} }
     state.partner = { npcId: 'home_tovin', sinceHour: 0, nodeId: 'home', lastContactDay: 0 }
     state.npcs.home_tovin.affinity = 85
-    state = act(state, { type: 'ADD_CHILD', name: '秋草', origin: 'ranger' })
+    state = withLegacyChild(state, '秋草', 'ranger')
     const child = state.dynasty.children[0]
     state.worldHour = adulthoodHour(child)
     advanceDescendants(state)

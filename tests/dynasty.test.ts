@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { withLegacyChild } from './legacy-child'
 import { BALANCE } from '../src/content/catalog'
 import { advanceTime, dispatch, newGame } from '../src/core/game'
 import type { Command, GameState } from '../src/core/types'
-import { adulthoodHour, advanceDescendants, birthBlocker, currentChildren, heirOptions, isCloseRelative } from '../src/systems/dynasty'
+import { adulthoodHour, advanceDescendants, currentChildren, heirOptions, isCloseRelative } from '../src/systems/dynasty'
 
 const DAY = BALANCE.time.hoursPerDay
 
@@ -25,30 +26,47 @@ function readyHousehold(state = newGame({ name: '阿槿', origin: 'warrior', see
 }
 
 describe('P2 子女与家族继承', () => {
-  it('只在双方自愿的成年家庭明确选择时迎接子女', () => {
-    const state = newGame({ name: '阿槿', origin: 'warrior', seed: 42 })
-    const command = { type: 'ADD_CHILD', name: ' 星泉 ', origin: 'ranger' } as const
-    expect(dispatch(state, command).ok).toBe(false)
-    expect(state.dynasty.children).toHaveLength(0)
-    readyHousehold(state)
-    const mate = state.npcs[state.partner!.npcId]
-    mate.affinity = 65
-    expect(dispatch(state, command).ok).toBe(false)
-    mate.affinity = 80
-    mate.nodeId = 'oak'
-    expect(birthBlocker(state)).toBeTruthy()
-    mate.nodeId = 'home'
-    expect(dispatch(state, { ...command, name: '   ' }).ok).toBe(false)
-    const next = apply(state, command)
-    expect(currentChildren(next)).toEqual([expect.objectContaining({
-      name: '星泉', origin: 'ranger', birthHour: 0, homeNodeId: 'home', coParentId: mate.id,
-    })])
-    expect(next.history.at(-1)?.type).toBe('ChildWelcomed')
-    expect(state.dynasty.children).toHaveLength(0)
+  it('只计算当面完成的配偶交谈，等待十个月自动出生并允许逐人取名', () => {
+    let state = readyHousehold()
+    const npcId = state.partner!.npcId
+    const talk = { type: 'TALK', npcId } as const
+    state.npcs[npcId].nodeId = 'oak'
+    expect(dispatch(state, talk).ok).toBe(false)
+    expect(state.partner!.familyTalks).toBeUndefined()
+    state.npcs[npcId].nodeId = 'home'
+    const single = apply({ ...state, partner: undefined }, talk)
+    expect(single.dynasty.pregnancy).toBeUndefined()
+    for (let i = 0; i < 10 && !state.dynasty.pregnancy; i++) {
+      if (i) state = apply(state, { type: 'WAIT', days: 1 })
+      state = apply(state, talk)
+      expect(dispatch(state, talk).ok).toBe(false)
+    }
+    expect(state.history.filter(event => event.type === 'Pregnancy')).toHaveLength(1)
+    const { conceivedHour, dueHour } = state.dynasty.pregnancy!
+    const talks = state.history.filter(event => event.type === 'Talked' && event.subjectIds.includes(npcId))
+    expect(talks.length).toBeGreaterThanOrEqual(1)
+    expect(talks.length).toBeLessThanOrEqual(10)
+    expect(dueHour - conceivedHour).toBe(10 * BALANCE.time.daysPerMonth * DAY)
+    advanceTime(state, dueHour - state.worldHour - 1)
+    expect(currentChildren(state)).toHaveLength(0)
+    advanceTime(state, 1)
+    expect(state.dynasty.pregnancy).toBeUndefined()
+    expect(state.history.filter(event => event.type === 'ChildWelcomed')).toHaveLength(1)
+    const newborns = currentChildren(state)
+    expect([1, 2]).toContain(newborns.length)
+    for (const [index, child] of newborns.entries()) {
+      expect(child).toMatchObject({ birthHour: dueHour, homeNodeId: 'home', coParentId: npcId })
+      expect(child.name.trim()).toBeTruthy()
+      const rename = { type: 'NAME_CHILD', childId: child.id, name: [' 星泉 ', ' 朝露 '][index] } as const
+      expect(dispatch(state, { ...rename, name: '   ' }).ok).toBe(false)
+      state = apply(state, rename)
+      expect(currentChildren(state)[index].name).toBe(rename.name.trim())
+      expect(dispatch(state, rename).ok).toBe(false)
+    }
   })
 
   it('未成年子女在家庭中成长，成年后成为有住所的独立 NPC', () => {
-    const state = apply(readyHousehold(), { type: 'ADD_CHILD', name: '栎影', origin: 'scholar' })
+    const state = withLegacyChild(readyHousehold(), '栎影', 'scholar')
     const child = currentChildren(state)[0]
     state.worldHour = adulthoodHour(child) - 1
     advanceDescendants(state)
@@ -73,7 +91,7 @@ describe('P2 子女与家族继承', () => {
     household.discovered.push('oak')
     const initialQuest = Object.values(household.quests).find(quest => quest.title === '送往白橡的信')!
     let state = apply(household, { type: 'ACCEPT_QUEST', questId: initialQuest.id })
-    state = apply(state, { type: 'ADD_CHILD', name: '远铃', origin: 'mage' })
+    state = withLegacyChild(state, '远铃', 'mage')
     const heir = currentChildren(state)[0]
     expect(dispatch(state, { type: 'SUCCEED', childId: heir.id }).ok).toBe(false)
 
@@ -113,8 +131,8 @@ describe('P2 子女与家族继承', () => {
 
   it('可以选择不同成年子女，家族继续第二次交替时仍保存前代传记', () => {
     let state = readyHousehold()
-    state = apply(state, { type: 'ADD_CHILD', name: '北弦', origin: 'scholar' })
-    state = apply(state, { type: 'ADD_CHILD', name: '归潮', origin: 'ranger' })
+    state = withLegacyChild(state, '北弦', 'scholar')
+    state = withLegacyChild(state, '归潮', 'ranger')
     const [sibling, heir] = currentChildren(state)
     state.worldHour = adulthoodHour(heir)
     advanceDescendants(state)
@@ -128,7 +146,7 @@ describe('P2 子女与家族继承', () => {
     const firstArchive = structuredClone(state.dynasty.archives[0])
 
     readyHousehold(state)
-    state = apply(state, { type: 'ADD_CHILD', name: '古雁', origin: 'warrior' })
+    state = withLegacyChild(state, '古雁', 'warrior')
     const grandchild = currentChildren(state)[0]
     state.worldHour = adulthoodHour(grandchild)
     advanceDescendants(state)
@@ -143,7 +161,7 @@ describe('P2 子女与家族继承', () => {
   })
 
   it('已经离世的成年子女不可继承，旧人生仍可停留在结局', () => {
-    let state = apply(readyHousehold(), { type: 'ADD_CHILD', name: '星尘', origin: 'priest' })
+    let state = withLegacyChild(readyHousehold(), '星尘', 'priest')
     const child = currentChildren(state)[0]
     state.worldHour = adulthoodHour(child)
     advanceDescendants(state)

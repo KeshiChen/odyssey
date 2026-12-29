@@ -1,4 +1,5 @@
 import { itemSlot } from '../core/item-slot'
+import { authoredTraits } from '../systems/trait-generation'
 import balance from './balance.json'
 import type { Edge, EffectDef, Enemy, ID, Item, NpcTemplate, SkillDef, Stat, WorldNode } from '../core/types'
 
@@ -336,7 +337,7 @@ function readNpc(value: unknown, path: string): NpcTemplate {
   const data = object(value, path)
   whitelist(data, path, [
     'id', 'name', 'gender', 'homeNodeId', 'origin', 'role', 'recruitable', 'personality', 'alignment',
-    'preferredItem', 'dialogue', 'spells', 'stats', 'equipment',
+    'preferredItem', 'dialogue', 'spells', 'stats', 'equipment', 'innateTraits',
   ])
   for (const key of ['id', 'homeNodeId', 'origin', 'preferredItem']) id(data[key], `${path}.${key}`)
   for (const key of ['name', 'gender', 'role', 'dialogue']) text(data[key], `${path}.${key}`)
@@ -344,6 +345,7 @@ function readNpc(value: unknown, path: string): NpcTemplate {
   integer(data.alignment, `${path}.alignment`, -100, 100)
   const traits = uniqueStrings(data.personality, `${path}.personality`, (entry, at) => option(entry, personalities, at))
   requireContent(traits.length === 2, path, '角色须有两种性格')
+  if ('innateTraits' in data) requireContent(authoredTraits(data.innateTraits, data.origin as ID), path, '角色初始特质无效')
   if ('spells' in data) uniqueStrings(data.spells, `${path}.spells`, id)
   if ('stats' in data) numericFields(data.stats, `${path}.stats`, stats,
     (value, at) => integer(value, at, 1, balance.training.specialistCap))

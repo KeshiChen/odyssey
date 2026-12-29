@@ -182,6 +182,7 @@ function offerContext(state: GameState, locks = npcQuestLocks(state)): OfferCont
 
 function availableTargets(state: GameState, context: OfferContext, nodeId: ID, type: QuestType): NPC[] {
   return (context.targets.get(nodeId) ?? []).filter(npc =>
+    npc.role !== '家族长辈' &&
     (type !== 'capture' || canIssueCapture(state, npc)) &&
     (type === 'find_person' || type === 'collect_debt' || type === 'theft' ||
       (npc.recruitable && state.partner?.npcId !== npc.id)));
@@ -647,7 +648,7 @@ export function reportQuest(state: GameState, id: ID): string | undefined {
   delete state.questItems[id];
   const shares = shareGold(state, quest.rewardGold);
   state.gold += quest.reimbursement;
-  grantXP(state, quest.rewardXP);
+  const rewardXP = grantXP(state, quest.rewardXP);
   if (quest.illegal) {
     adjustAlignment(state, -5);
     adjustOrderChaos(state, -2);
@@ -675,7 +676,7 @@ export function reportQuest(state: GameState, id: ID): string | undefined {
   }
   const reimbursement = quest.reimbursement ? `你收到进货补偿 ${quest.reimbursement} G。` : '';
   const payment = shares.length ? `分配报酬 ${quest.rewardGold} G（${goldShareText(shares)}）。` : '';
-  log(state, 'QuestReported', `「${quest.title}」顺利结案，获得 ${quest.rewardXP} 潜能。${payment}${reimbursement}`, [quest.id]);
+  log(state, 'QuestReported', `「${quest.title}」顺利结案，获得 ${rewardXP} 潜能。${payment}${reimbursement}`, [quest.id]);
   if (gift?.awards.length) {
     log(state, 'LifeEvent', `制钟师索伦拿出亲手制成的礼物。${lootAwardText('clock_charm', gift.awards)}。`, [CLOCKMAKER_ID, id]);
   }

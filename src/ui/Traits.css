@@ -1,0 +1,22 @@
+.character-traits { min-width: 0; font-size: .84rem; line-height: 1.65; overflow-wrap: anywhere; }
+.character-traits summary { color: #e8ce91; cursor: pointer; }
+.character-traits summary span {
+  display: inline-block; margin: .12rem .2rem .12rem 0; padding: 0 .38rem;
+  background: #ffffff06; border: 1px solid currentColor; border-radius: .35rem;
+}
+.character-traits [data-kind="positive"] { color: #99d5a4; }
+.character-traits [data-kind="negative"] { color: #fa9b8d; }
+.character-traits [data-kind="mixed"] { color: #f5c46e; }
+.character-traits [data-kind="special"] { color: #d5b0ff; }
+.character-traits dl, .character-traits dd { margin: 0; }
+.character-traits dl > div { margin-top: .45rem; border-top: 1px solid #e8ce9133; padding-top: .45rem; }
+.character-traits dt { font-weight: 600; }
+.character-traits small, .character-traits dd { font-weight: 400; color: #c6c4b6; }
+.character-traits dd strong { color: #e8ce91; font-weight: 500; }
+.trait-notice {
+  display: flex; align-items: flex-start; gap: .8rem; padding: .8rem 1rem; margin-bottom: 1rem;
+  color: #eadffa; background: #2b2432; border-left: 3px solid #ce9fe2; border-radius: .35rem;
+  font-size: .9rem; line-height: 1.65;
+}
+.trait-notice p { margin: 0; flex: 1; }
+.trait-notice .text-button { color: #f1d599; }

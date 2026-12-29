@@ -1,7 +1,7 @@
 import { BALANCE } from '../content/catalog'
 import { endLife } from '../core/ending'
 import { questGuests } from '../core/quest-guests'
-import { clamp, log, party } from '../core/shared'
+import { clamp, experienceReward, log, party } from '../core/shared'
 import type { Actor, DungeonProgress, GameState, Region } from '../core/types'
 import { worldNode } from '../world/access'
 
@@ -40,7 +40,7 @@ export function trapDisarmQuote(state: GameState, nodeId: string) {
   const chance = clamp(0.31 + 0.02 * (aptitude(operator) - 20) - 0.07 * (danger - 1), 0.15, 0.95)
   return {
     actorId: operator.id, actorName: operator.name, chance, damage: trapDamage(state, nodeId),
-    experience: 4 + 2 * danger, hours: BALANCE.time.dungeonMove,
+    experience: experienceReward(operator, 4 + 2 * danger), hours: BALANCE.time.dungeonMove,
   }
 }
 

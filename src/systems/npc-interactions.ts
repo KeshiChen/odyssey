@@ -1,3 +1,4 @@
+import { recordTraitEvent } from './trait-events'
 import { BALANCE, ITEMS } from '../content/catalog'
 import { questGuests } from '../core/quest-guests'
 import { changeAffinity, clamp, derived, isSafeLocation, log, npcIsLocal, random } from '../core/shared'
@@ -68,7 +69,7 @@ function assault(state: GameState, npc: NPC, trigger: NpcAction) {
   if (wanted) return
   adjustAlignment(state, -BALANCE.npcActions.assaultAlignmentLoss)
   if (source.road) {
-    recordRoadAssault(state, source.road.jurisdictionId, npc.id, event.id)
+    recordRoadAssault(state, source.road.jurisdictionId, npc.name, event.id)
     return
   }
   return recordAssault(state, npc.id)
@@ -102,11 +103,13 @@ export function actOnNpc(state: GameState, command: Extract<Command, { type: 'NP
   if (action === 'theft') {
     const failed = transferTheft(state, npcId, itemId!)
     if (failed) return failed
+    recordTraitEvent(state, actor, 'theft')
     adjustAlignment(state, -BALANCE.npcActions.theftAlignmentLoss)
     log(state, 'TheftSucceeded', `${actor.name}从${npc.name}的背包取走了${ITEMS[itemId!].name} ×1，已放入主角背包。`, participants)
     return
   }
   if (!activeBounty(state, npcId)) adjustAlignment(state, -BALANCE.npcActions.assassinationAlignmentLoss)
+  recordTraitEvent(state, actor, 'assassination')
   log(state, 'AssassinationSucceeded', `${actor.name}完成了暗杀，未惊动卫兵。`, participants)
   killTarget(state, npc, '遭到暗杀，已身亡')
 }

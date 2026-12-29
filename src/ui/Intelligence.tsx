@@ -123,16 +123,19 @@ const goodsTypes = { trade: '贸易品', material: '材料', consumable: '食品
 
 export function Intelligence({ state, onLocate, agency }: Props) {
   const [category, setCategory] = useState<Category>('known')
-  const options = category === 'item' || category === 'market' ? [] : intelOptions(state, category)
+  const [name, setName] = useState('')
+  const options = category === 'item' || category === 'market' ? [] : intelOptions(state, category, name)
   const [choice, setChoice] = useState(agency ? '' : options[0]?.npcId ?? '')
   // Always resolve the selection against the current roster, including after a quest expires.
-  const selected = options.find(option => option.npcId === choice)
+  const selected = category === 'name' && options.length === 1 ? options[0] : options.find(option => option.npcId === choice)
   useEffect(() => {
     if (choice && !selected) setChoice('')
   }, [choice, selected?.npcId])
   const intel = selected && (agency ? state.npcIntel?.[selected.npcId] : latestIntel(state, selected.npcId))
   const affordable = state.gold >= INTEL_FEE
-  const empty = category === 'known' ? '尚未认识任何人，可以先去广场与居民交谈。' : '当前委托中没有可查询的角色。'
+  const empty = category === 'name'
+    ? name.trim() ? '未查到这个姓名，请核对全名。' : '输入完整姓名，可以打听尚未结识的人。'
+    : category === 'known' ? '尚未认识任何人，可以先去广场与居民交谈。' : '当前委托中没有可查询的角色。'
   const [itemId, setItemId] = useState(state.itemIntel?.[0]?.itemId ?? '')
   const [group, setGroup] = useState<ItemCategory>((ITEMS[itemId]?.type as ItemCategory) ?? 'weapon')
   const items = category === 'item' ? itemOptions(state, group) : []
@@ -152,7 +155,8 @@ export function Intelligence({ state, onLocate, agency }: Props) {
       if (goods) agency.send({ type: 'QUERY_MARKET_INTEL', itemId: goods.id })
     } else if (category === 'item') {
       if (item && agency.send({ type: 'QUERY_ITEM_INTEL', itemId: item.id }).ok) setRevision(revision + 1)
-    } else if (selected) agency.send({ type: 'QUERY_NPC_INTEL', category, npcId: selected.npcId })
+    } else if (selected) agency.send({ type: 'QUERY_NPC_INTEL', category, npcId: selected.npcId,
+      name: category === 'name' ? name : undefined })
   }
 
   return <section className="facility-stack intel-panel" aria-label={agency ? '情报所' : '人物档案'}>
@@ -163,9 +167,11 @@ export function Intelligence({ state, onLocate, agency }: Props) {
           <select className="facility-select" value={category} onChange={event => {
             setCategory(event.target.value as Category)
             setChoice('')
+            setName('')
           }}>
             <option value="known">已认识的角色</option>
             <option value="quest">任务相关角色</option>
+            <option value="name">手动输入姓名</option>
             <option value="item">物品持有人</option>
             <option value="market">商品市场行情</option>
           </select>
@@ -215,21 +221,30 @@ export function Intelligence({ state, onLocate, agency }: Props) {
               {state.itemIntel.map(entry => <option key={entry.itemId} value={entry.itemId}>{ITEMS[entry.itemId].name} · {dateText(entry.hour, true)}</option>)}
             </select>
           </label>}
-        </> : <label>选择角色
-          <select className="facility-select" value={selected?.npcId ?? ''} disabled={!options.length}
-            onChange={event => setChoice(event.target.value)}>
-            <option value="" disabled>{options.length ? '请选择角色' : '暂无可选角色'}</option>
-            {options.map(option => {
-              const wanted = !agency && isNpcVisible(state, option.npcId)
-                ? latestIntel(state, option.npcId)?.wanted
-                : state.npcIntel?.[option.npcId]?.wanted
-              return <option key={option.npcId} value={option.npcId} className={wanted ? 'npc-wanted' : undefined}>
-                {npcNameText(option.label, wanted)}
-              </option>
-            })}
-          </select>
-        </label>}
+        </> : <>
+          {category === 'name' && <label>角色姓名
+            <input className="facility-select" type="search" autoComplete="off" placeholder="请输入完整姓名"
+              value={name} onChange={event => { setName(event.target.value); setChoice('') }} />
+          </label>}
+          {(category !== 'name' || options.length > 1) && <label>{category === 'name' ? '选择同名角色' : '选择角色'}
+            <select className="facility-select" value={selected?.npcId ?? ''} disabled={!options.length}
+              onChange={event => setChoice(event.target.value)}>
+              <option value="" disabled>{options.length ? '请选择角色' : '暂无可选角色'}</option>
+              {options.map(option => {
+                const wanted = !agency && isNpcVisible(state, option.npcId)
+                  ? latestIntel(state, option.npcId)?.wanted
+                  : state.npcIntel?.[option.npcId]?.wanted
+                return <option key={option.npcId} value={option.npcId} className={wanted ? 'npc-wanted' : undefined}>
+                  {npcNameText(option.label, wanted)}
+                </option>
+              })}
+            </select>
+          </label>}
+        </>}
       </div>
+      {category === 'name' && options.length === 1 && <p className="facility-meta" role="status">
+        已找到<NpcName name={name.trim()} wanted={intel?.wanted} />，可查询行踪。
+      </p>}
       {selected && category === 'quest' && <p className="facility-meta"><NpcName name={selected.label} wanted={intel?.wanted} /></p>}
       {category === 'market'
         ? <p className="facility-meta">比较各地商铺的库存与含税报价。保留最近 {marketReportLimit} 种商货的记录，查看旧记录免费。</p>

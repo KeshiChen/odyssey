@@ -1,7 +1,7 @@
 import { BALANCE, ITEMS } from '../content/catalog'
 import { professions } from '../content/npc-travel.json'
 import rules from '../content/private-trade.json'
-import { marketReferencePrice, marketTraders } from '../core/economy'
+import { marketReferencePrice, marketTraders, tradingModifiers } from '../core/economy'
 import { changeEquipment, equipmentError, itemSlot } from '../core/equipment'
 import { addPersonalItem, personalGold, personalInventory, removePersonalItem, setPersonalGold } from '../core/party-property'
 import { clamp, derived, log } from '../core/shared'
@@ -9,6 +9,7 @@ import type { Command, GameState, ID, Item, NPC, RoadMerchant } from '../core/ty
 import { itemIntelAvailable } from './item-intelligence'
 import { observeNpc } from './npc-intelligence'
 import { interactionError } from './npc-interactions'
+import { recordTraitEvent } from './trait-events'
 import { isMerchantContact } from './road-merchants'
 
 type Trade = Extract<Command, { type: 'PRIVATE_TRADE' }>
@@ -131,8 +132,19 @@ export function tradeQuote(state: GameState, partnerId: ID, actorId: ID, itemId:
   const offer = terms(partner, item, side, (buying ? tradeBag : bag)[itemId])
   if (!offer) return reject(buying ? '对方没有这件可出售的物品。' : '物品不足或对方不愿收购。')
   const nodeId = 'kind' in partner ? partner.referenceNodeId : state.travel?.meeting?.jurisdictionId ?? state.location.nodeId
-  const price = marketReferencePrice(state, itemId, nodeId) * offer.rate / 100
-  const unitPrice = buying ? Math.max(2, Math.ceil(price)) : Math.max(1, Math.floor(price))
+  const reference = marketReferencePrice(state, itemId, nodeId)
+  const bonus = tradingModifiers(actor, !('kind' in partner))
+  const price = reference * offer.rate * (100 + bonus[side]) / 10000
+  let unitPrice = buying ? Math.max(2, Math.ceil(price)) : Math.max(1, Math.floor(price))
+  if (!buying) {
+    // Honor the cheapest possible return price, even if the buyer changes.
+    // Premium requests go into sealed cargo, so there is no reverse offer.
+    const reverse = terms(partner, item, 'buy', Number.MAX_SAFE_INTEGER)
+    if (reverse) {
+      const limit = 'kind' in partner ? BALANCE.economy.shopDiscountLimit : BALANCE.economy.privateDiscountLimit
+      unitPrice = Math.max(1, Math.min(unitPrice, Math.ceil(reference * reverse.rate * (100 - limit) / 10000) - 1))
+    }
+  }
   const gold = personalGold(state, actorId)
   if (![unitPrice, gold, partner.gold].every(Number.isSafeInteger) || gold < 0 || partner.gold < 0 ||
       !Number.isFinite(price) || price <= 0) return reject('交易金额无效。')
@@ -184,4 +196,5 @@ export function executePrivateTrade(state: GameState, command: Trade): string | 
   const action = buying ? `向${partner.name}购买` : `卖给${partner.name}`
   log(state, 'PrivateTrade', `${actor.name}${action}${item.name} × ${quantity}，${buying ? '支付' : '获得'} ${total} G。`,
     [actorId, itemId, ...('kind' in partner ? [] : [partner.id])])
+  if (total >= BALANCE.economy.tradeExperienceMinimumGold) recordTraitEvent(state, actor, 'trade')
 }

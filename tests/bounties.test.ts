@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withLegacyChild } from './legacy-child'
 import rules from '../src/content/bounties.json'
 import { advanceTime, dispatch, newGame } from '../src/core/game'
 import type { Command, GameState, Quest } from '../src/core/types'
@@ -222,7 +223,7 @@ describe('P4.2.2 独立通缉登记', () => {
     state.houses.home = { purchasedHour: 0, storage: {} }
     state.partner = { npcId: 'home_aran', sinceHour: 0, nodeId: 'home', lastContactDay: 0 }
     state.npcs.home_aran.affinity = 80
-    state = play(state, { type: 'ADD_CHILD', name: '流光', origin: 'mage' })
+    state = withLegacyChild(state, '流光', 'mage')
     const child = state.dynasty.children[0]
     state.worldHour = adulthoodHour(child)
     advanceDescendants(state)

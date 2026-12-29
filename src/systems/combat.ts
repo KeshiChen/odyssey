@@ -3,8 +3,10 @@ import { creatureProfile } from '../content/ecology'
 import { personalInventory, removePersonalItem } from '../core/party-property'
 import { questGuests } from '../core/quest-guests'
 import { clamp, derived, party, random } from '../core/shared'
-import type { Actor, BattleSource, Combat, CombatAction, EffectDef, GameState, ID, Item, SkillDef, Unit } from '../core/types'
+import type { Actor, BattleSource, Combat, CombatAction, EffectDef, GameState, ID, Item, MerchantRaid, SkillDef, Unit } from '../core/types'
 import { dungeonEnemyProfile } from './dungeon-depth'
+import { traitEffect } from './traits'
+import { recordTraitEvent } from './trait-events'
 import { guardResponseSize } from './law'
 import { isRoadContact } from './road-encounters'
 import { applyEffects, battleSides, combatNote, finishStatusTurn, getStatus, hasApplicableEffects, living } from './effects'
@@ -40,7 +42,8 @@ function actorUnit(actor: Actor, useExpansion: boolean): Unit {
   const stats = derived(actor)
   return {
     id: actor.id, name: actor.name, hp: actor.hp, mp: actor.mp,
-    ...stats, sp: clamp(actor.sp ?? stats.maxSP, 0, stats.maxSP), agi: actor.stats.AGI, atb: 0, guarding: false,
+    ...stats, sp: clamp(actor.sp ?? stats.maxSP, 0, stats.maxSP), agi: actor.stats.AGI, guarding: false,
+    atb: traitEffect(actor, 'initialAtb'), survivalChance: traitEffect(actor, 'survival') / 100,
     ...(useExpansion ? {} : { resistances: {}, block: 0 }),
     spells: [...actor.spells], skills: [...actor.skills ?? []], statuses: [], cooldowns: {},
   }
@@ -92,6 +95,18 @@ function guardUnits(state: GameState, count: number) {
     creatureUnit('guard', `enemy:guard:${index}`, ` ${index + 1}`, expanded(state)))
 }
 
+export function fightMerchant(state: GameState, source: MerchantRaid, escortCount: number) {
+  const error = combatOpeningError(state)
+  if (error) return error
+  const merchant = state.travel?.merchant
+  if (!merchant || merchant.id !== source.merchantId || merchant.summary) return '商人已离开。'
+  const trader = creatureUnit('bandit', 'enemy:merchant', '', expanded(state))
+  trader.name = merchant.name
+  const escorts = guardUnits(state, escortCount)
+  escorts.forEach((unit, index) => { unit.name = escortCount === 1 ? '商队护卫' : `商队护卫 ${index + 1}` })
+  deployCombat(state, [trader, ...escorts], source)
+}
+
 export function fightGuards(state: GameState) {
   if (!state.guard) return '当前没有卫兵拦截。'
   const error = combatOpeningError(state)
@@ -111,6 +126,9 @@ export function startNpcCombat(state: GameState, npcId: ID, source: BattleSource
         source.road.to !== contact.to || source.road.jurisdictionId !== contact.jurisdictionId) return '当前无法与这位旅人交战。'
   }
   const enemy = { ...actorUnit(npc, expanded(state)), id: `enemy:npc:${npcId}`, npcId }
+  // Live capture ends in custody, never in a lethal hit.
+  const quest = source.type === 'quest' ? state.quests[source.questId] : undefined
+  if (quest?.templateId === 'capture' && quest.targetNpcId === npcId) enemy.survivalChance = 0
   const enemies: Unit[] = [enemy]
   if (source.type === 'assault' && !source.wanted && !source.road) {
     enemies.push(...guardUnits(state, guardResponseSize(state, state.location.nodeId)))
@@ -123,6 +141,22 @@ function checkOutcome(state: GameState, combat: Combat) {
   if (!protagonist?.hp) combat.outcome = 'defeat'
   else if (!living(combat.enemies).some(unit => !unit.summoned)) combat.outcome ??= 'victory'
   if (combat.outcome) combat.readyQueue = []
+}
+
+// Called once at settlement, after character HP and permanent deaths have been synchronized.
+export function recordBattleExperience(state: GameState, combat: Combat) {
+  const won = combat.outcome === 'victory' && combat.enemies.some(foe => !foe.summoned && !foe.fled && !foe.hp)
+  for (const unit of [...combat.allies, ...combat.enemies]) {
+    if (unit.enemyId || unit.summoned || unit.fled || !(unit.acted || unit.tookDamage)) continue
+    const actor = unit.id === state.player.id ? state.player : state.npcs[unit.npcId ?? unit.id]
+    if (!actor?.alive || !actor.hp) continue
+    const foughtToWin = unit.hp > 0 && (combat.allies.includes(unit) ? won : combat.outcome === 'defeat')
+    if (foughtToWin) recordTraitEvent(state, actor, 'victory')
+    if (unit.tookDamage && unit.hp * 100 <= unit.maxHP * BALANCE.combat.criticalHpPercent) {
+      recordTraitEvent(state, actor, 'severe')
+      if (foughtToWin) recordTraitEvent(state, actor, 'criticalVictory')
+    }
+  }
 }
 
 export function combatUnitAutomatic(state: GameState, unit: Unit) {
@@ -169,9 +203,10 @@ function resolveTurn(state: GameState, combat: Combat, actor: Unit, move: () => 
   actor.atb = 0
   actor.guarding = false
   const frozen = getStatus(actor, 'freeze')
+  if (!frozen) actor.acted = true
   const used = frozen ? undefined : move()
   if (frozen) combatNote(combat, `${actor.name}被冻住，失去本次行动。`)
-  finishStatusTurn(combat, actor, statusesAtStart)
+  finishStatusTurn(state, combat, actor, statusesAtStart)
   if (actor.cooldowns) {
     for (const [id, remaining] of Object.entries(actor.cooldowns)) {
       if (remaining > 1) actor.cooldowns[id] = remaining - 1
@@ -455,7 +490,7 @@ export function combatActionError(state: GameState, action: CombatAction): strin
   if (!actor?.hp || !combat.readyQueue.includes(actor.id)) return '该角色尚未就绪。'
   if (getStatus(actor, 'freeze')) return '被冻结，无法行动。'
   if (action.action === 'guard' || action.action === 'escape') return
-  if (action.action === 'negotiate') return negotiationChance(state) === undefined ? '面前的敌人无法交涉。' : undefined
+  if (action.action === 'negotiate') return negotiationChance(state, actor.id) === undefined ? '面前的敌人无法交涉。' : undefined
   if (action.action === 'surrender') return canSurrender(combat) ? undefined : '面前的敌人不会接受投降。'
 
   let mode: TargetMode = 'enemy'
@@ -504,15 +539,18 @@ export function escapeChance(combat: Combat) {
   return clamp(0.5 + 0.015 * (avgAgility(combat.allies) - avgAgility(combat.enemies)), 0.15, 0.9)
 }
 
-export function negotiationChance(state: GameState) {
+export function negotiationChance(state: GameState, actorId = state.player.id) {
   const combat = state.combat
   if (!combat || (combat.source.type !== 'travel' && combat.source.type !== 'dungeon') ||
       !living(combat.enemies).every(unit => unit.enemyId === 'bandit')) return
-  return clamp(0.35 + state.player.stats.SPI * 0.012 + state.alignment * 0.002, 0.2, 0.8)
+  const speaker = actorId === state.player.id ? state.player : state.npcs[actorId]
+  if (!speaker || !combat.allies.some(unit => unit.id === speaker.id && unit.hp > 0 && !unit.fled)) return
+  const base = 0.35 + state.player.stats.SPI * 0.012 + state.alignment * 0.002
+  return clamp(base + traitEffect(speaker, 'negotiation') / 100, 0.2, 0.8)
 }
 
 export function canSurrender(combat: Combat) {
-  return combat.source.type === 'guard' || (combat.source.type === 'assault' && !combat.source.wanted) ||
+  return combat.source.type === 'guard' || combat.source.type === 'merchantRaid' || (combat.source.type === 'assault' && !combat.source.wanted) ||
     (combat.source.type === 'travel' || combat.source.type === 'dungeon') &&
     living(combat.enemies).every(unit => unit.enemyId === 'bandit')
 }
@@ -534,7 +572,7 @@ export function actCombat(state: GameState, action: CombatAction): string | unde
         return
       }
       case 'negotiate': {
-        const agreed = random(state) < negotiationChance(state)!
+        const agreed = random(state) < negotiationChance(state, actor.id)!
         if (agreed) combat.outcome = 'negotiated'
         combatNote(combat, agreed ? '双方同意停战。' : `${actor.name}提出停战，敌人拒绝了。`)
         return

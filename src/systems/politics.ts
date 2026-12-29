@@ -1,3 +1,4 @@
+import { recordTraitEvent } from './trait-events'
 import { currentWar, samePair, WARFARE, warFronts } from './warfare-rules'
 import { BALANCE, ITEMS, SKILLS } from '../content/catalog'
 import { statRequirementError } from '../core/equipment'
@@ -352,6 +353,7 @@ export function runFactionAction(state: GameState, factionId: ID, action: Factio
     state.gold -= faction.reputationRules.learnFee
     if (skill.kind === 'spell') state.player.spells.push(skill.id)
     else (state.player.skills ??= []).push(skill.id)
+    recordTraitEvent(state, state.player, 'training')
     log(state, 'FactionLesson', `你从${faction.name}习得${skill.name}。`, [factionId, skill.id])
     return
   }

@@ -1,5 +1,7 @@
 {
   "cooldownHours": 48,
+  "escortAgilityBonus": 3,
+  "escorts": { "wandering": 0, "foreign": 2, "arms": 1, "apothecary": 0, "treasure": 2, "black": 1, "clearance": 0, "purchasing": 1 },
   "chance": 0.12,
   "shopRoadBonus": 0.05,
   "interregionalBonus": 0.03,

@@ -89,7 +89,7 @@ The internal clock, `worldHour`, starts at 0 and holds a nonnegative integer. A 
 
 P0 keeps travel expenses and the risk of death on the road but excludes death by starvation. Travel costs 2 G per person per day. Accumulate actual hours traveled along each edge and settle the cost every 24 hours. Insufficient funds add 15 fatigue without creating debt. Fatigue ranges from 0 to 100. Each 24 hours of travel adds 5 fatigue and each battle adds 8. Rest restores HP and MP to full and resets fatigue to zero. Above 70 fatigue, multiply ATB speed by 0.8. At 100, characters can return to town but cannot train. Show the estimated finish time when confirming costs and duration.
 
-In P1, ages 18–35 carry no aging penalties. From 36 to 49, STR and AGI each fall by 1 per year, with a minimum of 5. From 50 onward, each falls by 2 per year. The protagonist and every NPC have individual lifespans of 55–75 years determined by the seed. The exact date stays hidden, though divination can offer a vague hint. Trigger a death event on the day each character reaches the end of their lifespan. P0 supports voluntary retirement and endings in which the protagonist falls in battle. P1 introduces natural death and family succession. Players can pass long periods only by resting, training or explicitly choosing “Wait N days” (1–30). Waiting must resolve all intervening events.
+Under the [v0.11.0 family rules](family.md), each birthday from 45 through 59 reduces all four primary attributes by 1. From age 60 each falls by 2, with a minimum of 1. The protagonist and every NPC have individual lifespans of 55–75 years determined by the seed. The exact date stays hidden, though divination can offer a vague hint. Trigger a death event on the day each character reaches the end of their lifespan. P0 supports voluntary retirement and endings in which the protagonist falls in battle. P1 introduces natural death and family succession. Players can pass long periods only by resting, training or explicitly choosing “Wait N days” (1–30). Waiting must resolve all intervening events.
 
 <a name="en-5"></a>
 
@@ -641,7 +641,7 @@ P0 世界数据（坐标归一化 0–1000，仅用于地图绘制）：
 
 P0 不设饥饿硬死亡，保留旅费与生命风险；旅行消耗每人每天 2G（按每条边实际行程小时累计，每满 24 小时结算，若不足则疲劳 +15，不负债）。疲劳 0–100，旅行每 24h +5，战斗 +8；休息恢复 HP/MP 至满、疲劳归零。疲劳超过 70 时 ATB 速度乘 0.8；达 100 不可训练，但允许回城。费用与时间确认界面显示预计完成时间。
 
-P1：18–35 岁正常；36–49 岁每年 STR、AGI 下降 1（不低于 5），50 岁后每年各下降 2；NPC 和主角均有独立寿命（55–75 岁，seed 固定，未知具体日期，可在占卜获得模糊提示）。达到寿命的当日产生死亡事件。P0 支持主动退休与主角战死结局，P1 才启用自然寿终与家庭世代。长时间等待仅通过休息、训练或明确的「等待 N 天」（1–30）功能，不能空转跳过事件。
+按 [v0.11.0 家庭规则](family.md#zh-cn)，45 至 59 岁每次生日四项基础属性各减 1 点，从 60 岁开始各减 2 点，最低为 1。NPC 和主角均有独立寿命（55–75 岁，seed 固定，未知具体日期，可在占卜获得模糊提示）。达到寿命的当日产生死亡事件。P0 支持主动退休与主角战死结局，P1 才启用自然寿终与家庭世代。长时间等待仅通过休息、训练或明确的「等待 N 天」（1–30）功能，不能空转跳过事件。
 
 <a name="zh-cn-5"></a>
 

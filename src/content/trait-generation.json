@@ -1,0 +1,18 @@
+{
+  "countWeights": [20, 35, 30, 12, 3],
+  "profession": {
+    "warrior": { "strong_arm": 3, "robust": 3, "martial_genius": 2, "energetic": 2 },
+    "ranger": { "eagle_eye": 3, "navigator": 3, "swift_walker": 2, "nimble": 2 },
+    "mage": { "mana_rich": 3, "magic_talent": 3, "glass_cannon": 2, "frail": 2 },
+    "priest": { "mana_rich": 2, "friendly": 3, "generous": 3, "diligent": 2 },
+    "scholar": { "diligent": 3, "gifted": 3, "magic_talent": 2, "clumsy": 2 },
+    "merchant": { "business": 4, "eloquent": 3, "survivalist": 2, "friendly": 2 }
+  },
+  "personality": {
+    "正直": { "diligent": 1.5 },
+    "逐利": { "business": 1.5 },
+    "勇敢": { "energetic": 1.5 },
+    "谨慎": { "alert": 1.5 },
+    "重情": { "generous": 1.5 }
+  }
+}

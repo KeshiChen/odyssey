@@ -30,7 +30,8 @@ import { BattleScreen } from './BattleScreen'
 import { DungeonCanvas } from './DungeonCanvas'
 import { Facilities, FACILITY_NAMES, type FacilityName } from './Facilities'
 import { Stories } from './Stories'
-import { Succession } from './Dynasty'
+import { adulthoodHour, currentChildren } from '../systems/childhood'
+import { DescendantCard, Succession } from './Dynasty'
 import { TownFines } from './TownFines'
 import { TownAffairs, WorldAffairs, WORLD_SIZE_NAME } from './WorldAffairs'
 
@@ -263,7 +264,7 @@ function Ending({ state, send, menu, saves, create }: { state: GameState; send: 
   const life = state.history.slice(state.dynasty.historyStart)
   const successes = Object.values(state.quests).filter(quest => quest.status === 'reported').length
   const failures = Object.values(state.quests).filter(quest => quest.acceptedHour !== undefined && ['abandoned', 'expired'].includes(quest.status)).length
-  const events = life.filter(event => /^(LifeBegan|CompanionJoined|BattleWon|BossDefeated|Rumor|EndingReached|Story|NpcDied|Marriage|Separated|Widowed|HouseBought|Aged|Child|Inherited)/.test(event.type))
+  const events = life.filter(event => /^(LifeBegan|CompanionJoined|BattleWon|BossDefeated|Rumor|EndingReached|Story|NpcDied|Marriage|Separated|Widowed|HouseBought|Aged|Pregnancy|Child|Inherited|Trait)/.test(event.type))
   const companions = [...new Set(life.filter(event => event.type === 'CompanionJoined').flatMap(event => event.subjectIds))].map(id => state.npcs[id]?.name).filter(Boolean)
   const days = Math.floor((state.worldHour - state.dynasty.startedHour) / 24)
   const highest = life.reduce((best, event) => Math.max(best, ...(event.reputation ?? [])), Math.max(0, ...Object.values(state.regionalReputation)))
@@ -387,10 +388,13 @@ export function App() {
   const [toast, setToast] = useState<{ text: string; error: boolean; id: number } | null>(null)
   const [hasSave, setHasSave] = useState(false)
   const [volume, setVolume] = useState(initialVolume)
+  const [traitNotices, setTraitNotices] = useState<string[]>([])
+  const [deferredBirth, setDeferredBirth] = useState<number>()
   const sound = useRef<AudioContext | null>(null)
 
   const notify = useCallback((text: string, error = false) => setToast({ text, error, id: performance.now() }), [])
   const setState = useCallback((state: GameState | null) => {
+    if (!state) setTraitNotices([])
     gameRef.current = state
     setGame(state)
   }, [])
@@ -426,6 +430,8 @@ export function App() {
     }
     const next = result.state
     setState(next)
+    const changes = result.events.filter(e => e.type.startsWith('Trait'))
+    if (changes.length) setTraitNotices(queue => [...queue, ...changes.map(e => e.text)].slice(-12))
     if (next.location.nodeId !== before.location.nodeId || next.location.kind !== before.location.kind) {
       setMapIntel(undefined)
       setSelected(next.location.nodeId)
@@ -439,11 +445,12 @@ export function App() {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
     if (result.autosave) persist(next)
-    const event = result.events.find(entry => entry.type === 'BountyClaimable') ??
+    const event = result.events.find(entry => entry.type === 'Pregnancy' || entry.type === 'ChildWelcomed') ??
+      result.events.find(entry => entry.type === 'BountyClaimable') ??
       result.events.find(entry => entry.type === 'TownFineIssued') ?? result.events.at(-1)
     const failed = result.events.find(entry => entry.type === 'StealthFailed')
     if (failed) notify(failed.text + (event?.type === 'TownFineIssued' ? event.text : '已进入战斗。'))
-    else if (event && command.type !== 'OBSERVE_DUNGEON' &&
+    else if (event && !event.type.startsWith('Trait') && command.type !== 'OBSERVE_DUNGEON' &&
         (command.type !== 'MOVE_DUNGEON' || result.events.some(entry => entry.type === 'QuestExpired'))) notify(event.text)
     return { ok: true }
   }, [notify, persist, setState])
@@ -490,6 +497,8 @@ export function App() {
   }, [volume])
 
   const load = (state: GameState) => {
+    setDeferredBirth(undefined)
+    setTraitNotices([])
     setState(state)
     setSelected(state.location.nodeId)
     go('town')
@@ -504,6 +513,8 @@ export function App() {
   const create = (options: CreateOptions) => {
     try {
       const state = newGame(options)
+      setTraitNotices([])
+      setDeferredBirth(undefined)
       setState(state)
       setSelected(state.location.nodeId)
       persist(state)
@@ -517,6 +528,8 @@ export function App() {
     setOverlay(null)
     go('world')
   }
+  const newborn = game && !game.ending && !game.combat && !game.guard && !overlay && isSafeToSave(game) ?
+    currentChildren(game).find(child => child.upbringing?.needsName && game.worldHour < adulthoodHour(child) && child.birthHour !== deferredBirth) : undefined
   const title = game?.ending ? '人生结局' : awaitingGuards ? '卫兵拦截' : game?.combat ? '指令战斗' : page === 'world' ? '世界地图' :
     page === 'affairs' ? '世界时局' : page === 'town' ? (game?.location.floor ? town(game).name : '当前地点') : FACILITY_NAMES[page]
   const active = game ? Object.values(game.quests).filter(activeQuest).length : 0
@@ -572,6 +585,13 @@ export function App() {
         </div>
       </div>
 
+      {game && !game.combat && !game.guard && game.location.kind !== 'travel' && traitNotices.length > 0 &&
+        <aside className="trait-notice" role="status">
+          <p>{traitNotices[0]}</p>
+          <button className="text-button" type="button" onClick={() => setTraitNotices(q => q.slice(1))}>
+            {traitNotices.length > 1 ? `下一条（余 ${traitNotices.length - 1}）` : '知道了'}
+          </button>
+        </aside>}
       {game?.settings.expandedArsenal === false && !game.ending && !game.combat && !overlay && (page === 'world' || page === 'town') &&
         <ArsenalNotice state={game} send={send} />}
       {game?.settings.worldFallback && !game.ending && !game.combat && (page === 'town' || page === 'world') &&
@@ -592,6 +612,14 @@ export function App() {
       <footer className="app-footer"><span><Compass size={15} /> 无尽旅途 · v{version}</span><button className="text-button" onClick={() => setOverlay('saves')}>{game && isSafeToSave(game) ? '存档与读取' : '管理存档'} <ChevronRight size={14} /></button></footer>
     </main>
 
+    {game && newborn && <Modal key={newborn.id} title={currentChildren(game).filter(child => child.birthHour === newborn.birthHour).length === 2 ? '双胞胎降生' : '家中添丁'}
+      onClose={() => setDeferredBirth(newborn.birthHour)}>
+      <div className="facility-panel dynasty-birth">
+        <p className="facility-meta">{dateText(newborn.birthHour, true)} · {worldNode(game, newborn.homeNodeId).name}</p>
+        <DescendantCard child={newborn} state={game} send={send} />
+        <button type="button" className="text-button" onClick={() => setDeferredBirth(newborn.birthHour)}>稍后在住宅取名</button>
+      </div>
+    </Modal>}
     {overlay === 'create' && <Modal title="创建冒险者" wide onClose={() => setOverlay(null)}><Create create={create} replacingAuto={hasSave} /></Modal>}
     {overlay === 'saves' && <Modal title="存档与读取" wide onClose={() => setOverlay(null)}><Saves state={game} load={load} saved={() => setHasSave(true)} close={() => setOverlay(null)} /></Modal>}
     {overlay === 'settings' && <Modal title="设置" onClose={() => setOverlay(null)}>
@@ -615,7 +643,10 @@ export function App() {
       <div className="confirm-body">
         <p>{route.path.map(id => worldNode(game, id).name).join(' → ')}</p>
         <p>预计 {durationText(route.hours)}，旅费每人 {travelFeeText(route)}{route.borderGold > 0 && `，入境税 ${route.borderGold} G`}，总计 {route.gold} G。</p>
-        <p>途中至少遇敌一次的概率为 {Math.round(route.risk * 100)}%。</p>
+        {route.minPerPersonGold !== route.maxPerPersonGold &&
+          <p>个人旅费 · {route.expenses.map(row => row.name + ' ' + row.gold + ' G').join('、')}</p>}
+        <p>途中至少遇敌一次的概率为 {Math.round(route.risk * 100)}%。
+          {route.navigation !== 0 && `已计入队伍特质，单段风险修正 ${route.navigation > 0 ? '+' : ''}${route.navigation}%（最高 ${Math.round(BALANCE.travel.partyRiskLimit * 100)}%）。`}</p>
         <p>预计抵达 {dateText(game.worldHour + route.hours, true)}。</p>
         {route.path.slice(1).map((id, index) => {
           const border = borderQuote(game, route.path[index], id)
@@ -632,6 +663,7 @@ export function App() {
     </Modal>}
     {overlay === 'retire' && game && <Modal title="结束冒险" onClose={() => setOverlay(null)}>
       <div className="confirm-body"><p>确定在{town(game).name}退休？本次人生将结束，你可以阅读传记，或载入单独的旧档。</p>
+        {game.dynasty.pregnancy && <p className="danger">家中有预产期为{dateText(game.dynasty.pregnancy.dueHour, true)}的孩子。现在退休，未出生的孩子无法接任。</p>}
         <div className="card-actions"><button className="primary" onClick={() => { setOverlay(null); send({ type: 'RETIRE' }) }}>确认退休</button><button className="secondary" onClick={() => setOverlay(null)}>继续冒险</button></div></div>
     </Modal>}
     {overlay === 'menu' && <Modal title="返回主菜单" onClose={() => setOverlay(null)}>

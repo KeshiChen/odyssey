@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withLegacyChild } from './legacy-child'
 import { dispatch, newGame } from '../src/core/game'
 import type { Command, GameState, IntelCategory, Quest, QuestType } from '../src/core/types'
 import { CONTENT_VERSION, decodeSave, SCHEMA_VERSION } from '../src/persistence/save'
@@ -315,7 +316,7 @@ describe('情报所 · 存档与代际', () => {
     state.alignment = partner.alignment
     state.houses.oak = { purchasedHour: 0, storage: {} }
     state.partner = { npcId: partner.id, nodeId: 'oak', sinceHour: 0, lastContactDay: 0 }
-    state = play(state, { type: 'ADD_CHILD', name: '新月', origin: 'scholar' })
+    state = withLegacyChild(state, '新月', 'scholar')
     const heir = state.dynasty.children[0]
     state.worldHour = adulthoodHour(heir)
     state = play(state, { type: 'RETIRE' })

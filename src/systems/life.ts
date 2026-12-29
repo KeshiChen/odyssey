@@ -1,6 +1,8 @@
+import { recordTraitEvent } from './trait-events'
 import { BALANCE, ITEMS } from '../content/catalog'
 import { worldEdge, worldNode, worldNodes, worldShortestPath } from '../world/access'
-import { activeQuest, addItem, derived, log, npcIsLocal, npcQuestLocks, party, removeItem } from '../core/shared'
+import { activeQuest, addItem, derived, log, npcIsLocal, npcQuestLocks, party, removeItem, STATS } from '../core/shared'
+import { clampEquipmentResources } from '../core/party-property'
 import { questGuests } from '../core/quest-guests'
 import type { Actor, Command, GameState, ID, NPC, TravelPurpose } from '../core/types'
 import { streamSeed } from '../world/generation-rng'
@@ -9,6 +11,7 @@ import { advanceJourney, dynamicSchedules, embark, nearestShelter, npcRoutes, re
 import { advanceRoadIncident, nextRoadBoundary } from './road-incidents'
 import { resolveBountyDeath } from './bounties'
 import { knownNpcIds, observeNpc } from './npc-intelligence'
+import { FAMILY } from './childhood'
 import { isCloseRelative } from './dynasty'
 import { recordFallenCompanion } from './party-estates'
 
@@ -17,11 +20,11 @@ const YEAR = DAY * BALANCE.time.daysPerYear
 
 export const LIFE_RULES = {
   lifespan: { minYears: 55, maxYears: 75 },
-  aging: { firstDecline: 36, fasterDecline: 50, minimumStat: 5 },
+  aging: { firstDecline: 45, fasterDecline: 60, minimumStat: 1 },
   scheduleDays: 7,
   housingPrices: { village: 250, town: 500, city: 900 },
   divinationGold: 8,
-  courtship: { adultAge: 18, interestAffinity: 35, marriageAffinity: 70, interactionDays: 10, refusalDays: 14 },
+  courtship: { adultAge: FAMILY.adultAge, interestAffinity: 35, marriageAffinity: 70, interactionDays: 10, refusalDays: 14 },
   family: { neglectDays: 60, declineEveryDays: 7, valuesConflict: 45, tenseAffinity: 50 },
 } as const
 
@@ -48,9 +51,17 @@ export function initializeLifespans(state: GameState) {
   }
 }
 
+// Midnight is already a clock boundary. Other birthdays need an exact stop
+// so later events in one long wait see the same stats as in shorter waits.
+export function nextDeclineHour(state: GameState, actor: Actor) {
+  if (!actor.alive || actor.birthHour % DAY === 0) return Infinity
+  return actor.birthHour + Math.max(LIFE_RULES.aging.firstDecline, actorAge(state, actor) + 1) * YEAR
+}
+
 export function nextNpcBoundary(state: GameState): number | undefined {
   let next = Infinity
   for (const npc of Object.values(state.npcs)) {
+    next = Math.min(next, nextDeclineHour(state, npc))
     const route = npc.activity
     if (npc.status !== 'travel' || !route) continue
     if (route.arrivalHour !== undefined && route.arrivalHour > state.worldHour) next = Math.min(next, route.arrivalHour)
@@ -118,6 +129,7 @@ function settleRest(actor: Actor) {
   actor.mp = max.maxMP
   actor.sp = max.maxSP
   actor.fatigue = 0
+  delete actor.travelFatigueFraction
   actor.alive = true
 }
 
@@ -147,7 +159,7 @@ function decideDailySchedules(state: GameState, day: number, residents: NPC[]) {
     const returning = state.partner?.npcId === npc.id && state.partner.nodeId !== npc.nodeId
     if (reserved.has(npc.id)) continue
     const movable = !NPC_TRAVEL.stationaryIds.includes(npc.id) &&
-      npc.role !== '镇务文书' && (!count || count[group] > 1 || returning)
+      npc.role !== '家族长辈' && npc.role !== '镇务文书' && (!count || count[group] > 1 || returning)
     let paths: ReturnType<typeof npcRoutes> | undefined
     const routes = () => paths ??= (movable ? npcRoutes(state, npc) : new Map())
     // A rescued or legacy traveller cut off outside a town heads directly for
@@ -196,7 +208,7 @@ export function advanceNpcSchedules(state: GameState) {
     if (npc.lifespanHour !== undefined && npc.lifespanHour <= state.worldHour) continue
 
     const home = state.partner?.npcId === npc.id ? state.partner.nodeId : undefined
-    const canMove = npc.recruitable && !locks.reserved.has(npc.id)
+    const canMove = npc.recruitable && npc.role !== '家族长辈' && !locks.reserved.has(npc.id)
     if (canMove && home && npc.nodeId !== home && startNpcRoute(state, npc, home, 'travel')) continue
 
     const decision = stableSample(state.seed, `日程/${npc.id}/${day}`)
@@ -244,22 +256,16 @@ export function loseCompanion(state: GameState, npcId: ID, reason: string, kille
 }
 
 function reduceWithAge(state: GameState, actor: Actor) {
-  const age = actorAge(state, actor)
-  const dayBefore = Math.floor((state.worldHour - DAY - actor.birthHour) / YEAR)
+  const lived = state.worldHour - actor.birthHour
   const { firstDecline, fasterDecline, minimumStat } = LIFE_RULES.aging
-  if (age === dayBefore || age < firstDecline) return
+  if (lived < firstDecline * YEAR || lived % YEAR !== 0) return
 
+  const age = actorAge(state, actor)
   const decrease = age >= fasterDecline ? 2 : 1
-  // A resident may start below the aging floor. A birthday must never raise a stat.
-  for (const stat of ['STR', 'AGI'] as const) {
-    if (actor.stats[stat] > minimumStat) actor.stats[stat] = Math.max(minimumStat, actor.stats[stat] - decrease)
-  }
-  const max = derived(actor)
-  actor.hp = Math.min(actor.hp, max.maxHP)
-  actor.mp = Math.min(actor.mp, max.maxMP)
-  actor.sp = Math.min(actor.sp ?? max.maxSP, max.maxSP)
-  if (actor.id === state.player.id) {
-    log(state, 'Aged', `${actor.name}年满 ${age} 岁，岁月使力量与敏捷有所下降。`, [actor.id])
+  for (const stat of STATS) actor.stats[stat] = Math.max(minimumStat, actor.stats[stat] - decrease)
+  clampEquipmentResources(actor)
+  if (actor.id === state.player.id || state.partyIds.includes(actor.id)) {
+    log(state, 'Aged', `${actor.name}年满 ${age} 岁，四项基础属性各下降 ${decrease} 点，最低为 ${minimumStat}。`, [actor.id])
   }
 }
 
@@ -285,15 +291,18 @@ export function registerInteraction(state: GameState, npcId: ID, day = Math.floo
 
 export function advanceAging(state: GameState, onDeath: (id: ID) => void, onOldAge: () => void) {
   if (state.ending) return
+  const midnight = state.worldHour % DAY === 0
   for (const npc of Object.values(state.npcs)) {
-    if (npc.status === 'dead') continue
-    if (npc.lifespanHour !== undefined && state.worldHour >= npc.lifespanHour) {
+    if (!npc.alive || npc.status === 'dead') continue
+    if (midnight && npc.lifespanHour !== undefined && state.worldHour >= npc.lifespanHour) {
       loseCompanion(state, npc.id, '走完了自然的一生')
       onDeath(npc.id)
     } else {
       reduceWithAge(state, npc)
     }
   }
+  if (state.player.alive) reduceWithAge(state, state.player)
+  if (!midnight) return
 
   const pending = state.partner
   const day = Math.floor(state.worldHour / DAY)
@@ -307,9 +316,7 @@ export function advanceAging(state: GameState, onDeath: (id: ID) => void, onOldA
     }
   }
 
-  if (!state.player.alive) return
-  reduceWithAge(state, state.player)
-  if (state.player.lifespanHour !== undefined && state.worldHour >= state.player.lifespanHour) onOldAge()
+  if (state.player.alive && state.player.lifespanHour !== undefined && state.worldHour >= state.player.lifespanHour) onOldAge()
 }
 
 export function housePrice(state: GameState) {
@@ -428,6 +435,7 @@ export function houseCommand(state: GameState, command: Command, advanceTime: (s
       advanceTime(state, BALANCE.time.rest)
       if (state.ending) return
       for (const actor of [...party(state), ...questGuests(state)]) settleRest(actor)
+      for (const member of party(state)) recordTraitEvent(state, member, 'recovery')
       if (state.partner?.nodeId === place && localAdult(state, state.partner.npcId)) registerInteraction(state, state.partner.npcId)
       log(state, 'HouseRested', `你和旅伴在${worldNode(state, place).name}的住宅里休息了一天。`)
       return

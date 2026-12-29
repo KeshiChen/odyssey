@@ -1,4 +1,5 @@
 import { BALANCE, ENEMIES, ITEMS, ORIGINS, SPELLS } from '../content/catalog'
+import { authoredTraits } from '../systems/trait-generation'
 import { WORLD_REGIONS, WORLD_SIZES } from './generation-config'
 import { crossesSea, gridPosition, surroundings } from './generated-terrain'
 import { validInitialChaos } from './initial-chaos'
@@ -163,6 +164,7 @@ export function validateWorldSnapshot(value: unknown): value is WorldSnapshot {
     if (!ID.test(id) || !object(npc) || npc.id !== id || !string(npc.name) || !string(npc.gender) || !string(npc.role) ||
         !string(npc.dialogue) || typeof npc.homeNodeId !== 'string' || !townIds.has(npc.homeNodeId) ||
         typeof npc.origin !== 'string' || !Object.hasOwn(ORIGINS, npc.origin) || !integer(npc.alignment, -100, 100) ||
+        (npc.innateTraits !== undefined && !authoredTraits(npc.innateTraits, npc.origin)) ||
         typeof npc.recruitable !== 'boolean' || !Array.isArray(npc.personality) || !npc.personality.length ||
         npc.personality.some(trait => !PERSONALITIES.has(trait)) || typeof npc.preferredItem !== 'string' ||
         !Object.hasOwn(ITEMS, npc.preferredItem) || npc.spells !== undefined &&

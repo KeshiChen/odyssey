@@ -1,7 +1,8 @@
 import { BALANCE, ITEMS } from '../content/catalog'
 import { itemSlot } from '../core/equipment'
 import { addPersonalItem, personalBagLoad, personalGold, personalInventory, setPersonalGold } from '../core/party-property'
-import { party, random } from '../core/shared'
+import { clamp, party, random } from '../core/shared'
+import { partyTraitEffect } from './traits'
 import type { GameState, ID, Item } from '../core/types'
 
 export interface GoldShare { actorId: ID; name: string; amount: number }
@@ -19,6 +20,13 @@ export function lootAwardText(itemId: ID, awards: readonly LootAward[]) {
 export function rewardParticipants(state: GameState, eligibleIds?: readonly ID[]) {
   const allowed = eligibleIds && new Set(eligibleIds)
   return party(state).filter(actor => actor?.alive && actor.hp > 0 && (!allowed || allowed.has(actor.id)))
+}
+
+export function bonusLootChance(state: GameState, chance: number, eligibleIds: readonly ID[]) {
+  if (chance === 1) return 1 // Guaranteed items, including boss relics, never depend on luck.
+  const modifier = partyTraitEffect(rewardParticipants(state, eligibleIds), 'loot')
+  if (!modifier) return chance
+  return clamp(chance * (100 + modifier) / 100, 0, BALANCE.combat.bonusDropCap)
 }
 
 function goldShares(state: GameState, total: number, eligibleIds?: readonly ID[]): GoldShare[] {

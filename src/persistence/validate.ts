@@ -1,3 +1,4 @@
+import { validateTraits } from './trait-validation';
 import type { Actor, Descendant, DynastyArchive, GameState, LifeEnding, Location, NPC, Region } from '../core/types';
 import questTemplates from '../content/quest-templates.json';
 import travelRules from '../content/npc-travel.json';
@@ -13,6 +14,7 @@ import { dungeonLayouts, dungeonFloor, isDungeonBoss, validateDungeonPosition } 
 import { validatePolitics } from '../systems/politics';
 import { validateWarfare } from '../systems/warfare-validation';
 import { INCIDENT_HOURS, MAX_ROAD_DELAY, validIncidentEnemies } from '../systems/road-incidents';
+import { FAMILY, MONTH } from '../systems/childhood';
 import { validateBounties } from '../systems/bounties';
 import { validateWorldSimulation } from '../systems/world-events';
 import { worldEdge, worldEdges, worldNodes } from '../world/access';
@@ -197,12 +199,15 @@ function actor(value: unknown, rules: SaveRules): value is Fields {
     text(value.gender) && text(value.appearance) &&
     statKeys.every(stat => integer(stats[stat], 1, rules.statCap)) &&
     integer(value.hp) && integer(value.mp) && integer(value.fatigue, 0, 100) &&
+    (value.travelCostFraction === undefined || integer(value.travelCostFraction, 0, 99)) &&
+    (value.travelFatigueFraction === undefined || integer(value.travelFatigueFraction, 0, 99)) &&
     integer(value.lifetimeXP) && integer(value.potential) &&
     equipment(value.equipment, rules.version) &&
     idList(value.spells) && new Set(value.spells).size === value.spells.length &&
     value.spells.every(spell => rules.version < 3 ? Object.hasOwn(SPELLS, spell) : SKILLS[spell]?.kind === 'spell') &&
     flag(value.alive) &&
     (value.lifespanHour === undefined || integer(value.lifespanHour)) &&
+    (value.traits === undefined || (Array.isArray(value.traits) && value.traits.every(t => fields(t) && id(t.id)))) &&
     (value.sp === undefined || integer(value.sp, 0, maxStamina(value as unknown as Actor))) &&
     (value.trapTraining === undefined || flag(value.trapTraining)) &&
     (value.stealthLevel === undefined || integer(value.stealthLevel, 0, BALANCE.stealth.training.maxLevel)) &&
@@ -290,6 +295,7 @@ function npc(value: unknown, key: string, rules: SaveRules, worldHour: number): 
       (rules.version >= 2 && value.status === 'travel')) &&
     flag(value.recruitable) && id(value.preferredItem) && Boolean(itemType(value.preferredItem)) && text(value.dialogue) &&
     idList(value.memory) && dictionary(value.relationships, amount => integer(amount, -100, 100)) &&
+    (value.lastDialogue === undefined || text(value.lastDialogue)) &&
     (value.lastTalkDay === undefined || integer(value.lastTalkDay, -1)) &&
     (value.lastGiftDay === undefined || integer(value.lastGiftDay, -1)) &&
     value.alive === (value.status !== 'dead') &&
@@ -481,6 +487,7 @@ function house(value: unknown, key: string, rules: SaveRules): boolean {
 function partner(value: unknown, houses: Fields, npcs: Fields): boolean {
   return fields(value) && id(value.npcId) && Object.hasOwn(npcs, value.npcId) &&
     id(value.nodeId) && Object.hasOwn(houses, value.nodeId) && integer(value.sinceHour) &&
+    (value.familyTalks === undefined || integer(value.familyTalks, 0, FAMILY.talks - 1)) &&
     integer(value.lastContactDay) && (value.neglectedAtDay === undefined || integer(value.neglectedAtDay));
 }
 
@@ -514,13 +521,32 @@ function archive(value: unknown, startedHour: number, historyLength: number, rul
     integer(value.failed) && integer(value.gold) && integer(value.inheritedGold, 0, value.gold);
 }
 
+function upbringing(value: unknown, birthHour: number, worldHour: number): boolean {
+  if (value === undefined) return true; // Children born in earlier versions
+  if (!fields(value) || !fields(value.stats)) return false;
+  const stats = value.stats;
+  const limit = FAMILY.adultAge * BALANCE.time.daysPerYear / BALANCE.time.daysPerMonth;
+  const expected = Math.min(limit, Math.floor((worldHour - birthHour) / MONTH));
+  return (value.gender === '男' || value.gender === '女') &&
+    value.months === expected && (value.needsName === undefined || flag(value.needsName)) &&
+    (value.focus === undefined || (id(value.focus) && statKeys.includes(value.focus))) &&
+    (value.lastGuidedAge === undefined || integer(value.lastGuidedAge, 0,
+      Math.min(FAMILY.adultAge - 1, Math.floor((worldHour - birthHour) / (BALANCE.time.daysPerYear * BALANCE.time.hoursPerDay))))) &&
+    statKeys.every(key => integer(stats[key], 1, BALANCE.training.cap)) &&
+    flag(value.trapTraining) && integer(value.stealthLevel, 0, BALANCE.stealth.training.maxLevel) &&
+    idList(value.skills) && new Set(value.skills).size === value.skills.length &&
+    value.skills.every(key => SKILLS[key]?.kind === 'physical') &&
+    idList(value.spells) && new Set(value.spells).size === value.spells.length &&
+    value.spells.every(key => SKILLS[key]?.kind === 'spell');
+}
+
 function descendant(value: unknown, worldHour: number, lineages: ReadonlySet<string>, npcs: Fields, rules: SaveRules): value is Descendant {
   return fields(value) && id(value.id) && text(value.name) && value.name === value.name.trim() &&
     value.name.length > 0 && [...value.name].length <= 20 && id(value.origin) &&
     Object.hasOwn(ORIGINS, value.origin) && integer(value.birthHour, 0, worldHour) &&
     id(value.parentId) && value.parentId !== value.id && lineages.has(value.parentId) &&
     id(value.coParentId) && value.coParentId !== value.id && Object.hasOwn(npcs, value.coParentId) &&
-    town(value.homeNodeId, rules);
+    town(value.homeNodeId, rules) && upbringing(value.upbringing, value.birthHour, worldHour);
 }
 
 function dynasty(value: unknown, worldHour: number, historyLength: number, npcs: Fields, rules: SaveRules): boolean {
@@ -539,6 +565,11 @@ function dynasty(value: unknown, worldHour: number, historyLength: number, npcs:
     lastArchiveEnd = entry.historyEnd;
   }
 
+  const pending = value.pregnancy;
+  if (pending !== undefined && (!fields(pending) || !id(pending.parentId) || !lineages.has(pending.parentId) ||
+      !id(pending.coParentId) || !Object.hasOwn(npcs, pending.coParentId) || pending.parentId === pending.coParentId ||
+      !town(pending.homeNodeId, rules) || !integer(pending.conceivedHour, 0, worldHour) ||
+      !integer(pending.dueHour, worldHour + 1) || pending.dueHour !== pending.conceivedHour + FAMILY.gestation)) return false;
   const childIds = new Set<string>();
   for (const child of value.children) {
     if (!descendant(child, worldHour, lineages, npcs, rules) || childIds.has(child.id)) return false;
@@ -809,7 +840,7 @@ function validateWorldState(value: unknown, version: number): boolean {
   const simulationEnabled = state.settings.dynamicWorld ?? Boolean(world || state.settings.worldFallback || state.politics);
   if (simulationEnabled !== Boolean(state.politics) || simulationEnabled !== Boolean(state.worldSimulation) ||
       (world && state.settings.worldFallback) || (!simulationEnabled && world?.initialChaos !== undefined)) return false;
-  return validatePolitics(state) && municipalAccounts(state, rules) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
+  return validateTraits(state) && validatePolitics(state) && municipalAccounts(state, rules) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
     debt.countryId === undefined || Object.hasOwn(state.politics?.countries ?? {}, debt.countryId)) &&
     commercialState(state, rules) && npcLocations(state) && npcKnowledge(state, rules) && validateBounties(state) &&
     fallenCompanions(value.fallenCompanions, state, rules) && uniqueRelicOwnership(state);

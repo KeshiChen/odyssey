@@ -4,7 +4,7 @@ import { personalGold, setPersonalGold } from '../core/party-property'
 import { moveQuestGuests } from '../core/quest-guests'
 import { clamp, countItem, log, random, REGION_NAME, removeItem, town } from '../core/shared'
 import { advanceTime, nextTimeBoundary } from '../core/time'
-import type { GameState, ID, Segment } from '../core/types'
+import type { Actor, GameState, ID, Segment } from '../core/types'
 import { worldEdge, worldNode, worldShortestPath } from '../world/access'
 import { fightGuards, startCombat } from './combat'
 import { borderQuote, borderRestriction, guardResponseSize, settleBorder, wantedAt } from './law'
@@ -15,25 +15,44 @@ import { canPayShared, payShared, rewardParticipants } from './party-rewards'
 import { countryAt } from './politics'
 import { finishEscort, nextEscortQuest, offerNightWatcher } from './quests'
 import { payTownFine, townFine } from './town-fines'
+import { recordTraitEvent } from './trait-events'
+import { partyTraitEffect, traitEffect } from './traits'
 import { townConditions, worldRoadRisk } from './world-events'
+
+// Keep fractions in hundredths. Rounding 2 G × 80% independently each day
+// would erase the discount, and splitting the route must not improve it.
+function travelExpense(actor: Actor, days: number) {
+  const hundredths = (actor.travelCostFraction ?? 0) + days * BALANCE.travel.goldPerPersonDay * (100 + traitEffect(actor, 'travelCost'))
+  return { gold: Math.floor(hundredths / 100), fraction: hundredths % 100 }
+}
+
+function partyRoadRisk(base: number, navigation: number) {
+  return clamp(base * (1 + navigation / 100), 0, BALANCE.travel.partyRiskLimit)
+}
 
 export function travelQuote(state: GameState, nodeId: ID) {
   const origin = state.location.nodeId
   const accessible = worldShortestPath(state, origin, nodeId, state.politics ? (from, to) => !borderRestriction(state, from, to) : undefined)
   const plan = accessible ?? worldShortestPath(state, origin, nodeId)
   if (!plan) return null
-  const cost = (elapsed: number) => Math.floor((elapsed + plan.hours) / BALANCE.time.hoursPerDay) * BALANCE.travel.goldPerPersonDay
-  const perPersonGold = cost(state.travelRemainder)
-  const costs = rewardParticipants(state).map(actor => cost(state.npcs[actor.id]?.roadHours ?? state.travelRemainder))
+  const travellers = rewardParticipants(state)
+  const navigation = partyTraitEffect(travellers, 'roadRisk')
+  const expenses = travellers.map(actor => {
+    const elapsed = state.npcs[actor.id]?.roadHours ?? state.travelRemainder
+    const days = Math.floor((elapsed + plan.hours) / BALANCE.time.hoursPerDay)
+    return { actorId: actor.id, name: actor.name, gold: travelExpense(actor, days).gold }
+  })
+  const costs = expenses.map(entry => entry.gold)
+  const perPersonGold = expenses.find(entry => entry.actorId === state.player.id)?.gold ?? 0
   const crossings = plan.path.slice(1).map((to, index) => borderQuote(state, plan.path[index], to))
   const borderGold = crossings.reduce((sum, border) => sum + border.duty, 0)
   const blocked = accessible ? undefined : crossings.find(border => border.blocked)?.blocked
   const risk = plan.path.slice(1).reduce((total, to, index) => {
     const from = plan.path[index]
-    return total + (1 - total) * worldRoadRisk(state, from, to, worldEdge(state, from, to)?.risk ?? 0)
+    return total + (1 - total) * partyRoadRisk(worldRoadRisk(state, from, to), navigation)
   }, 0)
   return {
-    ...plan, risk, borderGold, blocked, gold: costs.reduce((sum, amount) => sum + amount, borderGold),
+    ...plan, risk, navigation, expenses, borderGold, blocked, gold: costs.reduce((sum, amount) => sum + amount, borderGold),
     perPersonGold, minPerPersonGold: Math.min(...costs), maxPerPersonGold: Math.max(...costs),
   }
 }
@@ -41,7 +60,7 @@ export function travelQuote(state: GameState, nodeId: ID) {
 // Existing party members share the old travel clock. Road recruits join
 // partway through the day, so their own clock starts at the point of contact.
 function chargeMovement(state: GameState, hours: number) {
-  const { goldPerPersonDay, fatiguePerDay, fatigueIfPoor } = BALANCE.travel
+  const { fatiguePerDay, fatigueIfPoor } = BALANCE.travel
   const { hoursPerDay } = BALANCE.time
   const unpaid: string[] = []
   for (const actor of rewardParticipants(state)) {
@@ -50,10 +69,17 @@ function chargeMovement(state: GameState, hours: number) {
     if (npc?.roadHours !== undefined) npc.roadHours = elapsed % hoursPerDay
     if (elapsed < hoursPerDay) continue
     const wallet = personalGold(state, actor.id)
-    const enough = wallet >= goldPerPersonDay
-    if (enough) setPersonalGold(state, actor.id, wallet - goldPerPersonDay)
+    const { gold, fraction } = travelExpense(actor, 1)
+    const enough = wallet >= gold
+    if (enough) setPersonalGold(state, actor.id, wallet - gold)
     else unpaid.push(actor.name)
-    actor.fatigue = clamp(actor.fatigue + (enough ? fatiguePerDay : fatigueIfPoor), 0, 100)
+    if (fraction) actor.travelCostFraction = fraction
+    else delete actor.travelCostFraction
+    const fatigue = (actor.travelFatigueFraction ?? 0) + (enough ? fatiguePerDay : fatigueIfPoor) * (100 + traitEffect(actor, 'travelFatigue'))
+    actor.fatigue = clamp(actor.fatigue + Math.floor(fatigue / 100), 0, 100)
+    if (fatigue % 100 && actor.fatigue < 100) actor.travelFatigueFraction = fatigue % 100
+    else delete actor.travelFatigueFraction
+    recordTraitEvent(state, actor, 'journey')
   }
   state.travelRemainder = (state.travelRemainder + hours) % hoursPerDay
   if (unpaid.length) log(state, 'TravelFatigue', `${unpaid.join('、')}付不起当天的旅费，脚步变得沉重。`)
@@ -74,10 +100,10 @@ function roadEncounter(state: GameState, from: ID, to: ID, risk: number): ID[] {
   return rollEncounter(state, worldNode(state, to).region, roadEncounterDanger(from, to, risk, state))
 }
 
-function createSegment(state: GameState, from: ID, to: ID): Segment {
+function createSegment(state: GameState, from: ID, to: ID, navigation: number): Segment {
   const edge = worldEdge(state, from, to)!
   const risk = worldRoadRisk(state, from, to, edge.risk)
-  const encounter = random(state) < risk ? roadEncounter(state, from, to, risk) : []
+  const encounter = random(state) < partyRoadRisk(risk, navigation) ? roadEncounter(state, from, to, risk) : []
   return { from, to, hours: edge.hours, elapsed: 0, encounter, resolved: false }
 }
 
@@ -98,7 +124,7 @@ export function startTravel(state: GameState, destination: ID) {
   if (plan.blocked) return plan.blocked
   const current = state.dungeonState[state.location.nodeId]
   if (current) current.leftHour ??= state.worldHour
-  const segments = plan.path.slice(1).map((to, index) => createSegment(state, plan.path[index], to))
+  const segments = plan.path.slice(1).map((to, index) => createSegment(state, plan.path[index], to, plan.navigation))
   state.travel = { path: plan.path, segments, edgeIndex: 0, paused: 'road' }
   log(state, 'TravelStarted', `启程前往${worldNode(state, destination).name}。`, [destination])
   runSegment(state)

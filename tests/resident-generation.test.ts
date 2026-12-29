@@ -12,6 +12,7 @@ import { replenishPopulation } from '../src/systems/population'
 import { recruitmentCost } from '../src/systems/recruitment'
 import { generateResident, residentFactors, residentProfession } from '../src/systems/resident-generation'
 import { stealthPreview, theftItems } from '../src/systems/stealth'
+import { traitScale } from '../src/systems/traits'
 import { worldResidents } from '../src/world/access'
 import { streamSeed } from '../src/world/generation-rng'
 
@@ -32,9 +33,11 @@ describe('居民初始能力与资产', () => {
   it.each(['classic', 'random'] as const)('%s 同种子、逆序创建和读档一致，保留原版冒险、地理和政治随机结果', worldMode => {
     const state = newGame({ ...options, worldMode })
     const { player, rngState, world, politics, warfare, worldSimulation, marketState, quests, bounties } = state
-    // Reference fingerprints from unmodified v0.9.0 (b09e6e4). Only the
-    // price-dependent reimbursement varies with the new market formula.
-    const generated = [world, player, rngState, politics, warfare, worldSimulation, marketState, quests, bounties]
+    // Reference fingerprints from v0.9.0 (b09e6e4). Check the new empty player
+    // trait list and price-dependent reimbursements separately.
+    const { traits, ...legacyPlayer } = player
+    expect(traits).toEqual([])
+    const generated = [world, legacyPlayer, rngState, politics, warfare, worldSimulation, marketState, quests, bounties]
     expect(streamSeed(1, JSON.stringify(generated, (key, value) => key === 'reimbursement' ? undefined : value)))
       .toBe(worldMode === 'classic' ? 4261434844 : 3487818805)
     for (const q of Object.values(quests)) {
@@ -113,8 +116,8 @@ describe('居民初始能力与资产', () => {
   it('四项属性均合法，最终资源只由正式公式计算，所有穿戴与能力满足条件', () => {
     for (const npc of Object.values(newGame(options).npcs)) {
       const derivedStats = derived(npc)
-      expect(npc.hp).toBe(35 + 4 * npc.stats.STR + 2 * npc.stats.AGI)
-      expect(npc.mp).toBe(10 + 3 * npc.stats.INT + 2 * npc.stats.SPI)
+      expect(npc.hp).toBe(traitScale(npc, 'maxHP', 35 + 4 * npc.stats.STR + 2 * npc.stats.AGI, 1))
+      expect(npc.mp).toBe(traitScale(npc, 'maxMP', 10 + 3 * npc.stats.INT + 2 * npc.stats.SPI, 1))
       expect(npc.sp).toBe(derivedStats.maxSP)
       expect(npc.gold).toBeLessThanOrEqual(rules.goldCap)
       expect(STATS.every(stat => Number.isInteger(npc.stats[stat]) && npc.stats[stat] >= 1 &&
@@ -135,7 +138,7 @@ describe('居民初始能力与资产', () => {
     }
   })
 
-  it('保留剧情指定属性、装备和法术，低于衰老下限的属性不会随年增长', () => {
+  it('保留剧情指定属性、装备和法术，未达衰老年龄的居民属性不因生日而变化', () => {
     const state = newGame(options)
     const npc = generateResident(state, { ...NPC_TEMPLATES.home_yin, stats: { STR: 4, INT: 24 },
       equipment: { mainHand: 'staff', body: 'cloth' }, spells: ['ward'] })

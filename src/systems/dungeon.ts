@@ -1,3 +1,4 @@
+import { recordTraitEvent } from './trait-events'
 import { BALANCE, DUNGEON_LAYOUTS, ENEMIES, ITEMS } from '../content/catalog'
 import type { DungeonFloorDefinition as Floor } from '../content/content-packs'
 import { rollDungeonEncounter } from '../content/ecology'
@@ -163,6 +164,7 @@ export function disarmTrap(state: GameState, advanceTime: AdvanceTime): string |
   }
   if (random(state) < quote.chance) {
     spendTrap(site)
+    recordTraitEvent(state, operator, 'danger')
     operator.lifetimeXP += quote.experience
     operator.potential += quote.experience
     log(state, 'DungeonTrapDisarmed', `${quote.actorName}卡住了机关的机簧。石槽里响了一下，队伍可以继续前进。${quote.actorName}获得 ${quote.experience} 点经验和潜能。`, [view.nodeId, operator.id])

@@ -1,6 +1,6 @@
 <a name="en"></a>
 
-# NPC interactions, recruitment and stealth · v0.9.0
+# NPC interactions, recruitment and stealth · v0.11.0
 
 **English** · [简体中文](#zh-cn)
 
@@ -8,7 +8,7 @@ From v0.10.0, a resident can offer a [private trade](npc-trade.md) in town or on
 
 ## Try two independent checks
 
-Start a new Classic World (经典世界) with seed `7`, world simulation enabled, and a warrior (战士). Go to **Tavern → Travelers and companions** (酒馆 → 旅人和同伴). Open **View attributes and hiring conditions** (查看属性与招募条件) for Aran (阿兰). In this game she has 13 agility, level 2 stealth, a camp knife (营地匕首) and the physical skill 裂口斩. Inspection is free. Hire her for **46 G**.
+Start a new Classic World (经典世界) with seed `7`, world simulation enabled, and a warrior (战士). Go to **Tavern → Travelers and companions** (酒馆 → 旅人和同伴). Open **View attributes and hiring conditions** (查看属性与招募条件) for Aran (阿兰). In this game she has 13 agility, level 2 stealth, a camp knife (营地匕首) and the physical skill 裂口斩. Inspection is free. Hire her for **47 G**.
 
 1. Go straight to the square (广场). Select **Theft** (偷窃) on Tovin’s (托温) card. He has 16 agility. Aran has the best chance in this party at **54%**. Browsing the list or cancelling a confirmation consumes no random draws.
 2. Choose one of Tovin’s two dried fruits (余火晾果) and confirm. Aran puts one in the protagonist’s bag. Immediately try the remaining fruit. The second check fails, Tovin keeps the fruit, and three guards join him in combat. Other actions that use randomness may change this sequence.
@@ -24,6 +24,7 @@ At 10 affinity you can invite a companion for free. You still need an open slot 
 | --- | --- |
 | Strength, agility, intelligence and spirit | 0.15 × (sum − 42) |
 | Physical attack and defense, magic attack and defense | 0.06 × (sum − 80) plus 8 × block chance as a fraction |
+| [Combat traits](trait-generation.md) | Resource caps, action speed, initial action, critical hits and survival. Attack and defense already include traits. |
 | Learned abilities | 1.5 per physical skill or spell, 1.2 per stealth level and 1 for trap disarming |
 | Assets | 5% of equipped value, 4% of sellable backpack value and 18% of personal gold |
 
@@ -45,18 +46,18 @@ Only transferable backpack items appear. Worn equipment and protected items are 
 
 ## Stealth training and probability
 
-Select a permanent party member at a **Training hall** (训练所) and choose **Stealth** (潜行). At level `L` a lesson costs `20 + 5L` personal gold and `5 + L` potential, and lasts 24 hours. Proficiency runs from 0 to 10. A new recruit may already have training. Temporary guests, fallen characters and characters at 100 fatigue cannot act.
+Select a permanent party member at a **Training hall** (训练所) and choose **Stealth** (潜行). At level `L` a lesson costs `20 + 5L` personal gold and `5 + L` potential before the −15% from 勤学 or +15% from 不善学习, and lasts 24 hours. Proficiency runs from 0 to 10. A new recruit may already have training. Temporary guests, fallen characters and characters at 100 fatigue cannot act.
 
 Effective agility uses combat’s fatigue penalty. For the actor and target, multiply agility by the fatigue speed factor above the threshold and round down. Each eligible member gets a separate probability calculation, with no random roll until confirmation.
 
 ```text
 power = 2 × effective AGI + 5 × stealth level
-awareness = 2 × target effective AGI
-assassination % = clamp(35 + power − awareness, 5, 95)
-theft % = clamp(50 + power − awareness, 5, 95)
+awareness = 2 × target effective AGI + 10 if the target has 警觉
+assassination % = clamp(35 + power + bonus from 无声杀手 (10) − awareness, 5, 95)
+theft % = clamp(50 + power + bonus from 妙手空空 (10) − awareness, 5, 95)
 ```
 
-The highest final percentage wins. Ties favor the protagonist, then the lowest stable NPC ID. The preview and the action share [one calculation](../src/systems/stealth.ts). Configure training in [balance.json](../src/content/balance.json), starting skills in [resident-skills.json](../src/content/resident-skills.json) and equipment and supplies in [resident-loadout.json](../src/content/resident-loadout.json).
+Each bonus is zero without the corresponding trait. The highest final percentage wins. Ties favor the protagonist, then the lowest stable NPC ID. The preview and the action share [one calculation](../src/systems/stealth.ts). Configure training in [balance.json](../src/content/balance.json), starting skills in [resident-skills.json](../src/content/resident-skills.json) and equipment and supplies in [resident-loadout.json](../src/content/resident-loadout.json).
 
 ## Equipment and persistence
 
@@ -70,7 +71,7 @@ Only new residents, including replacements, receive starting abilities and posse
 
 <a name="zh-cn"></a>
 
-# 居民互动、招募与潜行 · v0.9.0
+# 居民互动、招募与潜行 · v0.11.0
 
 [English](#en) · **简体中文**
 
@@ -78,7 +79,7 @@ Only new residents, including replacements, receive starting abilities and posse
 
 ## 试试连续两次检定
 
-新建经典世界，种子填 `7`，选择战士出身，启用世界模拟。在「酒馆 → 旅人和同伴」找到阿兰，点「查看属性与招募条件」。本局她有 13 点敏捷、2 级潜行，装备营地匕首，掌握武技「裂口斩」。查看详情免费。花 **46 G** 招募她。
+新建经典世界，种子填 `7`，选择战士出身，启用世界模拟。在「酒馆 → 旅人和同伴」找到阿兰，点「查看属性与招募条件」。本局她有 13 点敏捷、2 级潜行，装备营地匕首，掌握武技「裂口斩」。查看详情免费。花 **47 G** 招募她。
 
 1. 直接前往广场，在托温的卡片上点「偷窃」。托温有 16 点敏捷，队里阿兰的偷窃成功率最高，为 **54%**。查看清单或取消确认都不会消耗随机数。
 2. 托温带着两份余火晾果。选一份并确认，阿兰会将它放进主角背包。紧接着偷取剩下的一份，第二次检定会失败。托温保留这份晾果，与三名巡城卫士一起迎战。穿插其他消耗随机数的操作可能改变结果。
@@ -94,6 +95,7 @@ Only new residents, including replacements, receive starting abilities and posse
 | --- | --- |
 | 力量、敏捷、智力、精神 | 0.15 ×（总和 − 42） |
 | 攻击、防御、法强、法防 | 0.06 ×（总和 − 80）加上 8 × 格挡率（按小数计） |
+| [战斗特质](trait-generation.md#zh-cn) | 另计资源上限、行动速度、初始行动值、暴击和幸存率。攻防已经计入对应属性。 |
 | 已学能力 | 每项武技或法术加 1.5，每级潜行加 1.2，会机关拆解再加 1 |
 | 个人财产 | 已装备物品价值的 5%、背包可出售物品价值的 4% 和个人金币的 18% |
 
@@ -115,18 +117,18 @@ Only new residents, including replacements, receive starting abilities and posse
 
 ## 潜行训练与成功率
 
-在「训练所」选择正式队员，找到「潜行」。当前等级为 `L` 时，每课花费该角色 `20 + 5L` 金币和 `5 + L` 潜能，耗时 24 小时。潜行等级范围为 0～10 级，新同伴入队时可能已学过潜行。临时同行者、倒下或疲劳达到 100 的角色不能执行潜行行动。
+在「训练所」选择正式队员，找到「潜行」。当前等级为 `L` 时，每课花费该角色 `20 + 5L` 金币和 `5 + L` 潜能（勤学减少 15%，不善学习增加 15%，四舍五入），耗时 24 小时。潜行等级范围为 0～10 级，新同伴入队时可能已学过潜行。临时同行者、倒下或疲劳达到 100 的角色不能执行潜行行动。
 
 双方的有效敏捷沿用战斗疲劳惩罚。疲劳超过阈值时，敏捷乘以速度系数后向下取整。系统先分别计算每位合格队员的成功率，确认行动后才掷骰。
 
 ```text
 行动力 = 2 × 有效敏捷 + 5 × 潜行等级
-警觉度 = 2 × 目标有效敏捷
-暗杀成功率（%）= 限定在 5 至 95 之间（35 + 行动力 − 警觉度）
-偷窃成功率（%）= 限定在 5 至 95 之间（50 + 行动力 − 警觉度）
+警觉度 = 2 × 目标有效敏捷 + 目标警觉加成（10）
+暗杀成功率（%）= 限定在 5 至 95 之间（35 + 行动力 + 无声杀手加成（10）− 警觉度）
+偷窃成功率（%）= 限定在 5 至 95 之间（50 + 行动力 + 妙手空空加成（10）− 警觉度）
 ```
 
-优先选择最终成功率最高的队员。同率时主角优先，其余按固定角色编号升序选择。预览和实际行动使用[同一套计算](../src/systems/stealth.ts)。训练参数见 [balance.json](../src/content/balance.json)，初始技能见 [resident-skills.json](../src/content/resident-skills.json)，装备和物资见 [resident-loadout.json](../src/content/resident-loadout.json)。
+未持有相应特质时，加成为 0。优先选择最终成功率最高的队员。同率时主角优先，其余按固定角色编号升序选择。预览和实际行动使用[同一套计算](../src/systems/stealth.ts)。训练参数见 [balance.json](../src/content/balance.json)，初始技能见 [resident-skills.json](../src/content/resident-skills.json)，装备和物资见 [resident-loadout.json](../src/content/resident-loadout.json)。
 
 ## 装备与存档
 

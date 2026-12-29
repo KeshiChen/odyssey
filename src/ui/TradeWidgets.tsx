@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { BALANCE, ITEMS } from '../content/catalog';
 import { EQUIPMENT_SLOTS as SLOT_NAMES, equipmentPreview, fieldItemGains, itemSlot } from '../core/equipment';
+import { tradingModifiers } from '../core/economy';
 import { personalBagLoad, personalGold } from '../core/party-property';
 import { STAT_NAME as STAT_NAMES, STATS } from '../core/shared';
 import type { Actor, Element, GameState, ID, Item, Rarity, Slot, Stats } from '../core/types';
@@ -75,7 +76,15 @@ export function equipmentOffer(actor: Actor, slot: Slot, item: Item) {
   ];
 }
 
-export function PartyTraderPicker({ state, traders, trader, select }: {
+function tradeTerms(actor: Actor, resident: boolean) {
+  const { buy, sell } = tradingModifiers(actor, resident);
+  const percent = (value: number) => (value > 0 ? '+' : '') + value + '%';
+  const terms = [buy && '买价 ' + percent(buy), sell && '卖价 ' + percent(sell)].filter(Boolean).join(' · ');
+  return terms && <span className="facility-meta">特质 · {terms}</span>;
+}
+
+export function PartyTraderPicker({ state, traders, trader, select, resident = false }: {
+  resident?: boolean;
   state: GameState;
   traders: Actor[];
   trader: Actor;
@@ -96,6 +105,7 @@ export function PartyTraderPicker({ state, traders, trader, select }: {
             <span className="facility-gold">{personalGold(state, actor.id)} G</span>
             <span>背包 {personalBagLoad(state, actor.id)}/{BALANCE.economy.capacity}</span>
           </span>
+          {tradeTerms(actor, resident)}
         </button>
       ))}
     </div>

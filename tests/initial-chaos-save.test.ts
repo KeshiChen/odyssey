@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withLegacyChild } from './legacy-child'
 import { BALANCE } from '../src/content/catalog'
 import { advanceTime, dispatch, newGame } from '../src/core/game'
 import type { Command, GameState } from '../src/core/types'
@@ -94,7 +95,7 @@ describe('P4.1.1 初始混乱度的存档和继承', () => {
     state.alignment = mate.alignment
     state.houses[nodeId] = { purchasedHour: 0, storage: {} }
     state.partner = { npcId: mate.id, nodeId, sinceHour: 0, lastContactDay: 0 }
-    const family = play(state, { type: 'ADD_CHILD', name: '新禾', origin: 'ranger' })
+    const family = withLegacyChild(state, '新禾', 'ranger')
     const child = family.dynasty.children[0]
     // Jump to adulthood, then run several actual days before handing over the world.
     family.worldHour = adulthoodHour(child) - 3 * DAY

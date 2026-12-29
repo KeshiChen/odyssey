@@ -1,6 +1,7 @@
 import { BALANCE, ITEMS } from '../content/catalog'
 import rates from '../content/recruitment.json'
 import { derived, STATS } from '../core/shared'
+import { traitEffect } from './traits'
 import type { NPC } from '../core/types'
 
 // Quote from current abilities and catalogue prices, without rolling or moving any assets.
@@ -17,7 +18,10 @@ export function recruitmentCost(npc: NPC): number {
     return item.type === 'quest' || item.sellable === false ? sum : sum + item.price * count
   }, 0)
 
-  const fee = BALANCE.party.recruitGold +
+  // Attack and defense already enter through derived(). Price only uncounted combat effects here.
+  const traitValue = (Object.keys(rates.traits) as (keyof typeof rates.traits)[])
+    .reduce((sum, key) => sum + traitEffect(npc, key) * rates.traits[key], 0)
+  const fee = BALANCE.party.recruitGold + traitValue +
     (primary - rates.baselinePrimary) * rates.primary +
     (combat - rates.baselineCombat) * rates.combat + block * rates.block +
     learned * rates.learnedSkill + (npc.stealthLevel ?? 0) * rates.stealthLevel +

@@ -1,10 +1,10 @@
 <a name="en"></a>
 
-# Starting abilities and belongings · v0.8.0
+# Starting abilities and belongings · v0.11.0
 
 **English** · [简体中文](#zh-cn)
 
-Two rangers can have different strengths, techniques, gear and savings. In Classic World seed `7`, Aran can disarm traps, uses a camp knife, and costs 46 G to hire. In seed `42` her fee is 25 G. Inspect the resident at the [tavern](npc-interactions.md) before making an offer.
+Two rangers can have different strengths, techniques, gear and savings. In Classic World seed `7`, Aran can disarm traps, uses a camp knife, and costs 47 G to hire. In seed `42` her fee is 25 G. Inspect the resident at the [tavern](npc-interactions.md) before making an offer.
 
 ## What the game generates
 
@@ -33,7 +33,7 @@ The [generation table](../src/content/resident-generation.json) draws one weight
 | Rich | 6% | 4.00–10.00 | 851 | 5.93% |
 | Extremely wealthy | 1% | 10.00–25.00 | 145 | 1.01% |
 
-Each stat starts at `round(origin × aptitude × age factor × independent roll)`. Each roll runs from 0.82 to 1.18 in increments of 0.01. Ages 20–24 use 1.04 for STR/AGI and 0.97 for INT/SPI. Ages 25–39 use 1.00. Ages 40 and up use 0.96 and 1.05. Initial residents start at 20–51 years and replacements at 20–34. Stats stay within 1–80 and meet the requirements of prescribed gear and spells. A stat below the aging floor of 5 cannot rise just from aging.
+Each stat starts at `round(origin × aptitude × age factor × independent roll)`. Each roll runs from 0.82 to 1.18 in increments of 0.01. Ages 20–24 use 1.04 for STR/AGI and 0.97 for INT/SPI. Ages 25–39 use 1.00. Ages 40 and up use 0.96 and 1.05. Initial residents start at 20–51 years and replacements at 20–34. Stats stay within 1–80 and meet the requirements of prescribed gear and spells. From v0.11.0 onward, living characters lose one point in each of STR, AGI, INT and SPI on birthdays 45–59, and two points on each birthday from 60. Each stat has a minimum of 1. HP, MP and SP stay within their new limits. Existing equipment and training carry over across succession. Loading a save never applies penalties for past birthdays.
 
 An author may fix individual values, for example `"stats": {"INT": 21}, "equipment": {"mainHand": "staff"}`. The content loader rejects incompatible slots, unique gear, two-handed conflicts and conflicting fixed requirements. Unspecified slots and stats remain eligible for variation. Background and template spells are retained.
 
@@ -60,7 +60,7 @@ Gold is `clamp(round(base × wealth), 1, 450)`. The previous range was 25–65 G
 
 ### Recruitment and ownership
 
-The [fee](../src/content/recruitment.json) is free from 10 affinity. Otherwise round the following sum to the nearest G with an 8 G minimum. The starting term is `15 + 0.15 × (sum of primary stats − 42) + 0.06 × (sum of physical and magical attacks and defenses − 80) + 8 × block fraction`. Add 1.5 per learned technique or spell, 1.2 per stealth level, 1 for trap training, 5% of worn value, 4% of sellable backpack value and 18% of personal gold. Use catalog prices. [Existing recruitment conditions](npc-interactions.md) still apply.
+The [fee](../src/content/recruitment.json) is free from 10 affinity. Otherwise round the following sum to the nearest G with an 8 G minimum. The starting term is `15 + 0.15 × (sum of primary stats − 42) + 0.06 × (sum of physical and magical attacks and defenses − 80) + 8 × block fraction`. Add 1.5 per learned technique or spell, 1.2 per stealth level, 1 for trap training, 5% of worn value, 4% of sellable backpack value and 18% of personal gold. Use catalog prices. [Innate traits](trait-generation.md) adjust derived attacks and defenses. The fee also includes trait effects on resource caps, action speed, initial action, critical hits and survival. [Existing recruitment conditions](npc-interactions.md) still apply.
 
 Hiring spends the protagonist’s money. A companion keeps their property. Dismissal pays no refund and preserves the daily request limit. Selling, requesting, gifting and taking items change the actual inventories used in combat and theft. Agency reports keep their historical counts until refreshed.
 
@@ -77,24 +77,24 @@ Run `npm run audit:residents`. The [script](../scripts/resident-simulation.ts) v
 | Gold | 6 | 70.465 | 11 | 43 | 152 | 450 | 450 |
 | Worn value (G) | 42 | 71.512 | 42 | 59 | 120 | 193 | 330 |
 | Backpack value (G) | 0 | 28.627 | 0 | 24 | 58 | 123 | 228 |
-| Hiring fee (8,718 recruits, G) | 17 | 38.397 | 23 | 33 | 57 | 106 | 120 |
+| Hiring fee (8,718 recruits, G) | 16 | 38.589 | 23 | 34 | 57 | 106 | 121 |
 
 | Techniques + spells | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Residents | 2,008 | 5,950 | 4,375 | 1,641 | 340 | 35 | 1 |
 | Share | 13.99% | 41.46% | 30.49% | 11.44% | 2.37% | 0.24% | 0.01% |
 
-Of **14,350** residents, 2,724 had stealth training, 2,969 could disarm traps and 879 had empty backpacks. **397 (2.77%)** owned a rare or epic item. Of these, 211 wore one, 187 carried one, and one did both. Nine had an epic item. All 120 starting towns had at least one recruitable resident priced within the 120 G starting budget. Higher fees are possible outside this sample.
+Of **14,350** residents, 2,724 had stealth training, 2,969 could disarm traps and 879 had empty backpacks. **397 (2.77%)** owned a rare or epic item. Of these, 211 wore one, 187 carried one, and one did both. Nine had an epic item. All 120 starting towns had at least one recruitable resident priced within the 120 G starting budget. One recruit in the sample cost 121 G.
 
 Pearson correlation was **−0.00343** for aptitude versus wealth multiplier and **−0.00691** for aptitude versus gold. There were 56 poor residents with aptitude of at least 1.60 and 517 average-aptitude residents in the top two wealth bands. These figures describe starting conditions. Prices and personal property can change during play.
 
 <a name="zh-cn"></a>
 
-# 居民初始能力与财产 · v0.8.0
+# 居民初始能力与财产 · v0.11.0
 
 [English](#en) · **简体中文**
 
-同为游侠，擅长的本领和随身财物也会有差别。经典世界种子 `7` 中，阿兰懂得机关拆解，装备营地匕首，招募费为 46 G。换成种子 `42`，她的报价为 25 G。可以先在[酒馆](npc-interactions.md#zh-cn)查看属性与招募条件。
+同为游侠，擅长的本领和随身财物也会有差别。经典世界种子 `7` 中，阿兰懂得机关拆解，装备营地匕首，招募费为 47 G。换成种子 `42`，她的报价为 25 G。可以先在[酒馆](npc-interactions.md#zh-cn)查看属性与招募条件。
 
 ## 生成时机
 
@@ -123,7 +123,7 @@ Pearson correlation was **−0.00343** for aptitude versus wealth multiplier and
 | 富有 | 6% | 4.00–10.00 | 851 | 5.93% |
 | 巨富 | 1% | 10.00–25.00 | 145 | 1.01% |
 
-每项属性取 `出身基值 × 资质倍率 × 年龄系数 × 独立浮动`，四舍五入取整。每项浮动范围为 0.82–1.18，步长为 0.01。20–24 岁的力量与敏捷系数为 1.04，智力与精神为 0.97。25–39 岁均为 1。40 岁起分别为 0.96 和 1.05。开局居民年龄为 20–51 岁，补充居民为 20–34 岁。生成属性限制在 1–80 之间，并满足预设装备和法术的最低要求。低于衰老下限 5 的属性不会因过生日而上升。
+每项属性取 `出身基值 × 资质倍率 × 年龄系数 × 独立浮动`，四舍五入取整。每项浮动范围为 0.82–1.18，步长为 0.01。20–24 岁的力量与敏捷系数为 1.04，智力与精神为 0.97。25–39 岁均为 1。40 岁起分别为 0.96 和 1.05。开局居民年龄为 20–51 岁，补充居民为 20–34 岁。生成属性限制在 1–80 之间，并满足预设装备和法术的最低要求。从 v0.11.0 起，所有在世角色在 45 至 59 岁的每次生日扣除力量、敏捷、智力和精神各 1 点，满 60 岁起每次各扣 2 点。每项最低为 1，生命、法力和体力不超过调整后的上限。换代时保留已有装备和训练成果，读档时不追扣过往年份的属性。
 
 内容包可指定部分属性与槽位，例如 `"stats": {"INT": 21}, "equipment": {"mainHand": "staff"}`。加载时会拒绝错误槽位、唯一装备、双手冲突和不满足条件的固定属性。其余属性与槽位继续参与生成，出身与模板预设的法术始终保留。
 
@@ -150,7 +150,7 @@ Pearson correlation was **−0.00343** for aptitude versus wealth multiplier and
 
 ### 招募和所有权
 
-好感达到 10 即可免费邀请。其余情况按[费用表](../src/content/recruitment.json)计算，四舍五入，最低 8 G。基础部分为 `15 + 0.15 ×（四项主属性总和 − 42）+ 0.06 ×（攻击、防御、法强、法防之和 − 80）+ 8 × 格挡概率小数`。每项武技或法术加 1.5，每级潜行加 1.2，会机关拆解加 1。再加上穿戴价值的 5%、背包可售物品价值的 4% 和个人金币的 18%。物品按基础标价计价，其他[招募条件](npc-interactions.md#zh-cn)维持原有规则。
+好感达到 10 即可免费邀请。其余情况按[费用表](../src/content/recruitment.json)计算，四舍五入，最低 8 G。基础部分为 `15 + 0.15 ×（四项主属性总和 − 42）+ 0.06 ×（攻击、防御、法强、法防之和 − 80）+ 8 × 格挡概率小数`。每项武技或法术加 1.5，每级潜行加 1.2，会机关拆解加 1。再加上穿戴价值的 5%、背包可售物品价值的 4% 和个人金币的 18%。物品按基础标价计价。[先天特质](trait-generation.md#zh-cn)影响实际攻防，报价也考虑特质对资源上限、行动速度、初始行动值、暴击和幸存率的影响。其他[招募条件](npc-interactions.md#zh-cn)维持原有规则。
 
 主角支付招募费，队友保留个人财产。解除同行不退费，也不会重置当日请求记录。出售、请求、赠送与偷窃都作用于实际物品栏。战斗和偷窃读取当前数据，已购情报则保留查询当时的数量，直至再次查询。
 
@@ -167,13 +167,13 @@ Pearson correlation was **−0.00343** for aptitude versus wealth multiplier and
 | 个人金币 | 6 | 70.465 | 11 | 43 | 152 | 450 | 450 |
 | 穿戴价值（G） | 42 | 71.512 | 42 | 59 | 120 | 193 | 330 |
 | 背包价值（G） | 0 | 28.627 | 0 | 24 | 58 | 123 | 228 |
-| 招募费（8,718 人，G） | 17 | 38.397 | 23 | 33 | 57 | 106 | 120 |
+| 招募费（8,718 人，G） | 16 | 38.589 | 23 | 34 | 57 | 106 | 121 |
 
 | 武技与法术总数 | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 人数 | 2,008 | 5,950 | 4,375 | 1,641 | 340 | 35 | 1 |
 | 占比 | 13.99% | 41.46% | 30.49% | 11.44% | 2.37% | 0.24% | 0.01% |
 
-**14,350 人**中有 2,724 人学过潜行，2,969 人会机关拆解，879 人背包为空。**397 人（2.77%）**拥有稀有或史诗物品，其中 211 人穿在身上，187 人放在背包里，有 1 人两者兼有。9 人拥有史诗物品。120 个起始城镇中，每个都至少有一名招募报价不超过开局 120 G 的候选人。120 G 是本次样本的最高报价，实际招募费可超过此金额。
+**14,350 人**中有 2,724 人学过潜行，2,969 人会机关拆解，879 人背包为空。**397 人（2.77%）**拥有稀有或史诗物品，其中 211 人穿在身上，187 人放在背包里，有 1 人两者兼有。9 人拥有史诗物品。120 个起始城镇中，每个都至少有一名招募报价不超过开局 120 G 的候选人。样本最高报价为 121 G。
 
 资质与财富倍率的皮尔逊相关系数为 **−0.00343**，资质与实际金币的相关系数为 **−0.00691**。样本中有 56 人资质倍率至少为 1.60 且贫穷，另有 517 人资质普通但财富处于最高两档。以上统计只描述开局，后续训练和财产变动均会影响下一次报价。

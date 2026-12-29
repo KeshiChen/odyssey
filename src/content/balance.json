@@ -25,6 +25,7 @@
     "goldPerPersonDay": 2,
     "fatiguePerDay": 5,
     "fatigueIfPoor": 15,
+    "partyRiskLimit": 0.88,
     "encounterRiskBands": [0.21, 0.30, 0.39, 0.50]
   },
   "rest": {
@@ -86,6 +87,8 @@
   },
   "combat": {
     "tickMs": 100,
+    "criticalHpPercent": 15,
+    "bonusDropCap": 0.99,
     "fatigue": 8,
     "fatigueThreshold": 70,
     "fatigueSpeedFactor": 0.8,
@@ -239,6 +242,10 @@
     "minPriceFactor": 0.7,
     "maxPriceFactor": 1.5,
     "tradeSellRate": 0.72,
+    "shopDiscountLimit": 5,
+    "privateDiscountLimit": 10,
+    "tradeModifierLimit": 10,
+    "tradeExperienceMinimumGold": 10,
     "reputationDiscount": 0.1
   },
   "stories": {

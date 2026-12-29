@@ -1,4 +1,5 @@
 import { BALANCE, ITEMS, ORIGINS, REGIONS } from '../content/catalog'
+import { traitEffect, traitScale } from '../systems/traits'
 import { worldNode } from '../world/access'
 import type { Actor, Element, GameState, ID, NPC, Quest, Region, Stat } from './types'
 
@@ -83,9 +84,15 @@ export function log(state: GameState, type: string, text: string, subjectIds: ID
   return event
 }
 
-export function grantXP(state: GameState, amount: number) {
-  state.player.lifetimeXP += amount
-  state.player.potential += amount
+export function experienceReward(actor: Actor, amount: number) {
+  return traitScale(actor, 'xp', amount, amount > 0 ? 1 : 0)
+}
+
+export function grantXP(state: GameState, amount: number, actor: Actor = state.player) {
+  const reward = experienceReward(actor, amount)
+  actor.lifetimeXP += reward
+  actor.potential += reward
+  return reward
 }
 
 export function bagLoad(state: GameState) {
@@ -123,10 +130,15 @@ export function removeItem(state: GameState, id: ID, quantity = 1) {
   return true
 }
 
-export function changeAffinity(state: GameState, id: ID, delta: number, reason: string) {
+export function changeAffinity(state: GameState, id: ID, delta: number, reason: string, gift = false) {
   const npc = state.npcs[id]
   if (!npc) return
   const before = npc.affinity
+  if (delta > 0) {
+    const bonus = traitEffect(state.player, 'affinity') + (gift ? traitEffect(state.player, 'gift') : 0)
+    // A small conversation gain should still reflect a non-zero modifier.
+    if (bonus) delta = Math.max(1, delta + Math.sign(bonus) * Math.max(1, Math.round(delta * Math.abs(bonus) / 100)))
+  }
   npc.affinity = clamp(before + delta, -100, 100)
   const change = npc.affinity - before
   if (change) npc.memory.push(log(state, 'RelationshipChanged', `${npc.name}的好感 ${change > 0 ? '+' : '−'}${Math.abs(change)}（${reason}）。`, [id]).id)
@@ -140,6 +152,7 @@ export function changeAffinity(state: GameState, id: ID, delta: number, reason: 
 }
 
 export function initializeActorArsenal(actor: Actor) {
+  actor.traits ??= []
   actor.skills ??= []
   actor.stealthLevel ??= 0
   actor.sp ??= maxStamina(actor)
@@ -147,7 +160,7 @@ export function initializeActorArsenal(actor: Actor) {
 
 export function maxStamina(actor: Actor) {
   const { baseSP, strengthSP, agilitySP } = BALANCE.combat
-  return baseSP + strengthSP * actor.stats.STR + agilitySP * actor.stats.AGI
+  return traitScale(actor, 'maxSP', baseSP + strengthSP * actor.stats.STR + agilitySP * actor.stats.AGI, 1)
 }
 
 export function derived(actor: Actor) {
@@ -162,18 +175,19 @@ export function derived(actor: Actor) {
     resistances[element] = clamp(value, -.5, .75)
   }
   return {
-    maxHP: 35 + 4 * STR + 2 * AGI,
-    maxMP: 10 + 3 * INT + 2 * SPI,
+    maxHP: traitScale(actor, 'maxHP', 35 + 4 * STR + 2 * AGI, 1),
+    maxMP: traitScale(actor, 'maxMP', 10 + 3 * INT + 2 * SPI, 1),
     maxSP: maxStamina(actor),
-    attack: 2 * STR + sum('power'),
-    defense: STR + sum('defense'),
-    magicAttack: 2 * INT + SPI + sum('magicPower'),
-    magicDefense: SPI + Math.floor(INT / 2) + sum('magicDefense'),
+    attack: traitScale(actor, 'attack', 2 * STR + sum('power'), 1),
+    defense: traitScale(actor, 'defense', STR + sum('defense'), 1),
+    magicAttack: traitScale(actor, 'magicAttack', 2 * INT + SPI + sum('magicPower'), 1),
+    magicDefense: traitScale(actor, 'magicDefense', SPI + Math.floor(INT / 2) + sum('magicDefense'), 1),
     block: clamp(sum('block'), 0, .65),
     equipmentTags: [...new Set(gear.flatMap(item => item.tags ?? []))],
     resistances,
-    critChance: clamp(0.03 + SPI * 0.002, 0.03, 0.35),
-    atbPerSecond: (14 + 0.65 * AGI) * (actor.fatigue > BALANCE.combat.fatigueThreshold ? BALANCE.combat.fatigueSpeedFactor : 1),
+    critChance: clamp(0.03 + SPI * 0.002 + traitEffect(actor, 'crit') / 100, 0.03, 0.35),
+    atbPerSecond: (14 + 0.65 * AGI) * (1 + traitEffect(actor, 'atbSpeed') / 100) *
+      (actor.fatigue > BALANCE.combat.fatigueThreshold ? BALANCE.combat.fatigueSpeedFactor : 1),
   }
 }
 
@@ -191,19 +205,20 @@ export function trainQuote(actor: Actor, stat: Stat, specialist = false) {
   return {
     reason,
     gold: Math.ceil(base * training.goldMultiplier) * multiplier,
-    potential: Math.ceil(base * (ORIGINS[actor.origin].efficiency[stat] ?? 1)) * multiplier,
+    potential: traitScale(actor, 'training', Math.ceil(base * (ORIGINS[actor.origin].efficiency[stat] ?? 1)) * multiplier, 1),
     hours: specialist ? BALANCE.time.specialistTrain : BALANCE.time.train,
   }
 }
 
 export function trapTrainingQuote(state: GameState, actor: Actor) {
   const course = BALANCE.dungeon.trapTraining
+  const potential = traitScale(actor, 'training', course.potential, 1)
   const gold = actor.id === state.player.id ? state.gold : state.npcs[actor.id]?.gold ?? 0
   let reason: string | undefined
   if (actor.trapTraining) reason = '已习得机关拆解。'
   else if (!actor.alive || actor.hp <= 0 || actor.fatigue >= 100) reason = '队员需要休养。'
-  else if (gold < course.gold || actor.potential < course.potential) reason = '个人金币或潜能不足。'
-  return { ...course, reason }
+  else if (gold < course.gold || actor.potential < potential) reason = '个人金币或潜能不足。'
+  return { ...course, potential, reason }
 }
 
 export function deadlineConflicts(state: GameState, hours: number) {

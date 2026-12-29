@@ -1,3 +1,4 @@
+import { recordTraitEvent } from '../systems/trait-events'
 import { recordJourney } from '../systems/npc-routes'
 import { replaceVacancies } from '../systems/population'
 import { isRoadContact, resolveMeeting } from '../systems/road-encounters'
@@ -6,15 +7,17 @@ import { purchaseMarketIntel } from '../systems/market-intelligence'
 import { isSearchableItem, purchaseItemIntel } from '../systems/item-intelligence'
 import { actOnNpc, syncAssaultTarget } from '../systems/npc-interactions'
 import { observeNpc, purchaseNpcIntel } from '../systems/npc-intelligence'
+import { conversationLine } from '../systems/npc-dialogue'
 import { BALANCE, ENEMIES, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog'
-import { actCombat, fightGuards, setCombatAutoBattle, tickCombat } from '../systems/combat'
+import { actCombat, fightGuards, recordBattleExperience, setCombatAutoBattle, tickCombat } from '../systems/combat'
 import { disarmTrap, enterDungeon, interactDungeon, isDungeonBoss, moveDungeon, observeDungeon, resolveDungeonCombat } from '../systems/dungeon'
 import { dungeonEnemyProfile } from '../systems/dungeon-depth'
-import { addChild, inherit, newDynasty } from '../systems/dynasty'
+import { guideChild, spouseConversation } from '../systems/childhood'
+import { inherit, newDynasty } from '../systems/dynasty'
 import { abstractCrime, adjustAlignment, adjustReputation, canUseBlackMarket, changeWanted, clearWanted, payFine, wantedAt } from '../systems/law'
 import { houseCommand, initializeLifespans, loseCompanion, registerInteraction } from '../systems/life'
 import { buryFallenCompanion, carryFallenCompanion, recoverFallenEstate } from '../systems/party-estates'
-import { awardLoot, goldShareText, lootAwardText, shareGold } from '../systems/party-rewards'
+import { awardLoot, bonusLootChance, goldShareText, lootAwardText, shareGold } from '../systems/party-rewards'
 import { recruitmentCost } from '../systems/recruitment'
 import { countryAt, ensurePoliticalIdentities, initializePolitics, runFactionAction } from '../systems/politics'
 import { claimCaptureLoot, takeCaptureAssets } from '../systems/quest-capture'
@@ -30,6 +33,7 @@ import {
   actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, isSafeLocation, itemStock,
   log, npcIsLocal, party, random, removeItem, restCost, STATS, STAT_NAME, town, trapTrainingQuote,
 } from './shared'
+import { actOnMerchant, finishMerchantRaid } from '../systems/merchant-crime'
 import { executePrivateTrade } from '../systems/private-trade'
 import marketRules from '../content/commodity-market.json'
 import { dynamicMarkets, isCommodity, itemPrice, marketTraders, marketTransactionTax } from './economy'
@@ -37,7 +41,7 @@ import { endLife } from './ending'
 import { changeEquipment, fieldItemError, fieldItemGains, itemSlot } from './equipment'
 import { addPersonalItem, personalGold, personalItemError, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
 import { questGuests } from './quest-guests'
-import { skillLearningError } from './skill-learning'
+import { skillLearningError, skillPotential } from './skill-learning'
 import { advanceTime, refillMarkets } from './time'
 import { trainingPlan } from './training'
 import { stealthTrainingQuote } from '../systems/stealth'
@@ -59,7 +63,7 @@ export interface CreateOptions {
 function makeActor(id: ID, name: string, originId: ID, gender: string, appearance: string, age: number): Actor {
   const origin = ORIGINS[originId]
   const actor: Actor = {
-    id, name, origin: origin.id, gender, appearance, birthHour: -age * 8640, stats: { ...origin.stats },
+    id, name, origin: origin.id, traits: [], gender, appearance, birthHour: -age * 8640, stats: { ...origin.stats },
     hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, alive: true,
     equipment: { mainHand: origin.weapon, body: BALANCE.start.armor }, spells: [...origin.spells],
   }
@@ -159,8 +163,8 @@ function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_IT
   if (direction === 'buy' && state.settings.expandedArsenal === false && item.rarity) return '请先在设置中启用扩展战斗。'
   const stockId = market ?? state.location.nodeId
   const stock = state.marketState[stockId]
-  const price = itemPrice(state, itemId, direction, state.location.nodeId, market)
-  const tax = marketTransactionTax(state, itemId, direction, state.location.nodeId, market)
+  const price = itemPrice(state, itemId, direction, state.location.nodeId, market, trader)
+  const tax = marketTransactionTax(state, itemId, direction, state.location.nodeId, market, trader)
   const country = countryAt(state, state.location.nodeId)
   const commercial = !market && dynamicMarkets(state) && isCommodity(state, itemId)
   if (!stock || !Number.isSafeInteger(price) || price <= 0 || !Number.isSafeInteger(gold) ||
@@ -187,6 +191,7 @@ function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_IT
   }
   if (tax && country) country.treasury += tax
   if (!market) recordTownTrade(state, state.location.nodeId, price)
+  if (price >= BALANCE.economy.tradeExperienceMinimumGold) recordTraitEvent(state, trader, 'trade')
 }
 
 function equip(state: GameState, command: Extract<Command, { type: 'EQUIP_ITEM' | 'UNEQUIP_ITEM' }>) {
@@ -239,6 +244,8 @@ function train(state: GameState, { stat, actorId, specialist = false }: Extract<
     if (state.ending) break
     if (!actor.alive) continue
     actor.stats[stat]++
+    recordTraitEvent(state, actor, 'training')
+    if (stat === 'STR' || stat === 'AGI') recordTraitEvent(state, actor, 'physicalTraining')
     const course = specialist ? '专业训练' : '普通训练'
     log(state, 'StatTrained', `${actor.name}经过 ${durationText(hours)}${course}，${STAT_NAME[stat]}提升到 ${actor.stats[stat]}。`, [actor.id])
   }
@@ -255,6 +262,7 @@ function learnFieldSkill(state: GameState, type: 'LEARN_STEALTH' | 'LEARN_TRAP_D
   trainee.potential -= course.potential
   advanceTime(state, course.hours)
   if (state.ending || !trainee.alive) return
+  recordTraitEvent(state, trainee, 'training')
   if (type === 'LEARN_STEALTH') {
     trainee.stealthLevel = (trainee.stealthLevel ?? 0) + 1
     log(state, 'StealthTrained', `${trainee.name}的潜行提升至 ${trainee.stealthLevel} 级。`, [trainee.id])
@@ -281,7 +289,9 @@ function rest(state: GameState) {
     actor.mp = maxMP
     actor.sp = maxSP
     actor.fatigue = 0
+    delete actor.travelFatigueFraction
   }
+  for (const member of party(state)) recordTraitEvent(state, member, 'recovery')
   log(state, 'Rested', `在${town(state).name}休息了一天，队伍恢复如初。`)
 }
 
@@ -299,13 +309,18 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
   if (type === 'TALK' || type === 'GIFT') observeNpc(state, npcId)
   if (type === 'TALK') {
     if (npc.lastTalkDay === day) return '今天已经与这位旅人交谈过了。'
+    const expecting = Boolean(state.dynasty.pregnancy)
+    npc.lastDialogue = conversationLine(state, npc, day)
     npc.lastTalkDay = day
     advanceTime(state, BALANCE.time.talk)
     if (state.ending || !npc.alive) return
-    log(state, 'Talked', `${npc.name}说：「${npc.dialogue}」`, [npcId])
+    log(state, 'Talked', `${npc.name}说：「${npc.lastDialogue}」`, [npcId])
+    const before = npc.affinity
     changeAffinity(state, npcId, 2, '交谈')
+    if (npc.affinity > before) recordTraitEvent(state, state.player, 'social')
     registerInteraction(state, npcId, day)
     if (!roadside) onNpcInteraction(state, npcId)
+    if (!expecting && !state.ending) spouseConversation(state, npcId)
   } else if (type === 'GIFT') {
     if (npc.lastGiftDay === day) return '今天已经赠过礼了。'
     if (state.partyIds.includes(npc.id)) {
@@ -327,7 +342,9 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
     advanceTime(state, BALANCE.time.talk)
     if (state.ending || !npc.alive) return
     log(state, 'Gifted', `向${npc.name}赠送${item.name}。`, [npcId, item.id])
-    changeAffinity(state, npcId, npc.preferredItem === item.id ? 8 : 3, '收下礼物')
+    const before = npc.affinity
+    changeAffinity(state, npcId, npc.preferredItem === item.id ? 8 : 3, '收下礼物', true)
+    if (npc.affinity > before) recordTraitEvent(state, state.player, 'social')
     registerInteraction(state, npcId, day)
   } else {
     const error = roadside ? undefined : requireFacility(state, 'tavern')
@@ -362,15 +379,17 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
   }
 }
 
-function learn(state: GameState, skillId: ID, actorId?: ID) {
+function learn(state: GameState, skillId: ID, actorId?: ID, payment: 'gold' | 'potential' = 'gold') {
   const actor = actorById(state, actorId)
   const skill = SKILLS[skillId]
   if (!actor || !skill) return '需要选择队员与有效的技能。'
-  const error = skillLearningError(state, actor, skill)
+  const error = skillLearningError(state, actor, skill, payment)
   if (error) return error
-  setPersonalGold(state, actor.id, personalGold(state, actor.id) - skill.learnCost)
+  if (payment === 'potential') actor.potential -= skillPotential(actor, skill)
+  else setPersonalGold(state, actor.id, personalGold(state, actor.id) - skill.learnCost)
   const learned = skill.kind === 'spell' ? actor.spells : (actor.skills ??= [])
   learned.push(skill.id)
+  recordTraitEvent(state, actor, 'training')
   log(state, skill.kind === 'spell' ? 'SpellLearned' : 'SkillLearned', `${actor.name}学会了「${skill.name}」。`, [skill.id, actor.id])
 }
 
@@ -467,6 +486,7 @@ function finishBattle(state: GameState) {
     }
   }
   state.combat = undefined
+  recordBattleExperience(state, combat)
   advanceTime(state, BALANCE.time.battle)
   if (state.ending) return
   if (outcome === 'defeat') {
@@ -478,7 +498,8 @@ function finishBattle(state: GameState) {
     let earnedXP = 0
     const drops: string[] = []
     const depth = (source.type === 'dungeon' || source.type === 'quest') && state.location.kind === 'dungeon' ? state.location.floor : undefined
-    const defeated = enemies.filter(unit => unit.enemyId && unit.hp <= 0 && !unit.fled && !unit.summoned)
+    // Merchant security uses enemy combat profiles only. No monster drops, XP or hunt credit.
+    const defeated = source.type === 'merchantRaid' ? [] : enemies.filter(unit => unit.enemyId && unit.hp <= 0 && !unit.fled && !unit.summoned)
       .map(unit => dungeonEnemyProfile(ENEMIES[unit.enemyId!], depth))
     const bossProgress = source.type === 'dungeon' && isDungeonBoss(source.nodeId, source.entityId, state.seed, state.world)
       ? state.dungeonState[source.nodeId] : undefined
@@ -491,7 +512,7 @@ function finishBattle(state: GameState) {
       for (const drop of possibleDrops) {
         const item = ITEMS[drop.itemId]
         if (item.unique && state.relics?.[item.id]) continue
-        if (random(state) >= drop.chance) continue
+        if (random(state) >= bonusLootChance(state, drop.chance, rewardIds)) continue
         const quantity = drop.quantity ?? 1
         const { awards, unclaimed } = awardLoot(state, item.id, quantity, rewardIds)
         if (awards.length) drops.push(lootAwardText(item.id, awards))
@@ -506,12 +527,13 @@ function finishBattle(state: GameState) {
       }
     }
     const shares = shareGold(state, earnedGold, rewardIds)
-    grantXP(state, earnedXP)
+    const rewardXP = grantXP(state, earnedXP)
     const names = defeated.map(enemy => enemy.name).join('、')
     const victoryText = captured.length ? `制服了${captured.join('、')}。`
+      : source.type === 'merchantRaid' ? '商人一行放下了武器。'
       : source.type === 'assault' ? `击败了${state.npcs[source.npcId].name}。`
       : '敌人退去，队伍安全通过。'
-    log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${earnedXP} 潜能。${shares.length ? `分账 ${goldShareText(shares)}。` : ''}${drops.length ? `战利品 ${drops.join('、')}。` : ''}` : victoryText,
+    log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${rewardXP} 潜能。${shares.length ? `分账 ${goldShareText(shares)}。` : ''}${drops.length ? `战利品 ${drops.join('、')}。` : ''}` : victoryText,
       [...defeated.map(enemy => enemy.id), ...enemies.flatMap(unit => unit.npcId && unit.hp === 0 && !unit.fled ? [unit.npcId] : [])])
     if (names && bossProgress && source.type === 'dungeon') {
       log(state, 'BossDefeated', `在${worldNode(state, source.nodeId).name}击败首领${defeated.map(enemy => enemy.name).join('、')}。`, defeated.map(enemy => enemy.id))
@@ -520,8 +542,7 @@ function finishBattle(state: GameState) {
     for (const id of [...state.partyIds]) {
       const unit = allies.find(member => member.id === id)
       if (unit && unit.hp > 0) {
-        state.npcs[id].lifetimeXP += earnedXP
-        state.npcs[id].potential += earnedXP
+        grantXP(state, earnedXP, state.npcs[id])
       }
       changeAffinity(state, id, 3, '一同赢得战斗')
     }
@@ -539,12 +560,15 @@ function finishBattle(state: GameState) {
   } else if (outcome === 'negotiated') {
     log(state, 'BattleNegotiated', '双方同意停止战斗。')
   } else {
-    const fee = source.type === 'guard' || source.type === 'assault' ? 0 : Math.min(10, state.gold)
+    const fee = source.type === 'guard' || source.type === 'assault' || source.type === 'merchantRaid' ? 0 : Math.min(10, state.gold)
     state.gold -= fee
     log(state, 'BattleSurrendered', fee ? `队伍投降并交出 ${fee} G。` : '队伍投降，结束战斗。')
   }
 
   switch (source.type) {
+    case 'merchantRaid':
+      finishMerchantRaid(state, source, outcome, rewardIds)
+      break
     case 'roadRescue':
       finishIntervention(state, source.npcId, outcome === 'victory')
       break
@@ -614,6 +638,7 @@ function execute(state: GameState, command: Command): string | undefined {
   }
   if (type === 'COMBAT_TICK' || type === 'COMBAT_ACTION') return '当前没有战斗。'
   if (state.guard && !['PAY_FINE', 'RETREAT_TRAVEL', 'GUARD_DETENTION', 'GUARD_BATTLE'].includes(type)) return '请先处理卫兵的拦截。'
+  if (type === 'MERCHANT_ACTION') return actOnMerchant(state, command)
   if (type === 'PRIVATE_TRADE') return executePrivateTrade(state, command)
   if (type === 'ROAD_INTERVENTION') return intervene(state, command)
   const road = state.location.kind === 'travel'
@@ -623,7 +648,8 @@ function execute(state: GameState, command: Command): string | undefined {
   switch (type) {
     case 'FACTION_ACTION': return runFactionAction(state, command.factionId, command.action, advanceTime)
     case 'TOWN_RELIEF': return relieveTown(state, state.location.nodeId, command.mode, advanceTime)
-    case 'ADD_CHILD': return addChild(state, command.name, command.origin)
+    case 'NAME_CHILD':
+    case 'GUIDE_CHILD': return guideChild(state, command)
     case 'SUCCEED': return inherit(state, command.childId, advanceTime)
     case 'TRAVEL_TO': return startTravel(state, command.nodeId)
     case 'CONTINUE_TRAVEL': return continueTravel(state)
@@ -646,7 +672,7 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'QUERY_MARKET_INTEL': return purchaseMarketIntel(state, command.itemId)
     case 'QUERY_ITEM_INTEL': return purchaseItemIntel(state, command.itemId)
     case 'NPC_ACTION': return actOnNpc(state, command)
-    case 'QUERY_NPC_INTEL': return purchaseNpcIntel(state, command.category, command.npcId)
+    case 'QUERY_NPC_INTEL': return purchaseNpcIntel(state, command.category, command.npcId, command.name)
     case 'QUERY_INTEL': return queryIntel(state, command.questId)
     case 'QUEST_OBJECTIVE': return actQuestObjective(state, command.questId, advanceTime)
     case 'CLAIM_CAPTURE_LOOT': return claimCaptureLoot(state, state.quests[command.questId])
@@ -682,7 +708,7 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'CARRY_FALLEN': return carryFallenCompanion(state, command.npcId)
     case 'BURY_FALLEN': return buryFallenCompanion(state, command.npcId)
     case 'LEARN_SPELL': return SPELLS[command.spellId] ? learn(state, command.spellId) : '请选择有效的法术。'
-    case 'LEARN_SKILL': return learn(state, command.skillId, command.actorId)
+    case 'LEARN_SKILL': return learn(state, command.skillId, command.actorId, command.payment)
     case 'BUY_HOUSE':
     case 'REST_HOUSE':
     case 'DEPOSIT':
@@ -757,12 +783,12 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
   const events = state.history.slice(previous.history.length)
   const travelEnded = previous.travel && !state.travel
   const autosave = isSafeLocation(state) && (Boolean(travelEnded || previous.combat || previous.guard || state.ending) ||
-    command.type === 'NPC_ACTION' ||
+    command.type === 'NPC_ACTION' || (command.type === 'TALK' && command.npcId === state.partner?.npcId) ||
     (command.type === 'WAIT' && state.settings.dynamicWorld !== undefined) ||
     ['PRIVATE_TRADE', 'QUERY_MARKET_INTEL', 'BUY_ITEM', 'BUY_AND_EQUIP', 'SELL_ITEM', 'QUERY_NPC_INTEL', 'QUERY_ITEM_INTEL', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_STEALTH', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
       'CLAIM_BOUNTY', 'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN', 'FACTION_ACTION', 'TOWN_RELIEF',
-      'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
-    events.some(event => ['Arrived', 'BattleWon', 'BattleEscaped', 'BossLootRecovered', 'TownFinePaid',
+      'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'NAME_CHILD', 'GUIDE_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
+    events.some(event => ['ChildWelcomed', 'Pregnancy', 'Arrived', 'BattleWon', 'BattleEscaped', 'BossLootRecovered', 'TownFinePaid',
       'QuestGuestJoined', 'QuestGuestLeft', 'QuestHandoffReady'].includes(event.type)))
   return { ok: true, state, events, autosave }
 }

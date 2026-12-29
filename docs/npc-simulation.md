@@ -72,9 +72,11 @@ Each resident's travel history held at most 10 entries, and each run retained at
 NPC_SUCCESSION=1 node_modules/.bin/vite-node scripts/npc-simulation.ts
 ```
 
-This test uses a large Random World with simulation enabled, seed 42 and initial world chaos 50. The script sets up a home, a partner and the affinity and alignment levels needed for both partners to agree to have a child. It then runs the game commands to welcome a child, retire and pass the estate to the newborn. The timer covers only the final `dispatch` call for `SUCCEED`. Warfare and NPC activity continue at every midnight during the wait. Quest boards refresh together at the end.
+This test uses a large Random World with simulation enabled, seed 42 and initial world chaos 50. As of v0.11.0, the script sets up the household, recruits the spouse and uses the normal conversation command on successive days until pregnancy begins. It advances to the due hour, names each newborn, retires and selects the first child. The timer covers only the final `dispatch` call for `SUCCEED`. Warfare and NPC activity continue at every midnight during the wait. Quest boards refresh together at the end.
 
-One isolated run in the same environment advanced 6,480 days (18 years) in 10.418 seconds, using 11.525 seconds of process CPU time. At succession, 18 residents were still travelling. The script separately verified that the chosen child became the player character, the generation and war simulation date were correct, new quests appeared, the 3,066,690-byte save loaded successfully, and advancing the original and reloaded states by 7 days produced identical results. Saving, loading and those extra days were outside the timed interval. Long succession waits still run synchronously and may cause a pause on the player's device.
+In the original P4.2.1 benchmark, one isolated run advanced 6,480 days (18 years) in 10.418 seconds, using 11.525 seconds of process CPU time. At succession, 18 residents were still travelling. The script separately verified that the chosen child became the player character, the generation and war simulation date were correct, new quests appeared, the 3,066,690-byte save loaded successfully, and advancing the original and reloaded states by 7 days produced identical results. Saving, loading and those extra days were outside the timed interval. Long succession waits still run synchronously and may cause a pause on the player's device.
+
+A v0.11.0 run alongside regression tests took 43.794 seconds for the same 6,480-day wait (36.272 seconds of process CPU time). At succession 19 residents were travelling. The 3,249,494-byte save passed the same reload and seven-day continuity checks. Shared CPU load and changes to the world simulation since P4.2.1 limit comparisons between timings.
 
 ## Checks performed
 
@@ -155,9 +157,11 @@ node_modules/.bin/vite-node scripts/npc-simulation.ts
 NPC_SUCCESSION=1 node_modules/.bin/vite-node scripts/npc-simulation.ts
 ```
 
-使用大型动态随机世界、种子 42、混乱度 50。脚本预置住宅、伴侣和双方同意生育所需的好感与善恶值，再依次执行迎接子女、退休、由新生儿继承的游戏指令。只计最后一次 `dispatch` 执行 `SUCCEED` 的时间。等待期间每个午夜仍结算战争和居民行动，委托公告在等待结束后统一刷新。
+使用大型动态随机世界、种子 42、混乱度 50。从 v0.11.0 起，脚本预置家庭后邀请配偶同行，通过实际交谈指令逐日推进至怀孕，到达预产时刻后为新生儿逐一取名，再退休并选择首位子女继承。只计最后一次 `dispatch` 执行 `SUCCEED` 的时间。等待期间每个午夜仍结算战争和居民行动，委托公告在等待结束后统一刷新。
 
-在同一测试环境单独运行一次，跨越 6,480 天（18 年）耗时 10.418 秒，进程 CPU 时间 11.525 秒。继承时仍有 18 人在途。脚本另行验证已切换到指定子女、代数与战争日期正确、新委托出现、3,066,690 字节的存档可以载入，并且读档前后继续推进 7 天的结果一致。存读档和继续推进不计入继承耗时。长跨度继承仍为同步操作，实际设备上可能出现等待。
+原 P4.2.1 基准测试单独运行一次，跨越 6,480 天（18 年）耗时 10.418 秒，进程 CPU 时间 11.525 秒。继承时仍有 18 人在途。脚本另行验证已切换到指定子女、代数与战争日期正确、新委托出现、3,066,690 字节的存档可以载入，并且读档前后继续推进 7 天的结果一致。存读档和继续推进不计入继承耗时。长跨度继承仍为同步操作，实际设备上可能出现等待。
+
+v0.11.0 与回归测试并行运行时，等待同样的 6,480 天耗时 43.794 秒，进程 CPU 时间为 36.272 秒。继承时有 19 人在途中，3,249,494 字节的存档通过读档与后续七天的一致性检查。两次测量的机器负载和世界模拟内容有差异，耗时仅供参考。
 
 ## 检查范围
 

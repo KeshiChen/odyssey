@@ -109,7 +109,7 @@ describe('私人交易与旅途商贩界面', () => {
     expect(dialog(state, 'home_olia')).not.toContain('交易队员')
   })
 
-  it('临时商人展示求购限额和预算，默认进入出售，不显示居民、战斗或招募选项', () => {
+  it('临时商人展示求购限额和预算，默认进入出售，提供打劫和偷窃而不显示居民专属选项', () => {
     const result = dispatch(newGame({ name: '晨星', origin: 'warrior', worldMode: 'classic', seed: 21 }), { type: 'TRAVEL_TO', nodeId: 'oak' })
     if (!result.ok) throw Error(result.error)
     const state = result.state
@@ -120,8 +120,8 @@ describe('私人交易与旅途商贩界面', () => {
     const before = structuredClone(state)
     const html = atlas(state)
     for (const label of [merchant.name, merchant.description, `商人持有 ${merchant.gold} G`, ITEMS[itemId].name, `还收 ${remaining} 件`,
-      '>交易</button>', '查看商品', '继续旅行', 'data-meeting="true"']) expect(html).toContain(label)
-    for (const action of ['招募', '交谈', '偷窃', '袭击', '迎战']) expect(html).not.toContain(action)
+      '>交易</button>', '查看商品', '>打劫</button>', '>偷窃</button>', '继续旅行', 'data-meeting="true"']) expect(html).toContain(label)
+    for (const action of ['招募', '交谈', '暗杀', '袭击', '迎战']) expect(html).not.toContain(action)
     const preview = dialog(state, merchant.id)
     expect(preview).toContain('aria-pressed="true">出售')
     expect(preview).toContain(`×${remaining}`)

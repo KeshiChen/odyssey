@@ -5,6 +5,7 @@ import { itemSlot, statRequirementError } from '../src/core/equipment'
 import { derived, STATS } from '../src/core/shared'
 import { recruitmentCost } from '../src/systems/recruitment'
 import { residentFactors, residentProfession } from '../src/systems/resident-generation'
+import { TRAITS } from '../src/systems/traits'
 import { validateGameState } from '../src/persistence/validate'
 
 function histogram(entries: (string | number)[]) {
@@ -51,7 +52,12 @@ function sample(size: 'classic' | 'small' | 'standard' | 'large', seed: number) 
           return statRequirementError(npc, skill.requiredStats) || skill.requiredTags?.some(tag => !stats.equipmentTags.includes(tag)) ||
             skill.resourceCost > (skill.resourceType === 'sp' ? stats.maxSP : stats.maxMP)
         })) throw Error(`${size}/${seed}/${npc.id} 初始能力或财物异常`)
-    return { ...residentFactors(state, npc.id), size, profile: residentProfession(npc), stats: npc.stats,
+    const traits = npc.traits ?? []
+    const ids = traits.map(t => t.id)
+    if (traits.some(t => t.source !== 'innate' || t.hour !== 0 || !TRAITS[t.id]?.sources.includes('innate')) ||
+        new Set(ids).size !== ids.length) throw Error(`${size}/${seed}/${npc.id} 初始特质异常`)
+    const combat = stats.attack + stats.magicAttack + stats.defense + stats.magicDefense
+    return { traits: ids, combat, hp: stats.maxHP, mp: stats.maxMP, sp: stats.maxSP, ...residentFactors(state, npc.id), size, profile: residentProfession(npc), stats: npc.stats,
       learned: npc.spells.length + npc.skills!.length, stealth: !!npc.stealthLevel, traps: !!npc.trapTraining,
       gold: npc.gold, fee: npc.recruitable ? recruitmentCost(npc) : undefined,
       equipped: gear.reduce((value, id) => value + ITEMS[id].price, 0),
@@ -80,7 +86,27 @@ const report = {
   poorGeniuses: rows.filter(r => r.aptitude.multiplier >= 1.6 && r.wealth.tier === 'poor').length,
   averageRich: rows.filter(r => r.aptitude.tier === 'average' && ['rich', 'extreme'].includes(r.wealth.tier)).length,
 }
-console.log(JSON.stringify(report, null, 2))
+if (process.argv.includes('--traits')) {
+  function frequencies(group: typeof rows) {
+    const ids = group.flatMap(r => r.traits)
+    const kinds = ['positive', 'negative', 'mixed']
+    return {
+      residents: group.length, assignments: ids.length, counts: histogram(group.map(r => r.traits.length)),
+      kinds: histogram(ids.map(id => TRAITS[id].kind)),
+      holders: Object.fromEntries(kinds.map(kind => [kind, group.filter(r => r.traits.some(id => TRAITS[id].kind === kind)).length])),
+      individual: histogram(ids),
+    }
+  }
+  const conflicts = rows.filter(row => row.traits.some(id => TRAITS[id].conflicts.some(other => row.traits.includes(other)))).length
+  const byProfession = Object.fromEntries(Object.keys(report.profiles).map(key =>
+    [key, frequencies(rows.filter(row => row.profile === key))]))
+  console.log(JSON.stringify({
+    worlds, sizes: report.sizes, conflicts, ...frequencies(rows), byProfession, combat: distribution(rows.map(r => r.combat)),
+    hp: distribution(rows.map(r => r.hp)), mp: distribution(rows.map(r => r.mp)), sp: distribution(rows.map(r => r.sp)),
+    recruitable: hired.length, fees: report.fees, affordable,
+  }, null, 2))
+  if (conflicts) throw Error('居民初始特质冲突。')
+} else console.log(JSON.stringify(report, null, 2))
 if (rows.length < 10000 || !report.aptitude.legendary || !report.poorGeniuses || !report.averageRich ||
     Math.abs(report.aptitudeWealth) > .05 || report.rare / rows.length > .1 || !report.rareBag || !report.rareGear) {
   throw Error('居民样本未通过分布检查。')

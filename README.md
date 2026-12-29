@@ -21,12 +21,25 @@ npm ci
 npm run dev
 npm test
 npm run audit:residents
+npm run audit:traits
 npm run audit:markets
 npm run build
 npm run preview
 ```
 
 The development and preview servers both use port 3000. Stop the development server before starting the preview. The build produces `dist/index.html`, the web assets, and the standalone offline file.
+
+## P4.3.1 Character traits (v0.11.0)
+
+- Inspect **36 [traits](docs/character-traits.md)** in the tavern, party or family panel. Try Classic World, Warrior, seed 7 and inspect 托温. His attack is 58 with 天生神力.
+- Actions can trigger [15 personal events](docs/trait-events.md). Training, stealth, [combat](docs/combat-traits.md), [travel and prices](docs/travel-trade-traits.md) use the acting character's own modifiers. Ordinary skill lessons accept either gold or personal potential.
+- Established characters keep their possessions and stats. Missing traits start empty. New residents and children receive individual traits. See the [14,350-resident generation and performance audit](docs/trait-generation.md).
+
+## Family life and roadside encounters (v0.11.0)
+
+- [Raise children](docs/family.md). Talk to your spouse, name each newborn and choose a growth direction. You can change it at home once after each birthday until adulthood.
+- Invite a retired protagonist at the tavern. Companions retain their training, and all four attributes decline gradually from age 45. The party screen folds departed companions into a single row. Conversation varies with personality and circumstances.
+- [Search by full name](docs/information-agency.md#search-by-name) at an Information Agency, or select your predecessor's companions from the list. [Roadside merchants](docs/merchant-encounters.md#robbery-and-theft) now support robbery and theft.
 
 ## P4.2.5 Trading and settlement markets (v0.10.0)
 
@@ -127,9 +140,9 @@ Temples in White Oak Town, Ironridge City (铁岭城), Red Cedar Town, and Tideg
 
 ## Family and succession
 
-After buying a home, you can live with a consenting adult partner once you meet the relationship requirements. You can welcome children at your shared home. Children appear in their hometown when they reach adulthood. Vacant resident roles are filled at the start of the year.
+After buying a home, you can live with a consenting adult partner once you meet the relationship requirements. After 1–10 conversations, pregnancy lasts ten months. One or two children are born. Children appear in their hometown when they reach adulthood. Vacant resident roles are filled at the start of the year.
 
-When a life ends, choose an heir on the family screen. If the heir is underage, you can confirm a time advance to adulthood. The next generation keeps the world date, history, houses, and stored possessions. The heir receives half of the previous protagonist’s gold and starts with the stats and equipment of the chosen origin. Read earlier biographies in the family chronicle.
+When a life ends, choose an heir on the family screen. If the heir is underage, you can confirm a time advance to adulthood. The next generation keeps the world date, history, houses, and stored possessions. The heir keeps their own stats, training and belongings and receives half of the previous protagonist’s gold. A retired protagonist retains all carried and equipped items and the remaining gold. Read earlier biographies in the family chronicle.
 
 ## Save compatibility
 
@@ -170,12 +183,25 @@ npm ci
 npm run dev
 npm test
 npm run audit:residents
+npm run audit:traits
 npm run audit:markets
 npm run build
 npm run preview
 ```
 
 开发与预览使用 3000 端口。启动预览前，请先停止开发服务器。构建输出 `dist/index.html`、网页资源和离线单文件版。
+
+## P4.3.1 角色特质（v0.11.0）
+
+- 在酒馆、队伍或家庭面板查看 [36 项特质](docs/character-traits.md#zh-cn)。经典世界选战士、种子 7，到酒馆查看托温。「天生神力」让他的物攻达到 58。
+- 实际行动可触发 [15 项个人事件](docs/trait-events.md#zh-cn)。训练、潜行、[战斗](docs/combat-traits.md#zh-cn)、[旅行和交易](docs/travel-trade-traits.md#zh-cn)均按本人特质结算。普通武技和法术课程可以用金币或个人潜能支付。
+- 旧档保留已有角色的属性和身家，缺失的特质按空列表处理。新居民和新生儿会生成各自的特质。详见 [14,350 名居民的生成统计与性能对照](docs/trait-generation.md#zh-cn)。
+
+## 家庭成长与旅途互动（v0.11.0）
+
+- [培养子女](docs/family.md#zh-cn)。与配偶交谈后有机会收到怀孕喜讯。出生时为每个孩子取名、指定成长方向。成年前每次生日后可在住宅调整一次。
+- 可在酒馆邀请退隐的主角。队友保留训练成果，45 岁后四项属性逐年下降。队伍里的故去旅伴默认折叠，交谈也会随性格和处境变化。
+- [情报所](docs/information-agency.md#zh-cn)支持手动输入完整姓名，也可以直接从熟人名单选择上一代队友。[旅途商人](docs/merchant-encounters.md#zh-cn)新增打劫和偷窃。
 
 ## P4.2.5 居民交易、旅途商人与城镇市场（v0.10.0）
 
@@ -276,9 +302,9 @@ npm run preview
 
 ## 家族与继承
 
-在城镇置业后，可与满足感情条件并同意的成年伴侣共同生活。在同住住宅里可以共同迎接子女。孩子成年后会出现在家乡，居民职位也会在新年按空缺补充。
+在城镇置业后，可与满足感情条件并同意的成年伴侣共同生活。与伴侣交谈 1 至 10 次后怀孕，10 个月后自动迎来一位孩子或一对双胞胎。孩子成年后会出现在家乡，居民职位也会在新年按空缺补充。
 
-人生结束后，可主动从家族页面选择继承人。若继承人尚未成年，可确认推进到其成年。下一代保留世界日期、历史、家宅与储藏，继承上一代一半金币，以所选出身的属性和起始装备开始新生。前代传记可在家族纪事中回看。
+人生结束后，可主动从家族页面选择继承人。若继承人尚未成年，可确认推进到其成年。下一代保留世界日期、历史、家宅与储藏，继承上一代一半金币，保留自己的属性、训练和财物。退隐的主角带着其余金币、背包与装备回家。前代传记可在家族纪事中回看。
 
 ## 存档兼容
 

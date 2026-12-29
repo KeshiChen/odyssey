@@ -39,7 +39,7 @@ Resident prices use the current public market as a reference before shop reputat
 | Merchant by profession | 108% | 73% |
 | Other resident | 115% | 55% |
 
-Every 8 affinity points improve each side of the quote by one percentage point in your favor. Negative affinity reverses the adjustment. Profit-seeking residents widen each margin by six points. Non-merchants value favorite items, healing when injured and mana recovery when they know spells at 12 extra points in either direction. Your purchase rate stays within 96–145% and your sale rate within 38–88%. Purchases round up to at least 2 G and sales round down to at least 1 G per unit. Selling the same goods straight back costs gold.
+Every 8 affinity points improve each side of the quote by one percentage point in your favor. Negative affinity reverses the adjustment. Profit-seeking residents widen each margin by six points. Non-merchants value favorite items, healing when injured and mana recovery when they know spells at 12 extra points in either direction. Before [trading traits](travel-trade-traits.md), your purchase rate stays within 96–145% and your sale rate within 38–88%. Purchases round up to at least 2 G and sales round down to at least 1 G per unit. Selling the same goods straight back costs gold.
 
 The sale changes actual ownership. Recruitment, dismissal, a journey to trade, opening menus and saving or loading never refill a resident's bag. A subsequent theft uses the remaining goods. Meeting the resident refreshes character knowledge, while the item report keeps its original date and quantities until another paid search. The settlement economy works independently of these trips.
 
@@ -86,7 +86,7 @@ The sale changes actual ownership. Recruitment, dismissal, a journey to trade, o
 | 职业商人 | 108% | 73% |
 | 其他居民 | 115% | 55% |
 
-好感每增加 8 点，买入比例降低 1 个百分点，卖出比例提高 1 个百分点。负好感反向调整。逐利者会把买入比例调高 6 个百分点、卖出比例调低 6 个百分点。对非商人来说，心爱之物、受伤时的治疗物品及掌握法术后需要的法力恢复物品更有价值，买卖两种比例均提高 12 个百分点。最终买入比例为 96%～145%，卖出比例为 38%～88%。买入单价向上取整，最低 2 G。卖出单价向下取整，最低 1 G。原地买入再卖回会损失金币。
+好感每增加 8 点，买入比例降低 1 个百分点，卖出比例提高 1 个百分点。负好感反向调整。逐利者会把买入比例调高 6 个百分点、卖出比例调低 6 个百分点。对非商人来说，心爱之物、受伤时的治疗物品及掌握法术后需要的法力恢复物品更有价值，买卖两种比例均提高 12 个百分点。在应用[交易特质](travel-trade-traits.md#zh-cn)之前，买入比例为 96%～145%，卖出比例为 38%～88%。买入单价向上取整，最低 2 G。卖出单价向下取整，最低 1 G。原地买入再卖回会损失金币。
 
 成交后物品归属随之改变。招募、解散、经商旅行、打开界面和存读档都不会补满居民背包。之后的偷窃以实际剩余物品为准。当面接触会刷新人物行踪，已购的物品报告则保留查询时的日期和数量，直到再次付费查询。城镇经济可以独立运转。
 

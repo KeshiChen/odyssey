@@ -3,7 +3,9 @@ import { BALANCE, edgeBetween } from '../src/content/catalog'
 import { advanceTime, dispatch, newGame } from '../src/core/game'
 import { derived } from '../src/core/shared'
 import type { Command, GameState } from '../src/core/types'
-import { actorAge, housePrice, initializeLifespans, registerInteraction } from '../src/systems/life'
+import { CONTENT_VERSION, decodeSave, SCHEMA_VERSION } from '../src/persistence/save'
+import { advanceDescendants } from '../src/systems/dynasty'
+import { actorAge, housePrice, initializeLifespans, loseCompanion, registerInteraction } from '../src/systems/life'
 
 const DAY = BALANCE.time.hoursPerDay
 const YEAR = DAY * BALANCE.time.daysPerYear
@@ -40,24 +42,89 @@ describe('P1 寿命与人物日程', () => {
     }
   })
 
-  it('在 36 和 50 岁生日降低力量敏捷，到属性下限为止', () => {
-    const state = start()
-    state.worldHour = (36 - actorAge(state, state.player)) * YEAR - 1
-    state.player.hp = 40
-    advanceTime(state, 1)
-    expect(state.player.stats.STR).toBe(15)
-    expect(state.player.stats.AGI).toBe(10)
-    expect(state.player.hp).toBe(40)
+  it.each([[36, 0], [44, 0], [45, 1], [59, 1], [60, 2], [67, 2]])(
+    '年满 %i 岁时每项基础属性扣除 %i 点，资源上限同步且不治疗伤势', (age, amount) => {
+      const state = start()
+      const actor = state.player
+      actor.birthHour = DAY - age * YEAR
+      actor.stats = { STR: 16, AGI: 11, INT: 9, SPI: 2 }
+      actor.hp = 40
+      actor.mp = derived(actor).maxMP
+      actor.sp = derived(actor).maxSP
+      advanceTime(state, DAY - 1)
+      expect(actorAge(state, actor)).toBe(age - 1)
+      expect(actor.stats).toEqual({ STR: 16, AGI: 11, INT: 9, SPI: 2 })
+      advanceTime(state, 1)
+      expect(actor.stats).toEqual({ STR: 16 - amount, AGI: 11 - amount, INT: 9 - amount, SPI: Math.max(1, 2 - amount) })
+      expect(actor).toMatchObject({ hp: 40, mp: derived(actor).maxMP, sp: derived(actor).maxSP })
+      advanceTime(state, DAY)
+      expect(state.history.filter(event => event.type === 'Aged')).toHaveLength(amount ? 1 : 0)
+    },
+  )
 
-    state.worldHour = 32 * YEAR - 1
-    state.player.stats.STR = 8
-    state.player.stats.AGI = 6
-    state.player.hp = 80
+  it('非零时出生的同伴在生日时刻衰老，分段推进和存读档不重复扣除，死者保持原状', () => {
+    const state = start()
+    const companion = localCompanion(state)
+    state.partyIds.push(companion.id)
+    companion.status = 'party'
+    companion.birthHour = 8 - 60 * YEAR
+    companion.stats = { STR: 2, AGI: 1, INT: 4, SPI: 6 }
+    Object.assign(companion, { hp: 45, mp: 34, sp: 25 })
+    const gear = { ...companion.equipment }
+    const dead = state.npcs.oak_loran
+    dead.birthHour = companion.birthHour
+    loseCompanion(state, dead.id, '已故')
+    const original = structuredClone(dead)
+    const once = structuredClone(state)
+    advanceTime(once, 2 * DAY)
+    advanceTime(state, 7)
+    expect(companion.stats.STR).toBe(2)
     advanceTime(state, 1)
-    expect(state.player.stats.STR).toBe(6)
-    expect(state.player.stats.AGI).toBe(5)
-    expect(state.player.hp).toBe(derived(state.player).maxHP)
-    expect(state.history.filter(event => event.type === 'Aged')).toHaveLength(2)
+    const { maxHP, maxSP, maxMP } = derived(companion)
+    expect(companion).toMatchObject({
+      stats: { STR: 1, AGI: 1, INT: 2, SPI: 4 }, hp: maxHP, mp: maxMP, sp: maxSP, equipment: gear,
+    })
+    const save = decodeSave(JSON.stringify({ state, schemaVersion: SCHEMA_VERSION, contentVersion: CONTENT_VERSION,
+      savedAt: '2026-01-01T00:00:00Z' }))
+    if (!save.ok) throw Error(save.error)
+    const restored = save.value.state
+    advanceTime(restored, 2 * DAY - 8)
+    expect(restored.npcs[companion.id]).toEqual(once.npcs[companion.id])
+    expect(restored.npcs[dead.id]).toEqual(original)
+    const birthdays = (game: GameState) => game.history.filter(event => event.type === 'Aged').map(event => event.hour)
+    expect(birthdays(restored)).toEqual([8])
+    expect(birthdays(once)).toEqual(birthdays(restored))
+  })
+
+  it('主角在非零时的生日同样精确扣减一次，老存档不追扣往年属性', () => {
+    const state = start()
+    state.player.birthHour = 17 - 62 * YEAR
+    const before = state.player.stats.INT
+    advanceTime(state, DAY)
+    expect(state.player.stats.INT).toBe(before - 2)
+    expect(state.history.filter(event => event.type === 'Aged').map(event => event.hour)).toEqual([17])
+  })
+
+  it('子女接续旅程时保留原队友的训练成果和装备，之后按该队友的生日衰老', () => {
+    const state = start()
+    const companion = localCompanion(state)
+    state.worldHour = 18 * YEAR
+    state.houses.home = { purchasedHour: 0, storage: {} }
+    state.dynasty.children.push({ id: 'family-child-1', name: '清禾', origin: 'scholar', birthHour: 0,
+      parentId: state.dynasty.lineageId, coParentId: 'home_yin', homeNodeId: 'home' })
+    advanceDescendants(state)
+    state.partyIds.push(companion.id)
+    Object.assign(companion, {
+      status: 'party', birthHour: state.worldHour - 45 * YEAR + DAY, lifespanHour: state.worldHour + 20 * YEAR,
+      stats: { STR: 32, AGI: 40, INT: 21, SPI: 14 }, skills: ['quick_combo'], spells: ['spark'],
+      lifetimeXP: 244, potential: 4, trapTraining: true, stealthLevel: 3,
+    })
+    const next = apply(apply(state, { type: 'RETIRE' }), { type: 'SUCCEED', childId: 'family-child-1' })
+    const prior = next.npcs[companion.id]
+    expect(prior).toMatchObject({ status: 'alive', stats: companion.stats, equipment: companion.equipment,
+      skills: companion.skills, spells: companion.spells, lifetimeXP: 244, potential: 4, trapTraining: true, stealthLevel: 3 })
+    advanceTime(next, DAY)
+    expect(prior.stats).toEqual({ STR: 31, AGI: 39, INT: 20, SPI: 13 })
   })
 
   it('旅行中的 NPC 未到预计时间不变更节点，按路段抵达且执行确定', () => {

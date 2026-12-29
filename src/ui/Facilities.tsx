@@ -1,8 +1,9 @@
+import { Traits } from './Traits';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUpRight, MapPin } from 'lucide-react';
 import { worldNode, worldNodes } from '../world/access'
 import type { Actor, Dispatch, Facility, GameState, ID, NPC, PropertyAsset, Quest, SkillDef, Slot, Stat } from '../core/types';
-import { activeQuest, dateText, deadlineConflicts, derived, durationText as duration, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
+import { activeQuest, experienceReward, dateText, deadlineConflicts, derived, durationText as duration, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
 import { postwarDays } from '../content/commodity-market.json';
 import eventTemplates from '../content/world-events.json';
 import { activeWorldEvents } from '../systems/world-events';
@@ -12,12 +13,12 @@ import { EQUIPMENT_SLOTS as SLOT_NAMES, equipmentError, fieldItemError, itemSlot
 import { canHelpStranger } from '../core/game';
 import { personalBagLoad, personalGold, personalInventory, personalItemError, propertyTransferQuote } from '../core/party-property';
 import { questGuests } from '../core/quest-guests';
-import { skillLearningError, teachableSkills } from '../core/skill-learning';
+import { skillLearningError, skillPotential, teachableSkills } from '../core/skill-learning';
 import { preferredTrainingStat, trainingPlan } from '../core/training';
 import { BALANCE, ITEMS, ORIGINS, SKILLS } from '../content/catalog';
 import { canUseBlackMarket, crimeCooldown, fineCost, wantedAt } from '../systems/law';
 import { actorIdentity, countryAt } from '../systems/politics';
-import { LIFE_RULES } from '../systems/life';
+import { actorAge, LIFE_RULES } from '../systems/life';
 import { isSearchableItem } from '../systems/item-intelligence';
 import { fallenCompanionEstates } from '../systems/party-estates';
 import { rewardParticipants } from '../systems/party-rewards';
@@ -260,7 +261,7 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
         <span>{riskText}</span>
         {quest.chainStep && <span>连续委托 · 第 {quest.chainStep} 段</span>}
         <span className="facility-gold">{quest.rewardGold} G</span>
-        <span>{quest.rewardXP} XP</span>
+        <span>{experienceReward(state.player, quest.rewardXP)} XP</span>
         {quest.reimbursement > 0 && <span>补偿 {quest.reimbursement} G</span>}
       </div>
       {isActive && quest.deadlineHour !== undefined && (
@@ -373,6 +374,8 @@ function ActorVitals({ actor, attributes, arsenal }: { actor: Actor; attributes:
       <div><dt>防御</dt><dd>{attributes.defense}</dd></div>
       <div><dt>法强</dt><dd>{attributes.magicAttack}</dd></div>
       <div><dt>法防</dt><dd>{attributes.magicDefense}</dd></div>
+      <div><dt>暴击率</dt><dd>{+(attributes.critChance * 100).toFixed(1)}%</dd></div>
+      <div><dt>行动值/秒</dt><dd>{attributes.atbPerSecond.toFixed(2)}</dd></div>
       {arsenal && <div><dt>格挡率</dt><dd>{Math.round(attributes.block * 100)}%</dd></div>}
     </dl>
   </>;
@@ -389,6 +392,7 @@ export function RecruitPreview({ npc, fee = recruitmentCost(npc), reason, inspec
   return <details className="npc-inspect">
     <summary>{inspectOnly ? '查看详情' : npc.status === 'travel' ? '查看详情与招募条件' : '查看属性与招募条件'}</summary>
     <div className="facility-stack">
+      <Traits actor={npc} />
       <ActorVitals actor={npc} attributes={derived(npc)} arsenal />
       <p className="facility-meta">武技 · {skillNames(npc.skills ?? [])}</p>
       <p className="facility-meta">法术 · {skillNames(npc.spells)}</p>
@@ -427,12 +431,13 @@ export function Persona({ npc, state, send, confirm, allowRecruit, allowGift, jo
         <h3><CurrentName state={state} actor={npc} /></h3>
         <span className="facility-badge">好感 {npc.affinity}</span>
       </div>
-      <p className="facility-meta">性别 {npc.gender} · {npc.role} · {npc.personality.join(' / ')}</p>
+      <p className="facility-meta">性别 {npc.gender} · {npc.role} · {actorAge(state, npc)} 岁 · {npc.personality.join(' / ')}</p>
       {citizenship && culture && <p className="facility-meta">{culture.name} · {citizenship.name}公民</p>}
       {journey}
+      {!journey && !showRecruit && !readOnly && <Traits actor={npc} />}
       {(journey || showRecruit) && <RecruitPreview npc={npc} fee={recruitPrice} reason={recruitReason} inspectOnly={!showRecruit} />}
       {!readOnly && <>
-        {npc.lastTalkDay === day && npc.dialogue && <p className="facility-copy">「{npc.dialogue}」</p>}
+        {npc.lastTalkDay === day && <p className="facility-copy">「{npc.lastDialogue ?? npc.dialogue}」</p>}
         <div className="facility-actions">
           <Action
             tone="quiet"
@@ -670,7 +675,7 @@ function Market({ state, send, confirm, illicit = false }: Pick<PanelProps, 'sta
       {shown.length > 0 && (
         <div className="facility-card facility-item-list">
           {shown.map(({ item, count }) => {
-            const quote = localQuote(state, item.id, nodeId, illicit ? 'blackmarket' : undefined);
+            const quote = localQuote(state, item.id, nodeId, illicit ? 'blackmarket' : undefined, trader);
             const price = quote[mode];
             const held = inventory[item.id] ?? 0;
             const reachedLimit = item.stackLimit !== undefined && held >= item.stackLimit;
@@ -782,6 +787,10 @@ function SkillLessons({ state, send, onLocate, actor, kind }: Pick<PanelProps, '
             <Action tone="primary" reason={reason} onClick={() => send({ type: 'LEARN_SKILL', skillId: skill.id, actorId: actor.id })}>
               学习 · {skill.learnCost} G
             </Action>
+            {skill.learnCost > 0 && <Action reason={skillLearningError(state, actor, skill, 'potential')}
+              onClick={() => send({ type: 'LEARN_SKILL', skillId: skill.id, actorId: actor.id, payment: 'potential' })}>
+              或用 {skillPotential(actor, skill)} 潜能学习
+            </Action>}
           </div>}
         </article>;
       })}
@@ -1121,7 +1130,8 @@ function ActorSheet({ actor, state, send, temporary }: Pick<PanelProps, 'state' 
           <h3 className="facility-hero-name"><CurrentName state={state} actor={actor} /></h3>
           <span className="facility-badge">{temporary ? '临时同行' : ORIGINS[actor.origin].name}</span>
         </div>
-        <p className="facility-meta">性别 {actor.gender} · {state.npcs[actor.id]?.role ?? ORIGINS[actor.origin].name} · 潜行 {actor.stealthLevel ?? 0} 级</p>
+        <p className="facility-meta">性别 {actor.gender} · {state.npcs[actor.id]?.role ?? ORIGINS[actor.origin].name} · {actorAge(state, actor)} 岁 · 潜行 {actor.stealthLevel ?? 0} 级</p>
+        <Traits actor={actor} />
         <ActorVitals actor={actor} attributes={attributes} arsenal={arsenal} />
         {resistance && <p className="facility-meta">{resistance}</p>}
         {identity && state.politics && <p className="facility-meta">
@@ -1253,11 +1263,17 @@ function estateConsequences(moral: number, affinity: number) {
 }
 
 function FallenCompanions({ state, send, confirm }: Pick<PanelProps, 'state' | 'send' | 'confirm'>) {
+  const [expanded, setExpanded] = useState(false);
   const estates = fallenCompanionEstates(state);
   if (estates.length === 0) return null;
+  const unburied = estates.filter(estate => !estate.buried).length;
   return <section className="facility-stack" aria-label="故去的旅伴">
-    <h3 className="facility-section-title">故去的旅伴</h3>
-    <div className="facility-grid">
+    <button type="button" className="facility-button facility-card-head" aria-expanded={expanded}
+      onClick={() => setExpanded(open => !open)}>
+      <span>故去的旅伴 · {estates.length} 人{unburied > 0 && `（待安葬 ${unburied} 人）`}</span>
+      <span>{expanded ? '收起' : '展开'}</span>
+    </button>
+    {expanded && <div className="facility-grid">
       {estates.map(estate => {
         const hasAssets = estate.gold > 0 || estate.assets.length > 0;
         const recoveryWarning = estateConsequences(estate.recoveryMoralCost, estate.recoveryAffinityCost);
@@ -1293,7 +1309,7 @@ function FallenCompanions({ state, send, confirm }: Pick<PanelProps, 'state' | '
           </div>
         </article>;
       })}
-    </div>
+    </div>}
   </section>;
 }
 

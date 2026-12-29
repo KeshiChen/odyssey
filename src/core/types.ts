@@ -60,7 +60,19 @@ export interface Origin {
   efficiency: Partial<Record<Stat, number>>; description: string
 }
 export interface Spell { id: ID; name: string; mp: number; power: number; flat: number; cost: number; stat: Stat; minimum: number; healing?: boolean; ward?: boolean; description: string }
-export interface Actor {
+export type TraitSource = 'innate' | 'experience' | 'event' | 'special' | 'character_creation' | 'inheritance'
+export interface OwnedTrait { id: ID; source: TraitSource; hour: number; eventId?: ID }
+export type TraitTrigger = 'victory' | 'criticalVictory' | 'severe' | 'trade' | 'theft' | 'assassination' |
+  'journey' | 'danger' | 'training' | 'physicalTraining' | 'social' | 'recovery'
+export interface TraitProgress {
+  counters: Partial<Record<TraitTrigger, number>>
+  lastHours: Partial<Record<TraitTrigger, number>>
+  milestones: Record<ID, number>
+}
+export interface TraitBearer { traits?: OwnedTrait[] }
+export interface Actor extends TraitBearer {
+  traitProgress?: TraitProgress
+  travelCostFraction?: number; travelFatigueFraction?: number
   id: ID; name: string; birthHour: number; origin: ID; gender: string; appearance: string
   stats: Stats; hp: number; mp: number; fatigue: number; lifetimeXP: number; potential: number
   equipment: Partial<Record<Slot, ID>>; spells: ID[]; alive: boolean
@@ -72,7 +84,7 @@ export interface NpcJourneyEvent {
   outcome?: 'avoided' | 'escaped' | 'victory' | 'injured' | 'robbed' | 'delayed' | 'killed'
   hour: number; nodeId: ID; destinationId: ID; purpose: TravelPurpose; departureHour: number
 }
-export type IntelCategory = 'known' | 'quest'
+export type IntelCategory = 'known' | 'quest' | 'name'
 export interface IntelPin {
   npcId: ID; name: string; hour: number; wanted?: boolean
   nodeId?: ID; nextNodeId?: ID
@@ -102,7 +114,7 @@ export interface NpcActivity {
 export interface NPC extends Actor {
   homeNodeId: ID; personality: Personality[]; alignment: number; affinity: number; gold: number
   role: string; status: 'alive' | 'party' | 'travel' | 'dead'; recruitable: boolean; nodeId: ID
-  preferredItem: ID; dialogue: string; lastTalkDay?: number; lastGiftDay?: number
+  preferredItem: ID; dialogue: string; lastDialogue?: string; lastTalkDay?: number; lastGiftDay?: number
   memory: ID[]; relationships: Record<ID, number>
   activity?: NpcActivity
   travelHistory?: NpcJourneyEvent[]
@@ -115,6 +127,7 @@ export interface NPC extends Actor {
   lastPropertyRequestDay?: number
 }
 export interface NpcTemplate {
+  innateTraits?: ID[]
   id: ID; name: string; gender: string; homeNodeId: ID; origin: ID; role: string; recruitable: boolean
   personality: Personality[]; alignment: number; preferredItem: ID; dialogue: string; spells?: ID[]
   stats?: Partial<Stats>; equipment?: Actor['equipment']
@@ -156,6 +169,7 @@ export interface RoadMerchant {
   buyRate: number; sellRate: number
   accepts: Item['type'][]
   request?: { itemId: ID; remaining: number }
+  summary?: string
 }
 export interface Travel {
   merchant?: RoadMerchant
@@ -179,7 +193,8 @@ export interface DungeonProgress {
 }
 export type NpcAction = 'assault' | 'assassinate' | 'theft'
 export interface AssaultSource { type: 'assault'; npcId: ID; wanted: boolean; trigger: NpcAction; road?: { from: ID; to: ID; jurisdictionId: ID } }
-export type BattleSource = AssaultSource | { type: 'roadRescue'; npcId: ID } | { type: 'travel' } | { type: 'escort'; questId: ID } |
+export interface MerchantRaid { type: 'merchantRaid'; merchantId: ID; trigger: 'rob' | 'theft' }
+export type BattleSource = AssaultSource | MerchantRaid | { type: 'roadRescue'; npcId: ID } | { type: 'travel' } | { type: 'escort'; questId: ID } |
   { type: 'quest'; questId: ID } | { type: 'guard' } | { type: 'story'; storyId: ID } |
   { type: 'dungeon'; nodeId: ID; entityId: ID; from: { x: number; y: number }; questId?: ID }
 export type BattleOutcome = 'victory' | 'defeat' | 'escape' | 'negotiated' | 'surrender'
@@ -188,6 +203,7 @@ export interface Unit {
   id: ID; name: string; enemyId?: ID; npcId?: ID; questGuest?: boolean; hp: number; mp: number; maxHP: number; maxMP: number
   attack: number; defense: number; magicAttack: number; magicDefense: number; critChance: number; atbPerSecond: number
   agi: number; atb: number; guarding: boolean; spells: ID[]
+  survivalChance?: number; tookDamage?: boolean; acted?: boolean
   wardHits?: number; sp?: number; maxSP?: number; block?: number; equipmentTags?: string[]
   skills?: ID[]; cooldowns?: Record<ID, number>; statuses?: ActiveStatus[]
   resistances?: Partial<Record<Element, number>>; immunities?: (StatusId | Element)[]
@@ -199,12 +215,20 @@ export interface Combat {
 }
 export interface HistoryEvent { id: ID; hour: number; type: string; subjectIds: ID[]; locationId: ID; text: string; reputation?: number[]; battleSource?: AssaultSource; onRoad?: boolean; fineGold?: number; bountyGold?: number }
 export interface House { purchasedHour: number; storage: Record<ID, number> }
-export interface Partner { npcId: ID; sinceHour: number; nodeId: ID; lastContactDay: number; neglectedAtDay?: number }
+export interface Partner { familyTalks?: number; npcId: ID; sinceHour: number; nodeId: ID; lastContactDay: number; neglectedAtDay?: number }
 export interface FallenCompanion { place: Location; carried?: boolean; buriedAt?: ID }
 export type StoryEndingType = 'ennobled' | 'underworld' | 'guardian' | 'spirit_destroyed'
 export type EndingType = 'retirement' | 'death' | 'old_age' | StoryEndingType
 export interface LifeEnding { type: EndingType; hour: number; reason: string; title: string }
+export interface Upbringing extends TraitBearer {
+  gender: '男' | '女'; stats: Stats; skills: ID[]; spells: ID[]; stealthLevel: number; trapTraining: boolean
+  months: number; focus?: Stat; lastGuidedAge?: number; needsName?: boolean
+}
+export interface Pregnancy {
+  parentId: ID; coParentId: ID; homeNodeId: ID; conceivedHour: number; dueHour: number
+}
 export interface Descendant {
+  upbringing?: Upbringing
   id: ID; name: string; origin: ID; birthHour: number; parentId: ID; coParentId: ID; homeNodeId: ID
 }
 export interface DynastyArchive {
@@ -215,7 +239,7 @@ export interface DynastyArchive {
 }
 export interface Dynasty {
   generation: number; lineageId: ID; startedHour: number; historyStart: number
-  children: Descendant[]; archives: DynastyArchive[]
+  children: Descendant[]; archives: DynastyArchive[]; pregnancy?: Pregnancy
 }
 export interface MarketReport {
   hour: number; itemId: ID
@@ -252,16 +276,18 @@ export interface GameState {
 export type Command =
   | { type: 'PRIVATE_TRADE'; partnerId: ID; actorId: ID; itemId: ID; side: 'buy' | 'sell'; quantity: number; unitPrice: number; equip?: boolean }
   | { type: 'ROAD_INTERVENTION'; npcId: ID; action: 'assist' | 'observe' | 'leave' }
+  | { type: 'MERCHANT_ACTION'; merchantId: ID; action: MerchantRaid['trigger']; itemId?: ID }
   | { type: 'NPC_ACTION'; npcId: ID; action: NpcAction; itemId?: ID }
   | { type: 'CLAIM_BOUNTY'; bountyId: ID }
   | { type: 'QUERY_ITEM_INTEL'; itemId: ID }
   | { type: 'QUERY_MARKET_INTEL'; itemId: ID }
-  | { type: 'QUERY_NPC_INTEL'; category: IntelCategory; npcId: ID }
+  | { type: 'QUERY_NPC_INTEL'; category: IntelCategory; npcId: ID; name?: string }
   | { type: 'TRAVEL_TO'; nodeId: ID }
   | { type: 'PAY_TOWN_FINE'; townId: ID; amount: number }
   | { type: 'FACTION_ACTION'; factionId: ID; action: 'join' | 'leave' | 'work' | 'learn' }
   | { type: 'TOWN_RELIEF'; mode: 'gold' | 'grain' | 'patrol' | 'agitation' }
-  | { type: 'ADD_CHILD'; name: string; origin: ID }
+  | { type: 'NAME_CHILD'; childId: ID; name: string; focus?: Stat }
+  | { type: 'GUIDE_CHILD'; childId: ID; focus?: Stat }
   | { type: 'SUCCEED'; childId: ID }
   | { type: 'CONTINUE_TRAVEL' | 'RETREAT_TRAVEL' | 'ENTER_DUNGEON' | 'INTERACT' | 'REST' | 'PAY_FINE' | 'ABSTRACT_CRIME' | 'AID' | 'RETIRE' | 'COMBAT_TICK' | 'PEACE_TRAVEL' | 'DECLINE_EVENT' }
   | { type: 'GUARD_DETENTION' | 'GUARD_BATTLE' | 'BUY_HOUSE' | 'REST_HOUSE' | 'SEPARATE' | 'DIVINE' | 'LIFE_RUMOR' | 'HELP_STRANGER' | 'ENABLE_ARSENAL' }
@@ -285,7 +311,7 @@ export type Command =
   | { type: 'SET_AUTO_BATTLE'; npcId: ID; enabled: boolean }
   | { type: 'STORY_CHOICE'; id: ID; choice: ID }
   | { type: 'LEARN_SPELL'; spellId: ID }
-  | { type: 'LEARN_SKILL'; skillId: ID; actorId?: ID }
+  | { type: 'LEARN_SKILL'; skillId: ID; actorId?: ID; payment?: 'gold' | 'potential' }
   | { type: 'WAIT'; days: number }
   | { type: 'MOVE_DUNGEON'; dx: number; dy: number }
   | ({ type: 'COMBAT_ACTION' } & CombatAction)

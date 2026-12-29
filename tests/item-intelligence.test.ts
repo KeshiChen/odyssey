@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import { withLegacyChild } from './legacy-child'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Atlas } from '../src/ui/Atlas'
@@ -286,7 +287,7 @@ describe('情报所 · 物品持有人', () => {
     state.alignment = partner.alignment
     state.houses.oak = { purchasedHour: 0, storage: {} }
     state.partner = { npcId: partner.id, nodeId: 'oak', sinceHour: 0, lastContactDay: 0 }
-    state = play(state, { type: 'ADD_CHILD', name: '新月', origin: 'scholar' })
+    state = withLegacyChild(state, '新月', 'scholar')
     const heir = state.dynasty.children[0]
     state.worldHour = adulthoodHour(heir)
     state = play(state, { type: 'RETIRE' })

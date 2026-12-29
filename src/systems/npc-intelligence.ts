@@ -49,7 +49,7 @@ export function knownNpcIds(state: GameState): ID[] {
   return [...known].filter(id => Object.hasOwn(state.npcs, id)).sort()
 }
 
-function questReferences(state: GameState) {
+function questReferences(state: GameState, concealed?: Set<ID>) {
   const titles = new Map<ID, Set<string>>()
   function include(id: ID, title: string) {
     if (!Object.hasOwn(state.npcs, id)) return
@@ -61,16 +61,26 @@ function questReferences(state: GameState) {
     include(quest.issuerId, quest.title)
     // Only the current contract's named parties. A monster/relic objective does
     // not identify a contact unless the existing clue has explicitly named one.
-    if (quest.targetNpcId && (quest.intel || !['hunt', 'retrieve'].includes(quest.templateId))) {
-      include(quest.targetNpcId, quest.title)
-    }
+    if (!quest.targetNpcId) continue
+    if (quest.intel || !['hunt', 'retrieve'].includes(quest.templateId)) include(quest.targetNpcId, quest.title)
+    else concealed?.add(quest.targetNpcId)
   }
   return titles
 }
 
-export function intelOptions(state: GameState, category: IntelCategory): { npcId: ID; label: string }[] {
+function matchingNames(state: GameState, input?: string) {
+  if (typeof input !== 'string' || !input.trim()) return []
+  const name = input.trim()
+  const concealed = new Set<ID>()
+  const named = questReferences(state, concealed)
+  return Object.values(state.npcs).filter(npc => npc.name === name &&
+    (!concealed.has(npc.id) || named.has(npc.id) || knownNpcIds(state).includes(npc.id))).map(npc => npc.id)
+}
+
+export function intelOptions(state: GameState, category: IntelCategory, name?: string): { npcId: ID; label: string }[] {
   const titles = category === 'quest' ? questReferences(state) : undefined
-  const ids = titles ? [...titles.keys()] : category === 'known' ? knownNpcIds(state) : []
+  const ids = titles ? [...titles.keys()] : category === 'known' ? knownNpcIds(state) :
+    category === 'name' ? matchingNames(state, name) : []
   const counts = new Map<string, number>()
   const options = ids.sort().map(npcId => {
     const npc = state.npcs[npcId]
@@ -183,10 +193,10 @@ export function agencyUnavailable(state: GameState): string | undefined {
   return facilityUnavailable(state, nodeId, 'info')
 }
 
-export function purchaseNpcIntel(state: GameState, category: IntelCategory, npcId: ID): string | undefined {
+export function purchaseNpcIntel(state: GameState, category: IntelCategory, npcId: ID, name?: string): string | undefined {
   const closed = agencyUnavailable(state)
   if (closed) return closed
-  if (!Object.hasOwn(state.npcs, npcId) || !intelOptions(state, category).some(option => option.npcId === npcId)) {
+  if (!Object.hasOwn(state.npcs, npcId) || !intelOptions(state, category, name).some(option => option.npcId === npcId)) {
     return '请选择有效的查询对象。'
   }
   if (state.gold < INTEL_FEE) return `查询行踪需要 ${INTEL_FEE} G。`

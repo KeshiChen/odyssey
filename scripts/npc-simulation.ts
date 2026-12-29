@@ -229,7 +229,7 @@ function soak(i: number) {
 }
 
 function succession() {
-  const state = start(3)
+  let state = start(3)
   // Arrange only the household prerequisites. Exercise the actual inheritance command.
   const home = state.location.nodeId
   const partner = Object.values(state.npcs).find(npc => npc.nodeId === home && npc.recruitable)!
@@ -237,9 +237,26 @@ function succession() {
   state.alignment = partner.alignment
   state.houses[home] = { purchasedHour: 0, storage: {} }
   state.partner = { npcId: partner.id, nodeId: home, sinceHour: 0, lastContactDay: 0 }
-  const birth = dispatch(state, { type: 'ADD_CHILD', name: '初晴', origin: 'mage' })
-  if (!birth.ok) throw new Error(birth.error)
-  const retire = dispatch(birth.state, { type: 'RETIRE' })
+  const invite = dispatch(state, { type: 'RECRUIT', npcId: partner.id })
+  if (!invite.ok) throw new Error(invite.error)
+  state = invite.state
+  for (let i = 0; i < 10 && !state.dynasty.pregnancy; i++) {
+    if (i) advanceTime(state, day)
+    const talk = dispatch(state, { type: 'TALK', npcId: partner.id })
+    if (!talk.ok) throw new Error(talk.error)
+    state = talk.state
+  }
+  const pregnancy = state.dynasty.pregnancy
+  assert.ok(pregnancy)
+  advanceTime(state, pregnancy.dueHour - state.worldHour)
+  const newborns = state.dynasty.children
+  assert.ok(newborns.length === 1 || newborns.length === 2)
+  for (const [i, newborn] of newborns.entries()) {
+    const naming = dispatch(state, { type: 'NAME_CHILD', childId: newborn.id, name: ['初晴', '初雨'][i] })
+    if (!naming.ok) throw new Error(naming.error)
+    state = naming.state
+  }
+  const retire = dispatch(state, { type: 'RETIRE' })
   if (!retire.ok) throw new Error(retire.error)
   const child = retire.state.dynasty.children[0]
   const cpu = process.cpuUsage()
@@ -252,7 +269,7 @@ function succession() {
   assert.equal(next.worldHour, adulthoodHour(child))
   assert.equal(next.dynasty.generation, 2)
   assert.equal(next.dynasty.lineageId, child.id)
-  assert.equal(next.warfare!.lastDay, next.worldHour / day)
+  assert.equal(next.warfare!.lastDay, Math.floor(next.worldHour / day))
   assert.ok(Object.values(next.quests).some(q => q.status === 'offered'))
   const active = Object.values(next.npcs).filter(npc => npc.status === 'travel').length
   const save = snapshot(next)

@@ -3,7 +3,7 @@
 .dynasty-family { padding-top: 16px; border-top: 1px solid var(--facility-line); }
 .dynasty-child-form {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(105px, .75fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
   gap: 8px;
   max-width: 650px;
@@ -25,7 +25,18 @@
 .dynasty-records { padding-inline: 0; }
 .dynasty-dialog .facility-button { min-height: 42px; }
 @media (max-width: 480px) {
-  .dynasty-child-form { grid-template-columns: minmax(0, 1fr) minmax(80px, .6fr); }
+  .dynasty-child-form { gap: 12px; }
   .dynasty-child-form .facility-button { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
   .dynasty-succession .facility-button, .dynasty-dialog .facility-button { min-height: 44px; }
 }
+
+.dynasty-naming { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.dynasty-child-form .field { min-width: 0; }
+.dynasty-attributes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.dynasty-attributes div { display: grid; gap: 2px; padding: 7px 2px; border-radius: 5px; background: var(--facility-bright); text-align: center; }
+.dynasty-attributes dt { font-size: 12px; color: var(--facility-muted); }
+.dynasty-attributes dd { font-weight: 650; font-size: 16px; }
+.dynasty-skills { color: var(--facility-paper); font-size: 14px; line-height: 1.7; }
+.dynasty-birth { padding: 16px; gap: 12px; }
+.dynasty-child-form .field, .dynasty-child-form button, .dynasty-child-form .facility-meta { font-size: 14px; }
+.dynasty-child-form .field input, .dynasty-child-form .field select { font-size: 16px; min-height: 42px; }

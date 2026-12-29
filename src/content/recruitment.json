@@ -8,6 +8,7 @@
   "learnedSkill": 1.5,
   "stealthLevel": 1.2,
   "trapTraining": 1,
+  "traits": { "maxHP": 0.1, "maxMP": 0.05, "maxSP": 0.05, "atbSpeed": 0.15, "crit": 0.25, "survival": 0.1, "initialAtb": 0.05 },
   "equipmentValue": 0.05,
   "backpackValue": 0.04,
   "personalGold": 0.18

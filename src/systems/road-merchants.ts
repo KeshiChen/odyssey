@@ -109,7 +109,7 @@ export function isMerchantContact(state: GameState, partnerId: ID): boolean {
   const segment = route?.segments[route.edgeIndex]
   return !!(state.player.alive && !state.guard && !state.combat && !state.ending && state.location.kind === 'travel'
     && route?.paused === 'merchant' && route.merchantChecked && !route.turnBack && !route.meeting && !route.waiting?.length
-    && merchant && merchant.id === partnerId && merchant.hour === state.worldHour && merchant.hour === state.lastMerchantHour
+    && merchant && !merchant.summary && merchant.id === partnerId && merchant.hour === state.worldHour && merchant.hour === state.lastMerchantHour
     && segment && segment.from === state.location.nodeId && segment.from === merchant.from && segment.to === merchant.to
     && worldEdge(state, segment.from, segment.to)?.hours === segment.hours && segment.elapsed * 2 === segment.hours
     && (merchant.kind !== 'black' || canUseBlackMarket(state)))

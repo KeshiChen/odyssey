@@ -1,0 +1,20 @@
+{
+  "daily": ["trade", "theft", "social", "recovery"],
+  "rules": [
+    {"id":"campaigns","trigger":"victory","gain":"veteran","threshold":50,"interval":10,"chances":[65,85,100],"title":"久经沙场","story":"一场场恶战教会了你如何化解来袭的力道。"},
+    {"id":"close_calls","trigger":"criticalVictory","gain":"survivor","threshold":3,"interval":2,"chances":[45,70,100],"title":"死里逃生","story":"几番与死亡擦肩而过，你渐渐学会在绝境中寻找生机。"},
+    {"id":"scars","trigger":"severe","gain":"trauma","source":"event","threshold":3,"interval":3,"chances":[25,30,35],"title":"挥之不去的梦魇","story":"夜里仍能听见兵刃的撞击声，下一次拔剑时，你迟疑了。"},
+    {"id":"trader","trigger":"trade","gain":"seasoned_trader","threshold":20,"interval":5,"chances":[60,80,100],"title":"识货识人","story":"你从一次次讨价还价中学会了察言观色。"},
+    {"id":"light_fingers","trigger":"theft","gain":"pickpocket","threshold":8,"interval":3,"chances":[55,80,100],"title":"指间绝活","story":"收手的瞬间，你连衣角也不再碰响。"},
+    {"id":"shadow","trigger":"assassination","gain":"silent_killer","threshold":5,"interval":2,"chances":[50,75,100],"title":"暗影无声","story":"你学会让脚步隐没在风声里。"},
+    {"id":"outdoors","trigger":"journey","gain":"survivalist","threshold":20,"interval":5,"chances":[50,75,100],"title":"以野为家","story":"你已经知道沿途什么地方能找到食物和清水。"},
+    {"id":"watch","trigger":"danger","gain":"alert","threshold":4,"interval":2,"chances":[60,80,100],"title":"察觉异样","story":"解开一道道机关后，你对四周的细微声响愈发敏锐。"},
+    {"id":"practice","trigger":"training","gain":"diligent","threshold":12,"interval":4,"chances":[50,75,100],"title":"日有所进","story":"反复练习让你找到了适合自己的学习方法。"},
+    {"id":"rapport","trigger":"social","gain":"friendly","threshold":20,"interval":5,"chances":[60,80,100],"title":"与人为善","story":"倾听旅伴的心事时，你发现彼此已经无话不谈。"},
+    {"id":"fitness","trigger":"physicalTraining","lose":"frail","threshold":4,"interval":2,"chances":[65,90,100],"title":"重拾气力","story":"长久的锻炼让你的呼吸变得绵长而有力。"},
+    {"id":"confidence","trigger":"social","lose":"awkward","threshold":8,"interval":3,"chances":[60,85,100],"title":"敞开心扉","story":"现在，你可以坦然地同陌生人说话了。"},
+    {"id":"method","trigger":"training","lose":"poor_student","threshold":5,"interval":2,"chances":[60,85,100],"title":"渐入佳境","story":"困扰已久的难题，终于在反复练习中解开了。"},
+    {"id":"healing","trigger":"recovery","lose":"trauma","threshold":7,"interval":2,"chances":[60,85,100],"title":"一夜安眠","story":"醒来时窗外已是清晨，旧日战场终于远去。"},
+    {"id":"orientation","trigger":"journey","lose":"lost","gain":"navigator","threshold":45,"interval":5,"chances":[60,80,100],"title":"识途","story":"走过无数岔路后，你终于能凭日影和地势辨明方向。"}
+  ]
+}

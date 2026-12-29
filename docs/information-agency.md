@@ -1,6 +1,6 @@
 <a name="en"></a>
 
-# Information Agency, market prices and personal records · v0.10.0
+# Information Agency, market prices and personal records · v0.11.0
 
 **English** · [简体中文](#zh-cn)
 
@@ -14,9 +14,15 @@
 
 In the Classic World, Creekbridge Village, White Oak Town, Red Cedar Town (赤杉镇), and other settlements have an Information Agency. New random worlds also provide one at the starting settlement, each regional center, and every city. You can still buy reports with world simulation disabled. Missing details, such as citizenship, appear as **Unknown** (不详).
 
+## Search by name
+
+Choose **Enter a name** (手动输入姓名) under **Query category**. Enter a full name, such as 托温. You can ask about someone you have never met. Partial names do not produce suggestions. If several people share a name, choose one by profession, hometown and, if needed, number.
+
+Select **Query whereabouts** to pay the usual fee. A missing name, a mismatch or insufficient funds costs nothing. The agency withholds concealed quest identities and dungeon locations. Buying a report leaves your acquaintance list unchanged. Enter the same name again to read the saved report for free or pay for updated information.
+
 ## Compare markets
 
-Select **Commodity market prices** (商品市场行情), a category (商品类别) and a commodity (选择商品). **Check prices** (查询行情) charges the protagonist 10 G once. Reports cover public shops. The buy column shows what you pay, the sell column what you receive. Both include local taxes and applicable discounts. A quotation with no stock (无货) cannot be filled at that moment.
+Select **Commodity market prices** (商品市场行情), a category (商品类别) and a commodity (选择商品). **Check prices** (查询行情) charges the protagonist 10 G once. Reports cover public shops. The buy column shows what you pay, the sell column what you receive. Both include local taxes and the protagonist's reputation and [trading traits](travel-trade-traits.md) at the time of purchase. A quotation with no stock (无货) cannot be filled at that moment.
 
 Sort by buy or sell price, scarcity or Chinese town name. Each page has up to eight towns. **Locate on map** (地图定位) opens the normal route planner. Stock and prices may change before arrival. The highlighted difference compares single units before travel expenses. The report does not check border admission or promise a profit.
 
@@ -64,15 +70,15 @@ Choose either reported endpoint on the map to plan your approach. A character re
 - `src/systems/npc-intelligence.ts` builds the lists and sorts them by Chinese name. Professions, hometowns, and sequence numbers where necessary distinguish people with identical names. The `QUERY_NPC_INTEL` command checks the character ID and category, then verifies the facility, current eligibility, and the player's gold before charging.
 - `src/systems/item-intelligence.ts` handles `QUERY_ITEM_INTEL`. The command validates the agency, enabled item definition and funds, then looks up carriers by item ID. It reads each resident's own inventory and equipment. The newest report for each searched item goes into `itemIntel`, limited by `itemReportLimit` in `src/content/npc-intelligence.json`. Save validation checks holder IDs, quantities, timestamps and map references. Both character and item reports store the **Wanted** (通缉) marker as seen at the time. An older v0.6.0 save starts without item reports and keeps the original character reports without inferring past warrants. Newly purchased item reports stay private to the current generation.
 - `knownNpcIds` tracks the people the current player character has met. `npcIntel` keeps the latest report per character ID. Each report copies the relevant values and timestamp without retaining references to live characters, activities, or routes. Save validation checks character and town references, road connectivity, and timestamps. An old report may contain an estimated arrival time that has already passed.
-- If an older save, including v0.5.2, lacks a list of acquaintances, the game reconstructs it from the current generation's interactions, relationships, and family records. For someone elsewhere with no reliable location record, the game displays “No whereabouts report yet. Visit an Information Agency to ask.” (暂无行踪情报，请前往情报所查询。) An heir starts out knowing their close relatives. The previous character's private contact list and reports stay behind when the heir receives the estate. Residents and journeys continue in the same world.
+- If an older save, including v0.5.2, lacks a list of acquaintances, the game reconstructs it from the current generation's interactions, relationships, and family records. For someone elsewhere with no reliable location record, the game displays “No whereabouts report yet. Visit an Information Agency to ask.” (暂无行踪情报，请前往情报所查询。) Heirs know their close relatives, the previous protagonist, that protagonist's spouse and past party members, including those who left. Other private contacts and purchased reports stay with the previous generation. Residents and journeys continue in the same world.
 
-Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts` to check queries, item ownership, character lists, historical map locations, and succession rules in isolation.
+Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts tests/companions-intel.test.tsx` to check queries, item ownership, character lists, historical map locations, and succession rules in isolation.
 
 ---
 
 <a name="zh-cn"></a>
 
-# 情报所、商品行情与人物档案 · v0.10.0
+# 情报所、商品行情与人物档案 · v0.11.0
 
 [English](#en) · **简体中文**
 
@@ -86,9 +92,15 @@ Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts`
 
 经典世界的溪桥村、白橡镇、赤杉镇等地设有情报所。新随机世界的起点、各地区中心和城市也有这项设施。关闭动态世界模拟后仍可查询，缺少国籍等资料时显示「不详」。
 
+## 手动输入姓名
+
+在「查询对象」中选择「手动输入姓名」，输入完整姓名，例如「托温」。即使从未见过本人，也能打听行踪。只输入部分姓名时不会列出候选人。遇到同名者，可按职业、故乡和必要的序号选择。
+
+点击「查询行踪」后按原价收费。查无此人、对象不符或金币不足时不收费。情报所会保留未揭开的委托身份和地下城位置。购买情报不会把陌生人加入熟人名册。再次输入同一姓名即可免费回看旧记录，也可以付费更新。
+
 ## 比较各地行情
 
-选择「商品市场行情」，通过「商品类别」和「选择商品」确定商货，点击「查询行情」。一次成功查询从主角扣除 10 G。报告覆盖各地普通商铺。买入价是你支付的金额，卖出价是你收到的金额，均已计入当地税费和适用的声望折扣。标有「无货」的报价当时无法购入。
+选择「商品市场行情」，通过「商品类别」和「选择商品」确定商货，点击「查询行情」。一次成功查询从主角扣除 10 G。报告覆盖各地普通商铺。买入价是你支付的金额，卖出价是你收到的金额，均已计入当地税费、适用的声望折扣和查询时主角的[交易特质](travel-trade-traits.md#zh-cn)。标有「无货」的报价当时无法购入。
 
 可按买入价、卖出价、供应状况或城镇名称排序，每页最多八座城镇。「地图定位」可打开常规路线规划。突出显示的单件价差未扣除旅费，报告也不会替你检查入境资格。实际成交价以抵达时的商铺为准。
 
@@ -136,6 +148,6 @@ Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts`
 - `src/systems/npc-intelligence.ts` 生成候选名册，按中文名称排序，同名者用职业、故乡和必要的序号区分。命令 `QUERY_NPC_INTEL` 用角色标识和类别校验查询，付款前重新核对设施、当前资格和主角金币。
 - `src/systems/item-intelligence.ts` 处理 `QUERY_ITEM_INTEL`。先核验设施、已启用的物品定义和支付能力，再按物品标识查询每位居民的个人背包与装备。每种物品仅保留最新报告，储存在 `itemIntel` 中，数量上限由 `src/content/npc-intelligence.json` 的 `itemReportLimit` 配置。存档会校验持有人标识、数量、时间及地图引用。人物与物品报告均保存查询时的「通缉」标记。v0.6.0 旧档初始没有物品报告，原有人物情报原样保留，不追补当时的通缉状态。新购买的物品情报也不会传给继承人。
 - `knownNpcIds` 保存本代主角结识的人，`npcIntel` 以人物标识索引最新一份记录。记录复制当时的字段和时间，不持有角色、活动或路线对象的引用。存档校验会核对人物与城镇引用、路段连通性和时间，允许预计抵达时间早于当前日期。
-- v0.5.2 等旧档缺少名册时，从本代的交往记录、关系和家庭资料恢复。没有可信位置记录的异地人物显示「暂无行踪情报，请前往情报所查询。」继承时新主角认识近亲，上一代的私人名册和情报不随财产传递，世界中的居民和旅程继续存在。
+- v0.5.2 等旧档缺少名册时，从本代的交往记录、关系和家庭资料恢复。没有可信位置记录的异地人物显示「暂无行踪情报，请前往情报所查询。」继承时新主角认识近亲、上一代主角及其配偶和正式队友，包括已离队的旅伴。上一代的其他私人联系人和情报不会传给继承人，世界中的居民和旅程继续存在。
 
-运行 `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts` 可单独检查查询、物品归属、名册、历史定位和代际规则。
+运行 `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts tests/companions-intel.test.tsx` 可单独检查查询、物品归属、名册、历史定位和代际规则。

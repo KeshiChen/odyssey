@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, ITEMS, NODES, SKILLS, SPELLS } from '../src/content/catalog';
+import { withLegacyChild } from './legacy-child';
+import { BALANCE, ITEMS, NODES, ORIGINS, SKILLS, SPELLS } from '../src/content/catalog';
 import { dispatch, newGame } from '../src/core/game';
 import { questGuests } from '../src/core/quest-guests';
 import { maxStamina } from '../src/core/shared';
@@ -530,9 +531,15 @@ describe('人生存档', () => {
     state.partner = { npcId: 'home_aran', sinceHour: 0, nodeId: 'home', lastContactDay: 0 };
     state.npcs.home_aran.affinity = 95;
     state.alignment = state.npcs.home_aran.alignment;
-    state = play(state, { type: 'ADD_CHILD', name: '槐灯', origin: 'ranger' });
+    state = withLegacyChild(state, '槐灯', 'ranger');
     const child = state.dynasty.children[0];
-    expect(loaded(currentSave(state)).state.dynasty.children).toEqual([child]);
+    expect(child.upbringing).toBeUndefined();
+    state = loaded(currentSave(state)).state;
+    const profile = state.dynasty.children[0].upbringing!;
+    expect(['男', '女']).toContain(profile.gender);
+    expect(profile).toMatchObject({ months: 0, stats: ORIGINS.ranger.stats, spells: ORIGINS.ranger.spells, skills: [] });
+    expect(state.dynasty.children).toEqual([{ ...child, upbringing: profile }]);
+    expect(loaded(currentSave(state)).state.dynasty.children).toEqual(state.dynasty.children);
 
     state.worldHour = adulthoodHour(child) - 24;
     state = play(state, { type: 'WAIT', days: 1 });
@@ -551,7 +558,10 @@ describe('人生存档', () => {
     expect(resumed.player.origin).toBe('ranger');
     expect(resumed.houses.home.storage).toEqual(retired.houses.home.storage);
     expect(resumed.dynasty.lineageId).toBe(child.id);
-    expect(resumed.dynasty.children).toEqual([child]);
+    expect(resumed.dynasty.children).toEqual(retired.dynasty.children);
+    const grown = resumed.dynasty.children[0].upbringing!;
+    expect(grown.months).toBe(18 * 12);
+    expect(resumed.player).toMatchObject({ stats: grown.stats, gender: profile.gender, skills: grown.skills, spells: grown.spells });
     const archived = resumed.dynasty.archives[0];
     expect(archived).toMatchObject({
       generation: 1, actor: retired.player, ending: retired.ending, inheritedGold: resumed.gold,

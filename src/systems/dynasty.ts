@@ -1,66 +1,26 @@
-import { BALANCE, ORIGINS } from '../content/catalog'
+import { BALANCE, ITEMS, ORIGINS } from '../content/catalog'
 import { worldNode } from '../world/access'
-import { inheritPoliticalIdentity } from './politics'
-import { activeQuest, derived, isNpcDetained, log, npcIsLocal } from '../core/shared'
+import { ensurePoliticalIdentities, inheritPoliticalIdentity } from './politics'
+import { activeQuest, derived, isNpcDetained, log } from '../core/shared'
 import type { Actor, Descendant, Dynasty, DynastyArchive, GameState, ID, NPC, Region } from '../core/types'
-import { observeNpc } from './npc-intelligence'
-import { actorAge, initializeLifespans, LIFE_RULES, startNpcRoute } from './life'
+import { knownNpcIds } from './npc-intelligence'
+import { adulthoodHour, childGender, currentChildren, FAMILY, growChild, prepareLegacyChild, welcomeChildren } from './childhood'
+import { initializeLifespans, startNpcRoute } from './life'
 import { settleCarriedRemains } from './party-estates'
 import { refreshOffers } from './quests'
+
+export { adulthoodHour, currentChildren } from './childhood'
 
 const DAY = BALANCE.time.hoursPerDay
 const YEAR = DAY * BALANCE.time.daysPerYear
 
 export const DYNASTY_RULES = {
-  childrenPerHousehold: 3,
+  childrenPerHousehold: FAMILY.childrenPerHousehold,
   goldShare: 0.5,
 } as const
 
 export function newDynasty(): Dynasty {
   return { generation: 1, lineageId: 'family-founder', startedHour: 0, historyStart: 0, children: [], archives: [] }
-}
-
-export function adulthoodHour(child: Descendant) {
-  return child.birthHour + LIFE_RULES.courtship.adultAge * YEAR
-}
-
-export function currentChildren(state: GameState) {
-  return state.dynasty.children.filter(child => child.parentId === state.dynasty.lineageId)
-}
-
-export function birthBlocker(state: GameState): string | undefined {
-  if (state.ending || state.combat || state.guard || state.location.kind !== 'town') return '请在城镇的家中商量。'
-  const bond = state.partner
-  if (!bond) return '需要已建立的伴侣关系。'
-  if (state.location.nodeId !== bond.nodeId || !state.houses[bond.nodeId]) return '请回到家庭共同居住的住宅。'
-  const partner = state.npcs[bond.npcId]
-  if (!partner || !npcIsLocal(state, partner)) return '伴侣不在家中，请等对方回来。'
-  const adultAge = LIFE_RULES.courtship.adultAge
-  if (!state.player.alive || actorAge(state, state.player) < adultAge || actorAge(state, partner) < adultAge) return '需要两位成年家长。'
-  if (partner.affinity < LIFE_RULES.courtship.marriageAffinity) return `伴侣好感需达到 ${LIFE_RULES.courtship.marriageAffinity}。`
-  if (Math.abs(partner.alignment - state.alignment) > LIFE_RULES.family.valuesConflict) return '伴侣觉得彼此价值观有分歧，希望暂缓迎接子女。'
-  if (currentChildren(state).length >= DYNASTY_RULES.childrenPerHousehold) return `本代家庭最多照顾 ${DYNASTY_RULES.childrenPerHousehold} 位子女。`
-}
-
-export function addChild(state: GameState, name: string, origin: ID): string | undefined {
-  const blocker = birthBlocker(state)
-  if (blocker) return blocker
-  const trimmed = typeof name === 'string' ? name.trim() : ''
-  if (!trimmed || [...trimmed].length > 20 || !ORIGINS[origin]) return '请输入 1–20 字的姓名，并选择有效的出身。'
-
-  const bond = state.partner!
-  const child: Descendant = {
-    id: `family-child-${state.dynasty.children.length + 1}`,
-    name: trimmed,
-    origin,
-    birthHour: state.worldHour,
-    parentId: state.dynasty.lineageId,
-    coParentId: bond.npcId,
-    homeNodeId: bond.nodeId,
-  }
-  observeNpc(state, bond.npcId)
-  state.dynasty.children.push(child)
-  log(state, 'ChildWelcomed', `你与${state.npcs[bond.npcId].name}在${worldNode(state, bond.nodeId).name}迎接了孩子${trimmed}。`, [child.id, bond.npcId])
 }
 
 function ascendants(state: GameState, id: ID) {
@@ -81,12 +41,13 @@ export function isCloseRelative(state: GameState, npcId: ID): boolean {
   return [...ascendants(state, npcId)].some(id => family.has(id))
 }
 
-function newActor(child: Descendant): Actor {
+function newActor(state: GameState, child: Descendant): Actor {
+  const profile = child.upbringing
   const origin = ORIGINS[child.origin]
   const actor: Actor = {
-    id: child.id, name: child.name, birthHour: child.birthHour, origin: origin.id, gender: '未说明', appearance: '旅人',
-    stats: { ...origin.stats }, hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, stealthLevel: 0,
-    equipment: { mainHand: origin.weapon, body: BALANCE.start.armor }, spells: [...origin.spells], skills: [], alive: true,
+    id: child.id, name: child.name, birthHour: child.birthHour, origin: origin.id, gender: profile?.gender ?? childGender(state, child.id), appearance: '旅人',
+    traits: structuredClone(profile?.traits ?? []), stats: { ...(profile?.stats ?? origin.stats) }, hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, stealthLevel: profile?.stealthLevel ?? 0, trapTraining: profile?.trapTraining,
+    equipment: { mainHand: origin.weapon, body: BALANCE.start.armor }, spells: [...(profile?.spells ?? origin.spells)], skills: [...(profile?.skills ?? [])], alive: true,
   }
   const max = derived(actor)
   actor.hp = max.maxHP
@@ -99,20 +60,33 @@ function memberNPC(actor: Actor, home: ID, role: string, recruitable: boolean): 
   return {
     ...structuredClone(actor), homeNodeId: home, nodeId: home, role, recruitable, status: actor.alive ? 'alive' : 'dead',
     personality: ['重情', '谨慎'], alignment: 0, affinity: 0, gold: 0, preferredItem: 'grain',
-    dialogue: recruitable ? '我在家中听了许多旧日旅途的故事，想去看看故事发生的地方。' : '如今我把路上的事都留给了家里的纪事簿。',
+    dialogue: role !== '家族长辈' ? '我在家中听了许多旧日旅途的故事，想去看看故事发生的地方。' : '如今我把路上的事都留给了家里的纪事簿。',
     memory: [], relationships: {},
   }
 }
 
+function adultResident(state: GameState, child: Descendant): NPC {
+  return {
+    ...memberNPC(newActor(state, child), child.homeNodeId, '家族成员', true),
+    inventory: { potion: BALANCE.start.potion },
+  }
+}
+
 export function advanceDescendants(state: GameState) {
+  welcomeChildren(state)
   let appeared = false
   for (const child of state.dynasty.children) {
-    if (state.dynasty.lineageId === child.id || state.npcs[child.id] || adulthoodHour(child) > state.worldHour) continue
-    state.npcs[child.id] = memberNPC(newActor(child), child.homeNodeId, '家族成员', true)
+    if (state.dynasty.lineageId === child.id || state.npcs[child.id]) continue
+    growChild(state, child)
+    if (adulthoodHour(child) > state.worldHour) continue
+    state.npcs[child.id] = adultResident(state, child)
     log(state, 'ChildAdult', `${child.name}已经成年，从${worldNode(state, child.homeNodeId).name}开始自己的生活。`, [child.id]).locationId = child.homeNodeId
     appeared = true
   }
-  if (appeared) initializeLifespans(state)
+  if (appeared) {
+    initializeLifespans(state)
+    ensurePoliticalIdentities(state)
+  }
 }
 
 export interface HeirOption {
@@ -157,7 +131,9 @@ function archiveLife(state: GameState, gold: number) {
 }
 
 function clearPriorJourney(state: GameState, archived: DynastyArchive) {
-  state.knownNpcIds = []
+  const contacts = new Set([...familyContacts(state, archived), ...state.partyIds])
+  if (state.partner) contacts.add(state.partner.npcId)
+  state.knownNpcIds = [...contacts]
   state.npcIntel = {}
   delete state.marketIntel
   delete state.itemIntel
@@ -191,6 +167,7 @@ function clearPriorJourney(state: GameState, archived: DynastyArchive) {
     npc.courtship = undefined
     npc.interactionDays = undefined
     npc.lastTalkDay = undefined
+    npc.lastDialogue = undefined
     npc.lastGiftDay = undefined
   }
 
@@ -212,8 +189,61 @@ function clearPriorJourney(state: GameState, archived: DynastyArchive) {
   state.combat = undefined
   state.guard = undefined
   state.travelRemainder = 0
-  state.inventory = { potion: BALANCE.start.potion }
-  state.gold = archived.inheritedGold
+}
+
+// Only these identities are passed down. Purchased reports belong to the person who ordered them.
+function familyContacts(state: GameState, archive: DynastyArchive) {
+  const ids = new Set([archive.lineageId])
+  for (const child of state.dynasty.children) if (child.parentId === archive.lineageId) ids.add(child.coParentId)
+  for (const event of state.history.slice(archive.historyStart, archive.historyEnd)) {
+    if (['CompanionJoined', 'CompanionLeft', 'Marriage'].includes(event.type)) ids.add(event.subjectIds[0])
+  }
+  return [...ids].filter(id => Object.hasOwn(state.npcs, id))
+}
+
+export function restoreFamily(state: GameState) {
+  for (const child of state.dynasty.children) prepareLegacyChild(state, child)
+  for (const archive of state.dynasty.archives) {
+    const elder = state.npcs[archive.lineageId]
+    if (elder?.alive && elder.role === '家族长辈' && !elder.recruitable) {
+      elder.recruitable = true
+      if (!elder.affinity) elder.affinity = BALANCE.party.recruitAffinity
+    }
+  }
+  const previous = state.dynasty.archives.at(-1)
+  if (previous) {
+    const known = state.knownNpcIds ??= knownNpcIds(state)
+    for (const id of familyContacts(state, previous)) if (!known.includes(id)) known.push(id)
+  }
+}
+
+// Copy only actor data. A protagonist cannot carry a resident's status, route or second purse.
+function succeedingActor(npc: NPC): Actor {
+  const { name, birthHour, origin, gender, appearance, stats, hp, mp, sp, fatigue, lifetimeXP, potential,
+    equipment, spells, skills, alive, lifespanHour, trapTraining, stealthLevel,
+    traits, traitProgress, travelCostFraction, travelFatigueFraction } = npc
+  return { id: 'player', name, birthHour, origin, gender, appearance, stats, hp: Math.max(1, hp), mp, sp, fatigue,
+    lifetimeXP, potential, equipment, spells, skills, alive, lifespanHour, trapTraining, stealthLevel,
+    traits, traitProgress, travelCostFraction, travelFatigueFraction }
+}
+
+function retainProperty(state: GameState, former: NPC, share: number) {
+  former.gold = state.gold - share
+  former.inventory = {}
+  let space = BALANCE.economy.capacity
+  for (const [id, count] of Object.entries(state.inventory)) {
+    // Older protagonist bags could exceed current NPC capacity. Keep any excess in the family home.
+    const carried = Math.min(count, space, ITEMS[id].stackLimit ?? space)
+    if (carried) former.inventory[id] = carried
+    space -= carried
+    if (count > carried) {
+      const storage = state.houses[former.homeNodeId]?.storage
+      if (!storage) return '请先腾出背包空间再交接物品。'
+      const total = (storage[id] ?? 0) + (count - carried)
+      if (!Number.isSafeInteger(total)) return '家庭储藏已满，无法交接物品。'
+      storage[id] = total
+    }
+  }
 }
 
 export function inherit(
@@ -229,21 +259,27 @@ export function inherit(
   const { child, waitingHours, gold } = option
   const archived = archiveLife(state, gold)
   const oldHouse = state.partner?.nodeId ?? child.homeNodeId
-  const former = memberNPC({ ...archived.actor, id: archived.lineageId }, oldHouse, '家族长辈', false)
+  const former = memberNPC({ ...archived.actor, id: archived.lineageId }, oldHouse, '家族长辈', archived.actor.alive)
   former.alignment = state.alignment
+  if (former.alive) {
+    const error = retainProperty(state, former, gold)
+    if (error) return error
+  }
   state.npcs[former.id] = former
 
-  const existing = state.npcs[child.id]
-  const heir = newActor(child)
-  heir.lifespanHour = existing?.lifespanHour
-  clearPriorJourney(state, archived)
-  state.npcs[child.id] = memberNPC(heir, child.homeNodeId, '家族成员', true)
+  growChild(state, child, option.startHour)
+  const resident = state.npcs[child.id] ??= adultResident(state, child)
+  if (!Number.isSafeInteger(resident.gold + gold)) return '继承后的金币超出上限。'
   initializeLifespans(state)
-  heir.lifespanHour = state.npcs[child.id].lifespanHour
+  clearPriorJourney(state, archived)
+  if (former.alive) former.affinity = BALANCE.party.recruitAffinity
+  state.inventory = resident.inventory ?? {}
+  state.gold = gold + resident.gold
+  state.player = succeedingActor(resident)
   delete state.npcs[child.id]
+  state.knownNpcIds = state.knownNpcIds?.filter(id => id !== child.id)
   // The heir is no longer a resident. Other warrants and unpaid family rewards stay with the world.
   if (state.bounties) delete state.bounties[child.id]
-  state.player = { ...heir, id: 'player' }
   state.dynasty.generation += 1
   state.dynasty.lineageId = child.id
   state.ending = undefined

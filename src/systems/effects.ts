@@ -28,7 +28,7 @@ export function battleSides(combat: Combat, actor: Unit) {
     : { friends: combat.enemies, opponents: combat.allies }
 }
 
-function takeDamage(target: Unit, amount: number, element: Element, hit: boolean) {
+function takeDamage(state: GameState, combat: Combat, target: Unit, amount: number, element: Element, hit: boolean) {
   if (amount <= 0 || target.immunities?.includes(element)) return 0
   const resistance = clamp(target.resistances?.[element] ?? 0, -0.5, 0.75)
   const adjusted = Math.floor(amount * (1 - resistance))
@@ -43,6 +43,16 @@ function takeDamage(target: Unit, amount: number, element: Element, hit: boolean
     damage -= absorbed
     shield.shieldHP = pool - absorbed
     if (!shield.shieldHP) target.statuses = target.statuses?.filter(status => status !== shield)
+  }
+  if (damage > 0) target.tookDamage = true
+  // Consume the opportunity after all mitigation, even if the roll fails.
+  if (target.survivalChance && target.hp > 0 && damage >= target.hp) {
+    const chance = target.survivalChance
+    target.survivalChance = 0
+    if (random(state) < chance) {
+      damage = target.hp - 1
+      combatNote(combat, `${target.name}九死一生，以 1 点生命撑过致命一击。`)
+    }
   }
   target.hp = Math.max(0, target.hp - damage)
   return damage
@@ -154,7 +164,7 @@ function damageEffect(context: EffectContext, target: Unit, effect: EffectDef) {
     const critical = physical && random(state) < actor.critChance
     const outgoing = critical ? Math.floor(amount * tuning.criticalMultiplier) : amount
     const block = physical && (target.block ?? 0) > 0 && random(state) < target.block!
-    const damage = takeDamage(target, block ? Math.max(1, Math.floor(outgoing * tuning.blockMultiplier)) : outgoing, element, true)
+    const damage = takeDamage(state, combat, target, block ? Math.max(1, Math.floor(outgoing * tuning.blockMultiplier)) : outgoing, element, true)
     const subject = kind === 'attack' ? `${actor.name}攻击${target.name}` : `${actor.name}以${name}击中${target.name}`
     combatNote(combat, `${subject}，造成 ${damage} 点${critical ? '暴击' : ''}伤害${block ? '（格挡）' : ''}。`)
     if (!target.hp) {
@@ -165,7 +175,7 @@ function damageEffect(context: EffectContext, target: Unit, effect: EffectDef) {
     const counter = damage > 0 && physical && actor !== target && getStatus(target, 'counter')
     if (counter) {
       target.statuses = target.statuses?.filter(status => status !== counter)
-      const returned = takeDamage(actor, statusPower(counter), 'physical', true)
+      const returned = takeDamage(state, combat, actor, statusPower(counter), 'physical', true)
       combatNote(combat, `${target.name}反击${actor.name}，造成 ${returned} 点伤害。`)
       if (!actor.hp) combatNote(combat, `${actor.name}倒下了。`)
     }
@@ -227,14 +237,14 @@ export function applyEffects(context: EffectContext, effects: EffectDef[]) {
   }
 }
 
-export function finishStatusTurn(combat: Combat, unit: Unit, atStart: ActiveStatus[]) {
+export function finishStatusTurn(state: GameState, combat: Combat, unit: Unit, atStart: ActiveStatus[]) {
   const active = unit.statuses
   if (!active?.length) return
   for (const status of atStart) {
     if (!active.includes(status) || unit.hp <= 0) continue
     const element = DAMAGE_OVER_TIME[status.id]
     if (element) {
-      const damage = takeDamage(unit, statusPower(status), element, false)
+      const damage = takeDamage(state, combat, unit, statusPower(status), element, false)
       combatNote(combat, `${unit.name}受到${STATUS_NAMES[status.id]}影响，失去 ${damage} 点生命。`)
       if (!unit.hp) combatNote(combat, `${unit.name}倒下了。`)
     } else if (status.id === 'regeneration') {

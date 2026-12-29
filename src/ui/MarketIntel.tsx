@@ -45,7 +45,7 @@ export function MarketIntel({ state, report, onLocate }: {
       <strong>{!source ? '当时各地均无现货' : destination && destination.sell > source.buy
         ? `${name(source)} → ${name(destination)} · 每件价差 ${destination.sell - source.buy} G`
         : '当时没有明显的跨城价差'}</strong>
-      <p className="facility-meta">买入价是你支付的金额，卖出价是你收到的金额。单价已含当地税费，价差未扣路费。再次查询才能更新行情，抵达时以商铺报价为准。</p>
+      <p className="facility-meta">买入价是你支付的金额，卖出价是你收到的金额。单价已含当地税费和当时主角的交易修正，价差未扣路费。再次查询才能更新行情，抵达时以商铺报价为准。</p>
     </div>
     <div className="facility-card-head">
       <label className="facility-meta">排序方式

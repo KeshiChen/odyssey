@@ -1,10 +1,11 @@
 import { BALANCE, BLACK_MARKET, ITEMS, NODES } from '../content/catalog'
 import rules from '../content/commodity-market.json'
+import { traitEffect } from '../systems/traits'
 import { tradeTaxAt } from '../systems/politics'
 import { townMarketFactors } from '../systems/world-events'
 import { worldNode } from '../world/access'
 import { clamp, itemStock, party } from './shared'
-import type { GameState, ID, Item, Region, WorldNode } from './types'
+import type { GameState, ID, Item, Region, TraitBearer, WorldNode } from './types'
 
 export function marketTraders(state: GameState) {
   return party(state).filter(actor => actor?.alive && actor.hp > 0 &&
@@ -72,7 +73,19 @@ function supplyPrice(ratio: number) {
   return ratio < 1 ? 1 + (1 - ratio) * rules.scarcity : Math.max(rules.surplusFloor, 1 - (ratio - 1) * rules.surplus)
 }
 
-function preTaxQuote(state: GameState, itemId: ID, inTown: ID, market?: 'blackmarket', reference = false) {
+// The player's side supplies one trader. Private bargaining is only for named
+// residents, never a shop, passing caravan or reference-price calculation.
+export function tradingModifiers(actor: TraitBearer, resident = false) {
+  const { shopDiscountLimit, privateDiscountLimit, tradeModifierLimit } = BALANCE.economy
+  const buy = traitEffect(actor, 'buy') + (resident ? traitEffect(actor, 'privateBuy') : 0)
+  const sell = traitEffect(actor, 'sell') + (resident ? traitEffect(actor, 'privateSell') : 0)
+  return {
+    buy: clamp(buy, -(resident ? privateDiscountLimit : shopDiscountLimit), tradeModifierLimit),
+    sell: clamp(sell, -tradeModifierLimit, tradeModifierLimit),
+  }
+}
+
+function preTaxQuote(state: GameState, itemId: ID, inTown: ID, market?: 'blackmarket', trader?: TraitBearer) {
   const item = ITEMS[itemId]
   const node = worldNode(state, inTown)
   if (!item || !node || item.type === 'quest' || !item.price) return { buy: 0, sell: 0 }
@@ -86,29 +99,37 @@ function preTaxQuote(state: GameState, itemId: ID, inTown: ID, market?: 'blackma
   const stockKey = market ?? inTown
   const modifier = market ? 1 : townMarketFactors(state, inTown, itemId).price
   const baseStock = market ? BLACK_MARKET[itemId] : (state.world?.marketStock[inTown]?.[itemId] ?? item.stock)
-  const deviation = baseStock ? clamp(1 - itemStock(state, itemId, stockKey) / baseStock, -.5, 1) * .12 : 0
-  const discount = reference ? 0 : Math.max(0, state.regionalReputation[node.region]) / 100 * reputationDiscount
+  const bonus = trader ? tradingModifiers(trader) : { buy: 0, sell: 0 }
+  const discount = trader ? Math.max(0, state.regionalReputation[node.region]) / 100 * reputationDiscount : 0
+  const ask = (price: number, adjustment = bonus.buy) =>
+    Math.max(2, Math.round(price * (1 - discount) * (1 + adjustment / 100)))
+  // Leave a spread even if another party member buys the same unit back.
+  const bid = (price: number, reverse: number) => Math.max(1, Math.min(
+    ask(reverse, -BALANCE.economy.shopDiscountLimit) - 1,
+    Math.floor(price * (commodity ? tradeSellRate : .5) * (1 + bonus.sell / 100)),
+  ))
   const baseFactor = (market ? 1.12 : regional) + trend
   if (!market && dynamicMarkets(state) && isCommodity(state, itemId)) {
     const baseline = equilibriumStock(state, node, itemId)
-    const current = reference && !node.facilities.includes('shop') ? baseline : itemStock(state, itemId, inTown)
+    const current = !trader && !node.facilities.includes('shop') ? baseline : itemStock(state, itemId, inTown)
     const index = baseFactor * modifier * demandIndex(state, node)
     const price = (units: number) => item.price * clamp(index * supplyPrice(units / baseline), rules.minFactor, rules.maxFactor)
-    const askFor = (units: number) => Math.max(2, Math.round(price(units) * (1 - discount)))
-    // A sale undoes the last purchase at that stock level. Use that same
-    // marginal unit for the bid so a buy/sell cycle cannot pay for itself.
-    const bid = Math.floor(price(current + 1) * (commodity ? tradeSellRate : .5))
-    return { buy: askFor(current), sell: Math.max(1, Math.min(askFor(current + 1) - 1, bid)) }
+    // A sale undoes the last purchase at that stock level.
+    const marginal = price(current + 1)
+    return { buy: ask(price(current)), sell: bid(marginal, marginal) }
   }
-  const ask = Math.max(2, Math.round(item.price * clamp(baseFactor + deviation, minPriceFactor, maxPriceFactor) * modifier * (1 - discount)))
+  const current = itemStock(state, itemId, stockKey)
+  const price = (units: number) => {
+    const deviation = baseStock ? clamp(1 - units / baseStock, -.5, 1) * .12 : 0
+    return item.price * clamp(baseFactor + deviation, minPriceFactor, maxPriceFactor) * modifier
+  }
   const undisc = item.price * clamp(baseFactor, minPriceFactor, maxPriceFactor) * modifier
-  const sell = Math.max(1, Math.min(ask - 1, Math.floor(undisc * (commodity ? tradeSellRate : .5))))
-  return { buy: ask, sell }
+  return { buy: ask(price(current)), sell: bid(undisc, price(current + 1)) }
 }
 
 // Private transactions use local conditions, without shop loyalty or public tax.
 export function marketReferencePrice(state: GameState, itemId: ID, nodeId: ID) {
-  return preTaxQuote(state, itemId, nodeId, undefined, true).buy
+  return preTaxQuote(state, itemId, nodeId).buy
 }
 
 function transactionTax(state: GameState, value: number, side: 'buy' | 'sell', nodeId: ID, market?: 'blackmarket') {
@@ -117,17 +138,17 @@ function transactionTax(state: GameState, value: number, side: 'buy' | 'sell', n
   return side === 'sell' ? Math.min(value - 1, amount) : amount
 }
 
-export function marketTransactionTax(state: GameState, itemId: ID, side: 'buy' | 'sell', nodeId = state.location.nodeId, market?: 'blackmarket') {
-  return transactionTax(state, preTaxQuote(state, itemId, nodeId, market)[side], side, nodeId, market)
+export function marketTransactionTax(state: GameState, itemId: ID, side: 'buy' | 'sell', nodeId = state.location.nodeId, market?: 'blackmarket', trader: TraitBearer = state.player) {
+  return transactionTax(state, preTaxQuote(state, itemId, nodeId, market, trader)[side], side, nodeId, market)
 }
 
-export function localQuote(state: GameState, itemId: ID, inTown = state.location.nodeId, market?: 'blackmarket') {
-  const { buy, sell } = preTaxQuote(state, itemId, inTown, market)
+export function localQuote(state: GameState, itemId: ID, inTown = state.location.nodeId, market?: 'blackmarket', trader: TraitBearer = state.player) {
+  const { buy, sell } = preTaxQuote(state, itemId, inTown, market, trader)
   return { buy: buy + transactionTax(state, buy, 'buy', inTown, market), sell: sell - transactionTax(state, sell, 'sell', inTown, market) }
 }
 
-export function itemPrice(state: GameState, itemId: ID, side: 'buy' | 'sell', nodeId = state.location.nodeId, market?: 'blackmarket') {
-  return localQuote(state, itemId, nodeId, market)[side]
+export function itemPrice(state: GameState, itemId: ID, side: 'buy' | 'sell', nodeId = state.location.nodeId, market?: 'blackmarket', trader: TraitBearer = state.player) {
+  return localQuote(state, itemId, nodeId, market, trader)[side]
 }
 
 const WEATHER: Record<Region, { summer: string[]; winter: string[] }> = {

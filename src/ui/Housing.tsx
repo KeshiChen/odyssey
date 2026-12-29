@@ -1,3 +1,4 @@
+import { Traits } from './Traits'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Heart, House as HouseIcon, PackageOpen } from 'lucide-react'
 import { worldNode } from '../world/access'
@@ -147,9 +148,11 @@ function PartnerCard({ state, send, ask }: Props & { ask: (choice: ConfirmChoice
   const day = Math.floor(state.worldHour / BALANCE.time.hoursPerDay)
   return <article className="facility-card">
     <div className="facility-card-head"><h3><NpcName name={npc.name} wanted={latestIntel(state, npc.id)?.wanted} /></h3><span className="facility-badge">伴侣 · 好感 {npc.affinity}</span></div>
+    {npcIsLocal(state, npc) && <Traits actor={npc} />}
     <p className="facility-meta">性别 {npc.gender} · {npc.role} · 家庭住处 {worldNode(state, relationship.nodeId).name} · {dateText(relationship.sinceHour)}结为伴侣</p>
     <p className="facility-meta">{familyWhereabouts(state, npc.id)} · 上次相处 {dateText(relationship.lastContactDay * BALANCE.time.hoursPerDay)}</p>
     {relationship.neglectedAtDay !== undefined && <p className="facility-notice">分别已久。见面交谈或在家一起留宿可以重新相处。</p>}
+    {npc.lastTalkDay === day && <p className="facility-copy">「{npc.lastDialogue ?? npc.dialogue}」</p>}
     <div className="facility-actions">
       <HousingAction reason={blocked || (npc.lastTalkDay === day ? '今日已交谈' : undefined)}
         onClick={() => send({ type: 'TALK', npcId: npc.id })}>聊聊近况 · 1 小时</HousingAction>
@@ -173,6 +176,7 @@ function Candidate({ npc, state, send, ask }: Props & { npc: NPC; ask: (choice: 
       <h3><CurrentName state={state} actor={npc} /></h3>
       <span className="facility-badge">{mutual ? '彼此有意' : `好感 ${npc.affinity}`}</span>
     </div>
+    {npcIsLocal(state, npc) && <Traits actor={npc} />}
     <p className="facility-meta">性别 {npc.gender} · {npc.role} · {actorAge(state, npc)} 岁 · {npc.personality.join(' / ')}</p>
     <p className="facility-meta">好感 {npc.affinity} / {rules.marriageAffinity} · 相处 {npc.interactionDays?.length ?? 0} / {rules.interactionDays} 天</p>
     {cooldown !== undefined && cooldown > state.worldHour && <p className="facility-meta">{dateText(cooldown, true)}后可再次谈起。</p>}
@@ -211,6 +215,7 @@ export function Housing({ state, send }: Props) {
   const [choice, ask] = useState<ConfirmChoice | null>(null)
   const here = worldNode(state, state.location.nodeId)
   return <section className="facility-panel housing-panel" aria-label={`${here.name}住宅`}>
+    <Traits actor={state.player} />
     <p className="facility-meta">{state.player.name} · 性别 {state.player.gender}</p>
     <div className="facility-tabs housing-tabs" role="group" aria-label="住宅事务">
       {(Object.keys(TITLES) as Tab[]).map(id => {

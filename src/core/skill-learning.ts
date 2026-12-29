@@ -1,3 +1,4 @@
+import { traitScale } from '../systems/traits'
 import { NODES, SKILLS, SPELLS } from '../content/catalog'
 import { worldNode, worldNodes } from '../world/access'
 import { isFactionSkill } from '../world/politics-content'
@@ -29,7 +30,12 @@ export function teachableSkills(state: GameState) {
   return Object.values(SKILLS).filter(skill => localTeaching(state, skill))
 }
 
-export function skillLearningError(state: GameState, actor: Actor, skill: SkillDef) {
+export function skillPotential(actor: Actor, skill: SkillDef) {
+  return skill.learnCost > 0 ? traitScale(actor, skill.kind === 'spell' ? 'spellLearning' : 'physicalLearning', skill.learnCost, 1) : 0
+}
+
+export function skillLearningError(state: GameState, actor: Actor, skill: SkillDef, payment: 'gold' | 'potential' = 'gold') {
+  if (payment !== 'gold' && payment !== 'potential') return '请选择支付方式。'
   const closure = facilityUnavailable(state, state.location.nodeId, skill.kind === 'spell' ? 'temple' : 'training')
   if (closure) return closure
   if (!localTeaching(state, skill)) return '这里目前无法教授这项能力。'
@@ -38,5 +44,9 @@ export function skillLearningError(state: GameState, actor: Actor, skill: SkillD
   if (learned?.includes(skill.id)) return '已习得。'
   const requirement = statRequirementError(actor, skill.requiredStats)
   if (requirement) return requirement
+  if (payment === 'potential') {
+    const cost = skillPotential(actor, skill)
+    return actor.potential < cost ? `个人潜能需要 ${cost} 点。` : undefined
+  }
   if (personalGold(state, actor.id) < skill.learnCost) return `个人钱包需要 ${skill.learnCost} G 学费。`
 }

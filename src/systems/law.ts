@@ -126,12 +126,12 @@ export function recordViolation(
 
 // The nearest endpoint determines the current legal authority only. An assault
 // on the open road neither bills that town nor reduces its local security.
-export function recordRoadAssault(state: GameState, nodeId: ID, targetId: ID, eventId: ID) {
+export function recordRoadAssault(state: GameState, nodeId: ID, targetName: string, eventId: ID) {
   const { region } = worldNode(state, nodeId);
   const { assaultReputationLoss, assaultSeverity } = BALANCE.townJustice;
   adjustReputation(state, region, -assaultReputationLoss);
   adjustCountryReputation(state, nodeId, -assaultReputationLoss);
-  recordViolation(state, region, assaultSeverity, `在路上袭击${state.npcs[targetId].name}`,
+  recordViolation(state, region, assaultSeverity, `在路上袭击${targetName}`,
     nodeId, eventId, assaultSeverity, true, 'road');
 }
 
