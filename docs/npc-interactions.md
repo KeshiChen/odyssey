@@ -4,6 +4,8 @@
 
 **English** · [简体中文](#zh-cn)
 
+From v0.10.0, a resident can offer a [private trade](npc-trade.md) in town or on the road. The bag used for theft, recruitment and trade belongs to the same person. Past ownership reports remain historical until you buy another report.
+
 ## Try two independent checks
 
 Start a new Classic World (经典世界) with seed `7`, world simulation enabled, and a warrior (战士). Go to **Tavern → Travelers and companions** (酒馆 → 旅人和同伴). Open **View attributes and hiring conditions** (查看属性与招募条件) for Aran (阿兰). In this game she has 13 agility, level 2 stealth, a camp knife (营地匕首) and the physical skill 裂口斩. Inspection is free. Hire her for **46 G**.
@@ -71,6 +73,8 @@ Only new residents, including replacements, receive starting abilities and posse
 # 居民互动、招募与潜行 · v0.9.0
 
 [English](#en) · **简体中文**
+
+自 v0.10.0 起，在城镇或路上可与居民进行[私人交易](npc-trade.md#zh-cn)。交易、偷窃和招募使用同一位居民的真实背包。旧物品持有人报告只在重新购买后更新。
 
 ## 试试连续两次检定
 

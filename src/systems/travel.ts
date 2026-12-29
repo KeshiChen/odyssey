@@ -9,6 +9,7 @@ import { worldEdge, worldNode, worldShortestPath } from '../world/access'
 import { fightGuards, startCombat } from './combat'
 import { borderQuote, borderRestriction, guardResponseSize, settleBorder, wantedAt } from './law'
 import { beginMeetings, nextCrossing, openNextMeeting } from './road-encounters'
+import { beginRoadMerchant } from './road-merchants'
 import { isNpcVisible, knownNpcIds, observeNpc } from './npc-intelligence'
 import { canPayShared, payShared, rewardParticipants } from './party-rewards'
 import { countryAt } from './politics'
@@ -216,12 +217,18 @@ function runSegment(state: GameState) {
   route.paused = 'road'
   placeOnRoad(state, segment.from)
   const hostile = !route.turnBack && segment.encounter.length > 0 && !segment.resolved
-  const stop = route.turnBack ? 0 : hostile ? segment.hours / 2 : segment.hours
+  const midpoint = segment.hours / 2
+  const stop = route.turnBack ? 0 : hostile ? midpoint : segment.hours
   const day = BALANCE.time.hoursPerDay
-  while (segment.elapsed !== stop) {
+  // At a shared midpoint, drain real NPC meetings first, then the merchant,
+  // then the hostile encounter. Each pause owns a distinct completion marker.
+  while (true) {
+    if (beginRoadMerchant(state, segment)) return
+    if (segment.elapsed === stop) break
+    const nextStop = !route.turnBack && segment.elapsed < midpoint ? midpoint : stop
     // Stop before any change in a traveller's trajectory, including new
     // departures at midnight. Recompute only on these boundaries.
-    const limit = Math.min(Math.abs(stop - segment.elapsed), nextTimeBoundary(state) - state.worldHour,
+    const limit = Math.min(Math.abs(nextStop - segment.elapsed), nextTimeBoundary(state) - state.worldHour,
       day - state.travelRemainder,
       ...state.partyIds.map(id => day - (state.npcs[id].roadHours ?? 0)))
     const { hours, ids } = nextCrossing(state, limit)
@@ -229,6 +236,7 @@ function runSegment(state: GameState) {
     if (state.ending) return
     segment.elapsed += route.turnBack ? -hours : hours
     chargeMovement(state, hours)
+    if (!route.turnBack && segment.elapsed === midpoint) route.merchantChecked = false
     if (beginMeetings(state, ids)) return
   }
   if (hostile) {
@@ -236,6 +244,7 @@ function runSegment(state: GameState) {
     log(state, 'Encounter', `队伍在前往${worldNode(state, segment.to).name}的半路遇到了拦截。`)
     return
   }
+  delete route.merchantChecked
   delete route.metIds
   if (route.turnBack) returnToOrigin(state, segment, route.turnBack === 'retreat')
   else arrive(state, segment)
@@ -250,6 +259,7 @@ export function continueTravel(state: GameState) {
     return
   }
   if (route.paused === 'npc' && openNextMeeting(state)) return
+  if (route.paused === 'merchant') delete route.merchant
   if (route.paused === 'town') route.edgeIndex++
   route.paused = 'road'
   runSegment(state)

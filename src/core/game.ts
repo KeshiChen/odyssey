@@ -2,6 +2,7 @@ import { recordJourney } from '../systems/npc-routes'
 import { replaceVacancies } from '../systems/population'
 import { isRoadContact, resolveMeeting } from '../systems/road-encounters'
 import { finishIntervention, intervene } from '../systems/road-intervention'
+import { purchaseMarketIntel } from '../systems/market-intelligence'
 import { isSearchableItem, purchaseItemIntel } from '../systems/item-intelligence'
 import { actOnNpc, syncAssaultTarget } from '../systems/npc-interactions'
 import { observeNpc, purchaseNpcIntel } from '../systems/npc-intelligence'
@@ -29,7 +30,9 @@ import {
   actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, isSafeLocation, itemStock,
   log, npcIsLocal, party, random, removeItem, restCost, STATS, STAT_NAME, town, trapTrainingQuote,
 } from './shared'
-import { itemPrice, marketTraders, marketTransactionTax } from './economy'
+import { executePrivateTrade } from '../systems/private-trade'
+import marketRules from '../content/commodity-market.json'
+import { dynamicMarkets, isCommodity, itemPrice, marketTraders, marketTransactionTax } from './economy'
 import { endLife } from './ending'
 import { changeEquipment, fieldItemError, fieldItemGains, itemSlot } from './equipment'
 import { addPersonalItem, personalGold, personalItemError, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
@@ -158,6 +161,10 @@ function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_IT
   const stock = state.marketState[stockId]
   const price = itemPrice(state, itemId, direction, state.location.nodeId, market)
   const tax = marketTransactionTax(state, itemId, direction, state.location.nodeId, market)
+  const country = countryAt(state, state.location.nodeId)
+  const commercial = !market && dynamicMarkets(state) && isCommodity(state, itemId)
+  if (!stock || !Number.isSafeInteger(price) || price <= 0 || !Number.isSafeInteger(gold) ||
+      (tax && country && !Number.isSafeInteger(country.treasury + tax))) return '无法结算交易金额。'
   if (direction === 'buy') {
     if (!stock || itemStock(state, itemId, stockId) <= 0) return '这件物品已经缺货。'
     if (gold < price) return '金币不足。'
@@ -171,12 +178,13 @@ function marketTrade(state: GameState, command: Extract<Command, { type: 'BUY_IT
     stock[itemId]--
     log(state, 'ItemBought', `${trader.name}购入${item.name}，花费 ${price} G。`, [itemId, actorId])
   } else {
+    if (!Number.isSafeInteger(gold + price) || !Number.isSafeInteger((stock[itemId] ?? 0) + 1) ||
+        (commercial && stock[itemId] >= marketRules.maxStock)) return '商铺无法接收更多货物。'
     if (!removePersonalItem(state, actorId, itemId)) return '背包中没有这件物品，已装备物品请先卸下。'
     if (!setPersonalGold(state, actorId, gold + price)) return '无法结算交易金额。'
-    if (stock && itemId in stock) stock[itemId]++
+    if (commercial || itemId in stock) stock[itemId] = (stock[itemId] ?? 0) + 1
     log(state, 'ItemSold', `${trader.name}卖出${item.name}，获得 ${price} G。`, [itemId, actorId])
   }
-  const country = countryAt(state, state.location.nodeId)
   if (tax && country) country.treasury += tax
   if (!market) recordTownTrade(state, state.location.nodeId, price)
 }
@@ -606,6 +614,7 @@ function execute(state: GameState, command: Command): string | undefined {
   }
   if (type === 'COMBAT_TICK' || type === 'COMBAT_ACTION') return '当前没有战斗。'
   if (state.guard && !['PAY_FINE', 'RETREAT_TRAVEL', 'GUARD_DETENTION', 'GUARD_BATTLE'].includes(type)) return '请先处理卫兵的拦截。'
+  if (type === 'PRIVATE_TRADE') return executePrivateTrade(state, command)
   if (type === 'ROAD_INTERVENTION') return intervene(state, command)
   const road = state.location.kind === 'travel'
   const contact = road && ['NPC_ACTION', 'TALK', 'GIFT', 'RECRUIT'].includes(type) &&
@@ -634,6 +643,7 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'DELIVER_QUEST_ITEM': return deliverQuest(state, command.questId)
     case 'REPORT_QUEST': return reportQuest(state, command.questId)
     case 'ABANDON_QUEST': return abandonQuest(state, command.questId)
+    case 'QUERY_MARKET_INTEL': return purchaseMarketIntel(state, command.itemId)
     case 'QUERY_ITEM_INTEL': return purchaseItemIntel(state, command.itemId)
     case 'NPC_ACTION': return actOnNpc(state, command)
     case 'QUERY_NPC_INTEL': return purchaseNpcIntel(state, command.category, command.npcId)
@@ -749,7 +759,7 @@ export function dispatch(previous: GameState, command: Command): CommandResult {
   const autosave = isSafeLocation(state) && (Boolean(travelEnded || previous.combat || previous.guard || state.ending) ||
     command.type === 'NPC_ACTION' ||
     (command.type === 'WAIT' && state.settings.dynamicWorld !== undefined) ||
-    ['BUY_ITEM', 'BUY_AND_EQUIP', 'SELL_ITEM', 'QUERY_NPC_INTEL', 'QUERY_ITEM_INTEL', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_STEALTH', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
+    ['PRIVATE_TRADE', 'QUERY_MARKET_INTEL', 'BUY_ITEM', 'BUY_AND_EQUIP', 'SELL_ITEM', 'QUERY_NPC_INTEL', 'QUERY_ITEM_INTEL', 'REPORT_QUEST', 'TRAIN_STAT', 'SET_TRAINING_PREFERENCE', 'LEARN_TRAP_DISARM', 'LEARN_STEALTH', 'LEARN_SKILL', 'LEARN_SPELL', 'DISARM_TRAP',
       'CLAIM_BOUNTY', 'CLAIM_CAPTURE_LOOT', 'GIVE_PARTY_PROPERTY', 'REQUEST_PARTY_PROPERTY', 'RECOVER_FALLEN_ESTATE', 'CARRY_FALLEN', 'BURY_FALLEN', 'FACTION_ACTION', 'TOWN_RELIEF',
       'REST', 'REST_HOUSE', 'BUY_HOUSE', 'PROPOSE', 'SEPARATE', 'ADD_CHILD', 'SUCCEED', 'STORY_CHOICE', 'SET_PERMADEATH', 'SET_AUTO_BATTLE', 'ENABLE_ARSENAL'].includes(command.type) ||
     events.some(event => ['Arrived', 'BattleWon', 'BattleEscaped', 'BossLootRecovered', 'TownFinePaid',

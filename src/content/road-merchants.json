@@ -1,0 +1,63 @@
+{
+  "cooldownHours": 48,
+  "chance": 0.12,
+  "shopRoadBonus": 0.05,
+  "interregionalBonus": 0.03,
+  "riskPenalty": 0.8,
+  "siegeFactor": 0.5,
+  "blackRiskWeight": 5,
+  "requestQuantity": [2, 6],
+  "requests": ["grain", "salt", "wolf_hide", "bone", "blue_ore", "amber_resin", "river_flax", "pearl_glass", "cold_iron", "pine_tar"],
+  "fallback": ["potion", "ether", "grain", "salt", "leather", "sword"],
+  "kinds": {
+    "wandering": {
+      "name": "流浪商人", "description": "驮马背上挂满行囊。商人展开一张旧毡，摆出沿途收来的日用品。",
+      "weight": 27, "gold": [90, 190], "buyRate": 108, "sellRate": 68,
+      "accepts": ["trade", "material", "consumable", "weapon", "armor", "accessory"],
+      "lines": 5, "maxStack": 4,
+      "goods": ["potion", "ether", "grain", "herb", "salt", "antidote", "trail_bread", "wound_binder", "sword", "cloth", "staff", "leather", "road_sabre", "ash_brooch"]
+    },
+    "foreign": {
+      "name": "远方商队", "description": "商队停在路边饮马，货包上还留着异乡商行的印记。",
+      "weight": 18, "gold": [180, 370], "buyRate": 87, "sellRate": 64,
+      "accepts": ["trade", "material", "accessory"], "lines": 5, "maxStack": 7,
+      "goods": ["amber_resin", "pearl_glass", "blue_ore", "river_flax", "etch_slate", "rime_crystal", "honey_tin", "spiced_fabric", "pine_tar", "pilgrim_lamp", "shell_dye", "storm_copper", "reef_mother", "ember_clay", "sunglass_sand"]
+    },
+    "arms": {
+      "name": "武器商人", "description": "一柄柄刀剑在车架上轻轻碰响。商人愿意收购兵器、护具和锻造材料。",
+      "weight": 14, "gold": [130, 290], "buyRate": 104, "sellRate": 72,
+      "accepts": ["weapon", "armor", "accessory", "material"], "lines": 5, "maxStack": 1,
+      "goods": ["sword", "staff", "iron_sword", "cloth", "leather", "charm", "road_sabre", "camp_axe", "river_spear", "reed_bow", "harbor_wand", "willow_buckler", "iron_round", "trail_cap", "padded_jacket", "wayfarer_boots", "grit_belt", "storm_bead", "reed_blade", "quarry_plate"]
+    },
+    "apothecary": {
+      "name": "药品商人", "description": "草药的清香从木匣里散出。行商把几瓶药剂举到光下，邀你查看成色。",
+      "weight": 15, "gold": [75, 160], "buyRate": 101, "sellRate": 69,
+      "accepts": ["consumable", "material"], "lines": 5, "maxStack": 5,
+      "goods": ["potion", "herb", "ether", "minor_tonic", "greater_tonic", "spark_draught", "deep_ether", "antidote", "frost_salve", "wound_binder", "clarity_tea"]
+    },
+    "treasure": {
+      "name": "珍宝商人", "description": "几层丝绒揭开，露出打磨精细的异域珍品。每件都只备了一份。",
+      "weight": 3, "gold": [250, 460], "buyRate": 138, "sellRate": 78,
+      "accepts": ["weapon", "armor", "accessory"], "lines": 3, "maxStack": 1,
+      "goods": ["charm", "iron_sword", "sable_locket", "dawn_badge", "thorn_kite", "frostcoat", "rime_staff", "obsidian_knife", "ember_falchion", "starbow"]
+    },
+    "black": {
+      "name": "黑市商人", "description": "对方认出了暗号，掀开车底的夹层。越境时仍须当心沿途查验。",
+      "weight": 5, "gold": [140, 300], "buyRate": 114, "sellRate": 75,
+      "accepts": ["trade", "material", "consumable", "weapon", "armor", "accessory"], "lines": 5, "maxStack": 3,
+      "goods": ["shade_token", "shade_stiletto", "scroll_frost", "scroll_fire", "rime_crystal"]
+    },
+    "clearance": {
+      "name": "急于脱手的商人", "description": "商人急着赶路，愿将最后几件货物折价转让，售完即止。",
+      "weight": 8, "gold": [45, 100], "buyRate": 64, "sellRate": 42,
+      "accepts": ["trade", "material", "consumable"], "lines": 3, "maxStack": 2,
+      "goods": ["potion", "ether", "grain", "salt", "leather", "iron_sword", "trail_bread", "road_sabre", "pine_tar", "cold_iron"]
+    },
+    "purchasing": {
+      "name": "求购货物的商人", "description": "商人连夜赶来补货，愿意加价收购指定货物，收足便封箱。",
+      "weight": 10, "gold": [165, 300], "buyRate": 110, "sellRate": 146,
+      "accepts": ["trade", "material"], "lines": 2, "maxStack": 2,
+      "goods": ["potion", "ether", "herb", "trail_bread", "sap_tea"]
+    }
+  }
+}

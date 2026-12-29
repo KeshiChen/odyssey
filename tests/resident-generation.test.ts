@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BALANCE, ITEMS, NPC_TEMPLATES, ORIGINS, SKILLS } from '../src/content/catalog'
 import rules from '../src/content/resident-generation.json'
 import { itemSlot, statRequirementError } from '../src/core/equipment'
+import { itemPrice } from '../src/core/economy'
 import { dispatch, initializeLegacyWorld, newGame } from '../src/core/game'
 import { clamp, derived, STATS } from '../src/core/shared'
 import type { Command, GameState, NPC } from '../src/core/types'
@@ -31,9 +32,14 @@ describe('居民初始能力与资产', () => {
   it.each(['classic', 'random'] as const)('%s 同种子、逆序创建和读档一致，保留原版冒险、地理和政治随机结果', worldMode => {
     const state = newGame({ ...options, worldMode })
     const { player, rngState, world, politics, warfare, worldSimulation, marketState, quests, bounties } = state
-    // Reference fingerprints from unmodified v0.7.1 (05b346d), same options and serialization.
-    expect(streamSeed(1, JSON.stringify([world, player, rngState, politics, warfare, worldSimulation, marketState, quests, bounties])))
-      .toBe(worldMode === 'classic' ? 3690002027 : 2593786946)
+    // Reference fingerprints from unmodified v0.9.0 (b09e6e4). Only the
+    // price-dependent reimbursement varies with the new market formula.
+    const generated = [world, player, rngState, politics, warfare, worldSimulation, marketState, quests, bounties]
+    expect(streamSeed(1, JSON.stringify(generated, (key, value) => key === 'reimbursement' ? undefined : value)))
+      .toBe(worldMode === 'classic' ? 4261434844 : 3487818805)
+    for (const q of Object.values(quests)) {
+      expect(q.reimbursement).toBe(q.templateId === 'purchase' ? itemPrice(state, q.itemId!, 'buy', q.targetNodeId) * q.quantity : 0)
+    }
     expect(newGame({ ...options, worldMode }).npcs).toEqual(state.npcs)
     expect(reload(state).npcs).toEqual(state.npcs)
     expect(player.stats).toEqual(ORIGINS.ranger.stats)

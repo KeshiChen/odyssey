@@ -1,12 +1,13 @@
 {
   "name": "odyssey-ailsran",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000 --strictPort",
     "build": "tsc --noEmit && vite build && node scripts/export-offline.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 3000 --strictPort",
+    "audit:markets": "vite-node scripts/economic-simulation.ts",
     "audit:residents": "vite-node scripts/resident-simulation.ts",
     "test": "vitest run"
   },

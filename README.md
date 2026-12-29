@@ -21,11 +21,19 @@ npm ci
 npm run dev
 npm test
 npm run audit:residents
+npm run audit:markets
 npm run build
 npm run preview
 ```
 
 The development and preview servers both use port 3000. Stop the development server before starting the preview. The build produces `dist/index.html`, the web assets, and the standalone offline file.
+
+## P4.2.5 Trading and settlement markets (v0.10.0)
+
+- **Trade in person.** Choose Trade (交易) on a resident's card in the square, tavern or a peaceful road encounter. Select a party member, quantity and direction. Both people keep the resulting gold and goods. [Try three trades](docs/npc-trade.md).
+- **Meet a roadside merchant.** With Classic World, Warrior, simulation enabled and seed `50`, head straight to White Oak (白橡镇). An apothecary stops you halfway there. Try `74` for a clearance sale or `21` for a premium grain request. [All eight merchant types](docs/merchant-encounters.md).
+- **Find a profitable route.** Buy a timestamped Commodity Market Report (商品市场行情) for 10 G at the Information Agency. Compare tax-inclusive quotes, stock and supply, then locate a town on the map. With seed `42`, try carrying five river flax from 溪桥村 to 柳灯村. [Trade routes and pricing](docs/commodity-economy.md) · [Ten-year simulations](docs/economic-simulation.md).
+- **Watch markets recover.** Dynamic markets update once per day. Wars, sieges, harvests and trade access change supply without requiring a particular merchant to arrive. Existing v0.9.0 inventories and journeys carry over. With world simulation off, shop refills keep the previous behavior.
 
 ## P4.2.4 Road encounters and rescues (v0.9.0)
 
@@ -162,11 +170,19 @@ npm ci
 npm run dev
 npm test
 npm run audit:residents
+npm run audit:markets
 npm run build
 npm run preview
 ```
 
 开发与预览使用 3000 端口。启动预览前，请先停止开发服务器。构建输出 `dist/index.html`、网页资源和离线单文件版。
+
+## P4.2.5 居民交易、旅途商人与城镇市场（v0.10.0）
+
+- **当面交易。** 在广场、酒馆或和平的旅途偶遇中，点击居民卡片上的「交易」，选择队员、数量和买卖方向。交易后，双方各自保留金币和物品。详见[三条居民交易路线](docs/npc-trade.md#zh-cn)。
+- **遇见行商。** 选择经典世界、战士，开启世界模拟，使用种子 `50`。立即前往白橡镇，半路会遇到药品商人。种子 `74` 可以试试折价货，种子 `21` 有人高价求购谷物。详见[八类旅途商人](docs/merchant-encounters.md#zh-cn)。
+- **寻找商机。** 在情报所用 10 G 查询「商品市场行情」，比较各地含税报价、库存与供应状况，再从报告定位地图。种子 `42` 可以从溪桥村购入五件溪纺亚麻，带到柳灯村卖出。详见[跑商路线与定价](docs/commodity-economy.md#zh-cn)和[十年模拟](docs/economic-simulation.md#zh-cn)。
+- **观察市场恢复。** 动态市场每天结算一次。战争、围城、收成和道路通行条件会改变供应，无需特定商人抵达。v0.9.0 存档保留原有库存与行程。关闭世界模拟时，商铺沿用原补货规则。
 
 ## P4.2.4 旅途偶遇与路边救援（v0.9.0）
 

@@ -3,7 +3,7 @@ import { BALANCE, ITEMS } from '../src/content/catalog'
 import worldEventTemplates from '../src/content/world-events.json'
 import { localQuote, marketTransactionTax } from '../src/core/economy'
 import { dispatch, newGame } from '../src/core/game'
-import { refillMarkets } from '../src/core/time'
+import { advanceTime, refillMarkets } from '../src/core/time'
 import type { GameState } from '../src/core/types'
 import { loadGame, saveGame } from '../src/persistence/save'
 import { countryAt, diplomacyBetween, setDiplomacy } from '../src/systems/politics'
@@ -121,6 +121,9 @@ describe('P3 地方秩序与离屏事件', () => {
 
   it('歉收减少真实粮食库存、抬高物价，赈济扣粮并经商队完成恢复', () => {
     const state = traveler()
+    // A struggling town needs player relief. Allow time for consumption to
+    // drain the grain reserves, without automatic local self-help on day 3.
+    Object.assign(state.politics!.towns.home, { security: 36, prosperity: 32 })
     const baseline = localQuote(state, 'grain').buy
     const baselineStock = state.marketState.home.grain
     const baseRisk = worldEdge(state, 'home', 'oak')!.risk
@@ -131,6 +134,8 @@ describe('P3 地方秩序与离屏事件', () => {
     state.worldSimulation!.nextEventId = 2
     initializeWorldSimulation(state)
     refillMarkets(state)
+    expect(state.marketState.home.grain).toBe(baselineStock)
+    advanceTime(state, 4 * hoursPerDay)
     expect(state.marketState.home.grain).toBeLessThan(baselineStock)
     expect(localQuote(state, 'grain').buy).toBeGreaterThan(baseline)
     expect(worldRoadRisk(state, 'home', 'oak')).toBeGreaterThan(baseRisk)
@@ -153,8 +158,10 @@ describe('P3 地方秩序与离屏事件', () => {
     recordTownRecovery(reloaded, 'home', 'convoy', 1, 'world-1')
     recordTownRecovery(updated, 'home', 'convoy', 1, 'world-1')
     expect(reloaded.worldSimulation).toEqual(updated.worldSimulation)
-    expect(worldNews(updated, 'home')[0]).toMatchObject({ status: 'resolved', progress: 4 })
+    expect(worldNews(updated, 'home').find(event => event.id === 'world-1')).toMatchObject({ status: 'resolved', progress: 4 })
     refillMarkets(updated)
+    expect(updated.marketState.home.grain).toBeLessThan(baselineStock)
+    advanceTime(updated, 5 * hoursPerDay)
     expect(updated.marketState.home.grain).toBeGreaterThanOrEqual(baselineStock)
     const snapshot = structuredClone(updated)
     recordTownRecovery(updated, 'home', 'convoy', 1, 'world-1')

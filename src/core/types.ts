@@ -147,12 +147,24 @@ export interface RoadMeeting {
   playerElapsed: number; npcElapsed: number
   kind: 'meeting' | 'incident' | 'resolved'; summary?: string
 }
+export type MerchantKind = 'wandering' | 'foreign' | 'arms' | 'apothecary' | 'treasure' | 'black' | 'clearance' | 'purchasing'
+export interface RoadMerchant {
+  id: ID; kind: MerchantKind; name: string; description: string
+  from: ID; to: ID; hour: number; referenceNodeId: ID
+  gold: number; inventory: Record<ID, number>
+  /** Percentages of the regional reference from the player's perspective. */
+  buyRate: number; sellRate: number
+  accepts: Item['type'][]
+  request?: { itemId: ID; remaining: number }
+}
 export interface Travel {
+  merchant?: RoadMerchant
+  merchantChecked?: boolean
   meeting?: RoadMeeting
   waiting?: RoadMeeting[]
   metIds?: ID[]
   turnBack?: 'retreat' | 'border'
-  path: ID[]; edgeIndex: number; segments: Segment[]; paused: 'road' | 'npc' | 'town' | 'encounter' | 'guard' | 'escort'
+  path: ID[]; edgeIndex: number; segments: Segment[]; paused: 'road' | 'npc' | 'merchant' | 'town' | 'encounter' | 'guard' | 'escort'
   returning?: boolean; escortIds?: ID[]; bypassGuard?: boolean
 }
 export interface Guard {
@@ -205,6 +217,11 @@ export interface Dynasty {
   generation: number; lineageId: ID; startedHour: number; historyStart: number
   children: Descendant[]; archives: DynastyArchive[]
 }
+export interface MarketReport {
+  hour: number; itemId: ID
+  towns: { nodeId: ID; stock: number; baseline: number; status: string; buy: number; sell: number }[]
+}
+
 export interface GameState {
   schemaVersion: 5; seed: number; rngState: number; worldHour: number; player: Actor
   npcs: Record<ID, NPC>; partyIds: ID[]; gold: number; inventory: Record<ID, number>
@@ -212,6 +229,9 @@ export interface GameState {
   alignment: number; regionalReputation: Record<Region, number>; wanted: Record<Region, number>
   townFines?: Record<ID, TownFine>
   debts: Record<ID, Debt>; underworldReputation: number; quests: Record<ID, Quest>; nextQuestId: number
+  lastMerchantHour?: number
+  commodityMarket?: { lastDay: number; fractions: Record<ID, Record<ID, number>> }
+  marketIntel?: MarketReport[]
   dungeonState: Record<ID, DungeonProgress>; marketState: Record<ID, Record<ID, number>>
   location: Location; travel?: Travel; combat?: Combat; guard?: Guard
   eventFlags: Record<ID, boolean>; history: HistoryEvent[]; discovered: ID[]
@@ -230,10 +250,12 @@ export interface GameState {
   itemIntel?: ItemIntel[]
 }
 export type Command =
+  | { type: 'PRIVATE_TRADE'; partnerId: ID; actorId: ID; itemId: ID; side: 'buy' | 'sell'; quantity: number; unitPrice: number; equip?: boolean }
   | { type: 'ROAD_INTERVENTION'; npcId: ID; action: 'assist' | 'observe' | 'leave' }
   | { type: 'NPC_ACTION'; npcId: ID; action: NpcAction; itemId?: ID }
   | { type: 'CLAIM_BOUNTY'; bountyId: ID }
   | { type: 'QUERY_ITEM_INTEL'; itemId: ID }
+  | { type: 'QUERY_MARKET_INTEL'; itemId: ID }
   | { type: 'QUERY_NPC_INTEL'; category: IntelCategory; npcId: ID }
   | { type: 'TRAVEL_TO'; nodeId: ID }
   | { type: 'PAY_TOWN_FINE'; townId: ID; amount: number }

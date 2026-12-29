@@ -1,0 +1,20 @@
+{
+  "merchant": { "buy": 108, "sell": 73, "maxHeld": 16 },
+  "resident": { "buy": 115, "sell": 55, "maxHeld": 3 },
+  "buyBounds": [96, 145],
+  "sellBounds": [38, 88],
+  "affinityPointsPerPercent": 8,
+  "greedMargin": 6,
+  "usefulMargin": 12,
+  "cautiousReserve": 1,
+  "injuryReserve": 1,
+  "trustedAffinity": 40,
+  "extraWanted": 2,
+  "interests": {
+    "soldier": ["consumable", "trade", "armor", "weapon"],
+    "scholar": ["consumable", "trade", "material", "accessory"],
+    "traveller": ["consumable", "trade", "accessory"],
+    "adventurer": ["consumable", "trade", "armor", "weapon", "accessory"],
+    "resident": ["consumable", "trade"]
+  }
+}

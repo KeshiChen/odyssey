@@ -1,4 +1,5 @@
 import { BALANCE } from '../content/catalog'
+import { foods, minerals } from '../content/commodity-market.json'
 import { patrol } from '../content/initial-chaos.json'
 import templateData from '../content/world-events.json'
 import { clamp, countItem, dateText, log, removeItem } from '../core/shared'
@@ -17,7 +18,7 @@ type Remedy = Exclude<WorldReliefMode, 'agitation'> | 'convoy' | 'hunt'
 type TownChange = Partial<Pick<TownState, 'security' | 'unrest' | 'prosperity' | 'garrisonStrength' | 'population'>>
 type DailyPressure = { crime: number; raid: number; foodShortage: number; oppression: number; war: number; aid: number; patrol: number }
 type PendingPressure = Pick<DailyPressure, 'crime' | 'oppression' | 'aid' | 'patrol'> & { trade: number }
-type MarketEffect = { stock?: number; price?: number; grainStock?: number; grainPrice?: number }
+type MarketEffect = { stock?: number; price?: number; grainStock?: number; grainPrice?: number; mineralStock?: number; mineralPrice?: number }
 type Conditions = {
   months?: number[]
   securityMin?: number
@@ -218,8 +219,12 @@ function setMarketModifiers(state: GameState, supply = 1) {
   for (const [nodeId, town] of Object.entries(state.politics?.towns ?? {})) {
     const factor = byTown.get(nodeId)
     const strain = Math.max(0, town.unrest - 35) / 65
+    // Keep legacy town records unchanged when no mine is affected.
+    const { mineralPrice, mineralStock, ...otherModifiers } = town.marketModifiers
     town.marketModifiers = {
-      ...town.marketModifiers,
+      ...otherModifiers,
+      ...(factor?.mineralPrice ? { mineralPrice: clamp(factor.mineralPrice, .75, 1.55) } : {}),
+      ...(factor?.mineralStock ? { mineralStock: clamp(factor.mineralStock, .4, 1.5) } : {}),
       worldStock: clamp(supply * (factor?.stock ?? 1) * (1 - strain * 0.33), 0.35, 1.6),
       worldPrice: clamp((factor?.price ?? 1) * (1 + strain * 0.2), 0.75, 1.45),
       grainStock: clamp(factor?.grainStock ?? 1, 0.4, 1.5),
@@ -233,9 +238,11 @@ export function townMarketFactors(state: GameState, nodeId: ID, itemId: ID) {
   if (!town) return { stock: 1, price: 1 }
   const modifiers = town.marketModifiers
   const impact = townWarEffects(state, nodeId, town.ownerCountryId)
+  const grain = itemId === 'grain' || foods.includes(itemId)
+  const mineral = minerals.includes(itemId)
   return {
-    stock: clamp(impact.stock * (modifiers.worldStock ?? 1) * (itemId === 'grain' ? modifiers.grainStock ?? 1 : 1), 0.3, 1.6),
-    price: clamp(impact.price * (modifiers.worldPrice ?? 1) * (itemId === 'grain' ? modifiers.grainPrice ?? 1 : 1), 0.7, 1.75),
+    stock: clamp(impact.stock * (modifiers.worldStock ?? 1) * ((grain ? modifiers.grainStock : mineral ? modifiers.mineralStock : 1) ?? 1), 0.3, 1.6),
+    price: clamp(impact.price * (modifiers.worldPrice ?? 1) * ((grain ? modifiers.grainPrice : mineral ? modifiers.mineralPrice : 1) ?? 1), 0.7, 1.75),
   }
 }
 

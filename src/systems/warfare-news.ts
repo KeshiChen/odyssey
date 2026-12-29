@@ -10,13 +10,13 @@ function headline(state: GameState, war: War, report: WarReport) {
   const army = report.attackerId === war.defenderId ? right : left
   const town = report.townId && worldNode(state, report.townId).name
   switch (report.kind) {
-    case 'declaration': return ['两国交战', `${left}与${right}进入战争状态，各地守军开始集结。`]
+    case 'declaration': return ['两国交战', `${left}与${right}进入战争状态，各地守军开始集结，粮盐、军械与药品需求上升。`]
     case 'mobilized': return ['动员完成', `${left}与${right}的军队已经集结，边境商路愈发危险。`]
     case 'siege': return ['城镇被围', `${army}围困了${town}，进城的货车日渐稀少。`]
     case 'repelled': return ['围城解除', `${army}从${town}城外撤兵，守军仍在城头戒备。`]
     case 'capture': return ['城镇易主', `${army}占领了${town}，当地关税和司法管辖随之改变。`]
     case 'talks': return ['议和开始', `${left}与${right}暂停进攻，双方使者开始商议停战。`]
-    case 'peace': return ['签订停战协定', `${left}与${right}同意维持现有边界，军队陆续撤回驻地。`]
+    case 'peace': return ['签订停战协定', `${left}与${right}同意维持现有边界，军队陆续撤回驻地。脱离战事的城镇开始恢复通商。`]
   }
 }
 

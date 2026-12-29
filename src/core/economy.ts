@@ -1,4 +1,5 @@
 import { BALANCE, BLACK_MARKET, ITEMS, NODES } from '../content/catalog'
+import rules from '../content/commodity-market.json'
 import { tradeTaxAt } from '../systems/politics'
 import { townMarketFactors } from '../systems/world-events'
 import { worldNode } from '../world/access'
@@ -33,7 +34,45 @@ export function marketAssortment(state: GameState, node: WorldNode) {
   return (state.world ? state.world.marketStock[node.id] : classicAssortments.get(node.id)) ?? {}
 }
 
-function preTaxQuote(state: GameState, itemId: ID, inTown: ID, market?: 'blackmarket') {
+export const commodityIds = Object.values(ITEMS).filter(item => item.price > 0 && item.sellable !== false &&
+  (item.type === 'trade' || rules.materials.includes(item.id) || rules.foods.includes(item.id))).map(item => item.id)
+const commercial = new Set(commodityIds)
+
+export function dynamicMarkets(state: GameState) {
+  return !!state.worldSimulation && !!state.politics && state.settings.dynamicWorld !== false
+}
+
+export function isCommodity(state: GameState, itemId: ID) {
+  return commercial.has(itemId) && !(state.settings.expandedArsenal === false && ITEMS[itemId].rarity)
+}
+
+export function equilibriumStock(state: GameState, node: WorldNode, itemId: ID) {
+  return marketAssortment(state, node)[itemId] || rules.importBaseline[node.housingTier ?? 'town']
+}
+
+export function supplyStatus(stock: number, baseline: number) {
+  const index = rules.bands.findIndex(limit => stock < limit * baseline)
+  return ['严重短缺', '短缺', '正常', '充足', '过剩'][index < 0 ? 4 : index]
+}
+
+export function regionalPriceIndex(state: GameState, node: WorldNode, item: Item) {
+  const commodity = item.type === 'trade' || item.type === 'material'
+  const local = commodity ? (locallyDistributed(state, item, node) ? .75 : 1.45) : 1
+  return TRADE_INDEX[item.id]?.[node.region] ?? local
+}
+
+export function demandIndex(state: GameState, node: WorldNode) {
+  const town = state.politics?.towns[node.id]
+  if (!town) return 1
+  const size = node.housingTier === 'city' ? .07 : node.housingTier === 'village' ? -.05 : 0
+  return clamp(.79 + Math.min(300, town.population) / 1000 + town.prosperity / 500 + size, .8, 1.3)
+}
+
+function supplyPrice(ratio: number) {
+  return ratio < 1 ? 1 + (1 - ratio) * rules.scarcity : Math.max(rules.surplusFloor, 1 - (ratio - 1) * rules.surplus)
+}
+
+function preTaxQuote(state: GameState, itemId: ID, inTown: ID, market?: 'blackmarket', reference = false) {
   const item = ITEMS[itemId]
   const node = worldNode(state, inTown)
   if (!item || !node || item.type === 'quest' || !item.price) return { buy: 0, sell: 0 }
@@ -43,19 +82,33 @@ function preTaxQuote(state: GameState, itemId: ID, inTown: ID, market?: 'blackma
   for (const char of item.id) code = (Math.imul(code, 31) + char.charCodeAt(0)) >>> 0
   const trend = [0, -.07, .05, .11, -.03, .08, -.08][((state.seed >>> 0) + Math.floor(day / 3) + code + node.x) % 7]
   const commodity = item.type === 'trade' || item.type === 'material'
-  const distributed = locallyDistributed(state, item, node)
-  const localIndex = commodity ? (distributed ? .75 : 1.45) : 1
-  const regional = TRADE_INDEX[itemId]?.[node.region] ?? localIndex
+  const regional = regionalPriceIndex(state, node, item)
   const stockKey = market ?? inTown
   const modifier = market ? 1 : townMarketFactors(state, inTown, itemId).price
   const baseStock = market ? BLACK_MARKET[itemId] : (state.world?.marketStock[inTown]?.[itemId] ?? item.stock)
   const deviation = baseStock ? clamp(1 - itemStock(state, itemId, stockKey) / baseStock, -.5, 1) * .12 : 0
-  const discount = Math.max(0, state.regionalReputation[node.region]) / 100 * reputationDiscount
+  const discount = reference ? 0 : Math.max(0, state.regionalReputation[node.region]) / 100 * reputationDiscount
   const baseFactor = (market ? 1.12 : regional) + trend
+  if (!market && dynamicMarkets(state) && isCommodity(state, itemId)) {
+    const baseline = equilibriumStock(state, node, itemId)
+    const current = reference && !node.facilities.includes('shop') ? baseline : itemStock(state, itemId, inTown)
+    const index = baseFactor * modifier * demandIndex(state, node)
+    const price = (units: number) => item.price * clamp(index * supplyPrice(units / baseline), rules.minFactor, rules.maxFactor)
+    const askFor = (units: number) => Math.max(2, Math.round(price(units) * (1 - discount)))
+    // A sale undoes the last purchase at that stock level. Use that same
+    // marginal unit for the bid so a buy/sell cycle cannot pay for itself.
+    const bid = Math.floor(price(current + 1) * (commodity ? tradeSellRate : .5))
+    return { buy: askFor(current), sell: Math.max(1, Math.min(askFor(current + 1) - 1, bid)) }
+  }
   const ask = Math.max(2, Math.round(item.price * clamp(baseFactor + deviation, minPriceFactor, maxPriceFactor) * modifier * (1 - discount)))
   const undisc = item.price * clamp(baseFactor, minPriceFactor, maxPriceFactor) * modifier
   const sell = Math.max(1, Math.min(ask - 1, Math.floor(undisc * (commodity ? tradeSellRate : .5))))
   return { buy: ask, sell }
+}
+
+// Private transactions use local conditions, without shop loyalty or public tax.
+export function marketReferencePrice(state: GameState, itemId: ID, nodeId: ID) {
+  return preTaxQuote(state, itemId, nodeId, undefined, true).buy
 }
 
 function transactionTax(state: GameState, value: number, side: 'buy' | 'sell', nodeId: ID, market?: 'blackmarket') {

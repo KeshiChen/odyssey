@@ -1,10 +1,14 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUpRight, Check, MapPin } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, MapPin } from 'lucide-react';
 import { worldNode, worldNodes } from '../world/access'
-import type { Actor, Dispatch, Element, Facility, GameState, ID, Item, NPC, PropertyAsset, Quest, Rarity, SkillDef, Slot, Stat, Stats } from '../core/types';
+import type { Actor, Dispatch, Facility, GameState, ID, NPC, PropertyAsset, Quest, SkillDef, Slot, Stat } from '../core/types';
 import { activeQuest, dateText, deadlineConflicts, derived, durationText as duration, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
-import { itemPrice, marketTraders } from '../core/economy';
-import { EQUIPMENT_SLOTS as SLOT_NAMES, equipmentError, equipmentPreview, fieldItemError, fieldItemGains, itemSlot, unequipError } from '../core/equipment';
+import { postwarDays } from '../content/commodity-market.json';
+import eventTemplates from '../content/world-events.json';
+import { activeWorldEvents } from '../systems/world-events';
+import { involves, warDay } from '../systems/warfare-rules';
+import { dynamicMarkets, equilibriumStock, isCommodity, localQuote, marketTraders, regionalPriceIndex, supplyStatus } from '../core/economy';
+import { EQUIPMENT_SLOTS as SLOT_NAMES, equipmentError, fieldItemError, itemSlot, unequipError } from '../core/equipment';
 import { canHelpStranger } from '../core/game';
 import { personalBagLoad, personalGold, personalInventory, personalItemError, propertyTransferQuote } from '../core/party-property';
 import { questGuests } from '../core/quest-guests';
@@ -27,6 +31,8 @@ import { BountyClaims, NpcActions, QuestText } from './NpcInteractions';
 import { stealthTrainingQuote } from '../systems/stealth';
 import { Intelligence, type Locate } from './Intelligence';
 import { Stories, StoryJournal } from './Stories';
+import { equipmentOffer, itemCategory, itemEffects, PartyTraderPicker, requirementsText, resistanceText } from './TradeWidgets';
+import { TradeAction } from './PrivateTrade';
 import './facilities.css';
 
 export type FacilityName = Facility | 'journal' | 'party';
@@ -173,14 +179,9 @@ interface FacilitiesProps {
 type PanelProps = Omit<FacilitiesProps, 'screen'> & { confirm: (prompt: Confirmation) => void };
 
 const SLOTS = Object.keys(SLOT_NAMES) as Slot[];
-const RARITY: Record<Rarity, string> = { common: '普通', fine: '精良', rare: '稀有', epic: '史诗', relic: '遗物' };
-const ELEMENTS: Record<Element, string> = {
-  physical: '物理', fire: '火', ice: '冰', lightning: '雷', nature: '自然', holy: '神圣', shadow: '暗影',
-};
 const GEAR_TAGS: Record<string, string> = {
   axe: '斧', bow: '弓', dagger: '匕首', hammer: '战锤', shield: '盾牌', spear: '长枪', staff: '法杖', sword: '剑',
 };
-const ITEM_TYPES: Partial<Record<Item['type'], string>> = { consumable: '消耗品', trade: '贸易品', material: '材料', key: '钥匙' };
 const STATUS_LABELS: Record<Quest['status'], string> = {
   offered: '可接取',
   accepted: '进行中',
@@ -205,44 +206,6 @@ function bagEntries(state: GameState, ownerId = state.player.id) {
   return Object.entries(personalInventory(state, ownerId)).flatMap(([itemId, count]) =>
     count > 0 && ITEMS[itemId] ? [{ item: ITEMS[itemId], count }] : [],
   );
-}
-
-function requirementsText(requirements?: Partial<Stats>) {
-  return STATS.flatMap(stat => requirements?.[stat] !== undefined ? [`${STAT_NAMES[stat]} ≥ ${requirements[stat]}`] : []).join(' · ');
-}
-
-function resistanceText(resistances?: Partial<Record<Element, number>>) {
-  return (Object.entries(resistances ?? {}) as [Element, number][])
-    .filter(([, value]) => value !== 0)
-    .map(([element, value]) => `${ELEMENTS[element]}抗性 ${value > 0 ? '+' : ''}${Math.round(value * 100)}%`)
-    .join(' · ');
-}
-
-function itemCategory(item: Item) {
-  const slot = itemSlot(item);
-  return [
-    item.rarity ? RARITY[item.rarity] : undefined,
-    item.twoHanded ? '双手武器' : slot ? SLOT_NAMES[slot] : ITEM_TYPES[item.type],
-    item.unique ? '唯一遗物' : undefined,
-  ].filter(Boolean).join(' · ');
-}
-
-function itemEffects(item: Item) {
-  const gains = fieldItemGains(item);
-  const summary = [
-    item.power ? `攻击 +${item.power}` : '',
-    item.defense ? `防御 +${item.defense}` : '',
-    item.magicPower ? `法强 +${item.magicPower}` : '',
-    item.magicDefense ? `法防 +${item.magicDefense}` : '',
-    item.block ? `格挡 +${Math.round(item.block * 100)}%` : '',
-    gains.hp ? `HP +${gains.hp}` : '',
-    gains.mp ? `MP +${gains.mp}` : '',
-    gains.sp ? `SP +${gains.sp}` : '',
-    resistanceText(item.resistances),
-  ].filter(Boolean).join(' · ');
-  if (!summary) return item.description;
-  const hasOtherEffects = item.effects?.some(effect => !['heal', 'restoreMP', 'restoreSP'].includes(effect.kind));
-  return hasOtherEffects ? `${summary} · ${item.description}` : summary;
 }
 
 function localNPCs(state: GameState) {
@@ -478,6 +441,7 @@ export function Persona({ npc, state, send, confirm, allowRecruit, allowGift, jo
           >
             交谈 · {duration(BALANCE.time.talk)}
           </Action>
+          {!inParty && <TradeAction state={state} send={send} partnerId={npc.id} />}
           {showRecruit && (
             <Action tone="primary" reason={recruitReason} onClick={() => send({ type: 'RECRUIT', npcId: npc.id })}>
               {recruitPrice ? `招募 · ${recruitPrice} G` : '邀请同行'}
@@ -629,28 +593,23 @@ function Inn({ state, send, confirm }: PanelProps) {
   );
 }
 
-function equipmentOffer(actor: Actor, slot: Slot, item: Item) {
-  const { before, after, removed } = equipmentPreview(actor, slot, item);
-  const changes: string[] = [];
-  const compare = (label: string, from: number, to: number, percent = false) => {
-    const format = (n: number) => percent ? `${Math.round(n * 100)}%` : String(n);
-    if (format(from) !== format(to)) changes.push(`${label} ${format(from)} → ${format(to)}`);
-  };
-  compare('攻击', before.attack, after.attack);
-  compare('防御', before.defense, after.defense);
-  compare('法强', before.magicAttack, after.magicAttack);
-  compare('法防', before.magicDefense, after.magicDefense);
-  compare('格挡', before.block, after.block, true);
-  for (const element of Object.keys(ELEMENTS) as Element[]) {
-    compare(`${ELEMENTS[element]}抗性`, before.resistances[element] ?? 0, after.resistances[element] ?? 0, true);
+function LocalMarketNews({ state }: { state: GameState }) {
+  const id = state.location.nodeId;
+  const country = countryAt(state, id);
+  const wars = country ? state.warfare?.wars.filter(war => involves(war, country.id)) ?? [] : [];
+  const notices = activeWorldEvents(state, id).flatMap(event => {
+    const template = eventTemplates.find(entry => entry.id === event.templateId);
+    return template?.market ? [template.text] : [];
+  });
+  if (wars.some(war => war.siege?.townId === id)) notices.unshift('城镇被围，进货受阻，军需物资吃紧。');
+  else if (wars.some(war => war.phase !== 'ended')) notices.unshift('战事阻碍运输，军队加紧采购粮盐和矿料。');
+  else if (wars.some(war => war.endedDay !== undefined && warDay(state) - war.endedDay < postwarDays)) {
+    notices.unshift('战后商路恢复，商铺正加紧补货。');
   }
-  const current = (key: Slot) => ITEMS[actor.equipment[key] ?? '']?.name ?? '空';
-  return [
-    `${SLOT_NAMES[slot]} · ${current(slot)} → ${item.name}`,
-    ...(item.twoHanded ? [`副手 · ${current('offHand')} → 双手武器占用`] : []),
-    removed.length ? `放回个人背包 · ${removed.map(entry => ITEMS[entry.id].name).join('、')}` : '无需腾出背包空间',
-    ...(changes.length ? changes : ['战斗属性不变']),
-  ];
+  return <div className="facility-info">
+    {notices.length > 0 && <p className="facility-copy"><strong className="facility-gold">本地行情　</strong>{notices.join('')}</p>}
+    <span className="facility-meta">商货价格随库存逐件调整。前往情报所可比较各地行情。</span>
+  </div>;
 }
 
 function Market({ state, send, confirm, illicit = false }: Pick<PanelProps, 'state' | 'send' | 'confirm'> & { illicit?: boolean }) {
@@ -664,6 +623,7 @@ function Market({ state, send, confirm, illicit = false }: Pick<PanelProps, 'sta
   const gold = personalGold(state, trader.id);
   const full = personalBagLoad(state, trader.id) >= BALANCE.economy.capacity;
   const nodeId = state.location.nodeId;
+  const node = worldNode(state, nodeId);
   const tax = !illicit && countryAt(state, nodeId)?.lawProfile.tradeTax;
   const stall = illicit ? 'blackmarket' : nodeId;
   const stock = Object.keys(state.marketState[stall] ?? {}).flatMap(id => {
@@ -688,26 +648,10 @@ function Market({ state, send, confirm, illicit = false }: Pick<PanelProps, 'sta
             {mode === 'buy' ? '由' : '卖出所得归'}<CurrentName state={state} actor={trader} />{mode === 'buy' ? '付款并收货' : ''}
           </span>
         </div>
-        <div className="market-traders" role="group" aria-label="交易队员">
-          {traders.map(actor => (
-            <button key={actor.id} type="button" aria-label={actor.name} aria-pressed={actor.id === trader.id}
-              aria-describedby={`market-balance-${actor.id}`}
-              onClick={() => {
-                if (mode === 'sell' && actor.id !== trader.id) setQuery('');
-                setTraderId(actor.id);
-              }}>
-              <span className="market-trader-name">
-                <strong><CurrentName state={state} actor={actor} /></strong>
-                {actor.id === state.player.id && <span className="facility-badge">主角</span>}
-                {actor.id === trader.id && <Check size={16} aria-hidden="true" />}
-              </span>
-              <span className="facility-meta" id={`market-balance-${actor.id}`}>
-                <span className="facility-gold">{personalGold(state, actor.id)} G</span>
-                <span>背包 {personalBagLoad(state, actor.id)}/{BALANCE.economy.capacity}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <PartyTraderPicker state={state} traders={traders} trader={trader} select={id => {
+          if (mode === 'sell' && id !== trader.id) setQuery('');
+          setTraderId(id);
+        }} />
       </div>
       <div className="facility-items-head">
         <Tabs label="货品交易" options={[{ id: 'buy', label: '买入' }, { id: 'sell', label: '卖出' }]} selected={mode} select={next => {
@@ -716,6 +660,7 @@ function Market({ state, send, confirm, illicit = false }: Pick<PanelProps, 'sta
         }} />
         {tax && <span className="facility-meta">报价已计入当地 {Math.round(tax * 100)}% 的贸易税。</span>}
       </div>
+      {!illicit && dynamicMarkets(state) && <LocalMarketNews state={state} />}
       {items.length > 0 && (
         <label className="facility-meta facility-market-search">
           {mode === 'buy' ? '搜索本地货品' : '搜索可卖物品'}
@@ -725,7 +670,8 @@ function Market({ state, send, confirm, illicit = false }: Pick<PanelProps, 'sta
       {shown.length > 0 && (
         <div className="facility-card facility-item-list">
           {shown.map(({ item, count }) => {
-            const price = itemPrice(state, item.id, mode, nodeId, illicit ? 'blackmarket' : undefined);
+            const quote = localQuote(state, item.id, nodeId, illicit ? 'blackmarket' : undefined);
+            const price = quote[mode];
             const held = inventory[item.id] ?? 0;
             const reachedLimit = item.stackLimit !== undefined && held >= item.stackLimit;
             const blocked = count < 1 ? '已售罄' : gold < price ? '资金不足' :
@@ -735,16 +681,25 @@ function Market({ state, send, confirm, illicit = false }: Pick<PanelProps, 'sta
             const trade = { actorId: trader.id, itemId: item.id, market: illicit ? 'blackmarket' as const : undefined };
             const category = itemCategory(item);
             const required = requirementsText(item.requirements);
-            const bestPort = !illicit && (item.type === 'trade' || item.type === 'material') && mode === 'buy'
-              ? Object.values(worldNodes(state)).filter(node => node.kind === 'town' && node.id !== nodeId && node.facilities.includes('shop'))
-                .map(node => ({ name: node.name, price: itemPrice(state, item.id, 'sell', node.id) }))
-                .sort((a, b) => b.price - a.price)[0] : undefined;
+            const commercial = !illicit && isCommodity(state, item.id);
+            const units = itemStock(state, item.id, stall);
+            const baseline = commercial && equilibriumStock(state, node, item.id);
+            const specialty = commercial && regionalPriceIndex(state, node, item) < 1;
+            const comparison = commercial && state.marketIntel?.find(entry => entry.itemId === item.id);
+            const highestBid = comparison && comparison.towns.filter(row => row.nodeId !== nodeId).sort((a, b) => b.sell - a.sell)[0];
             return (
               <div key={item.id} className="facility-item-row">
                 <div className="facility-info">
-                  <strong>{item.name}</strong>
+                  <strong>{item.name}{specialty && <span className="facility-count">地区特产</span>}</strong>
                   <span className="facility-meta">{mode === 'buy' ? `库存 ${count} · 已有 ${held}` : `持有 ${count}`}{category ? ` · ${category}` : ''}</span>
-                  {bestPort && <span className="facility-meta">异地参考收购 · {bestPort.name} {bestPort.price} G</span>}
+                  {baseline && <>
+                    <span className="facility-meta">
+                      <strong>{supplyStatus(units, baseline)}</strong>
+                      {mode === 'sell' && `库存 ${units} · `}常备 {baseline}
+                    </span>
+                    <span className="facility-meta">买入价 {quote.buy} G · 卖出价 {quote.sell} G</span>
+                  </>}
+                  {comparison && highestBid && <span className="facility-meta">上次行情 · {worldNode(state, highestBid.nodeId).name} 收购 {highestBid.sell} G（{dateText(comparison.hour)}）</span>}
                 </div>
                 <div className="facility-info">
                   <span className="facility-copy facility-muted">{itemEffects(item)}</span>

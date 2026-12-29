@@ -1,4 +1,5 @@
 {
   "consultationGold": 10,
-  "itemReportLimit": 5
+  "itemReportLimit": 5,
+  "marketReportLimit": 5
 }

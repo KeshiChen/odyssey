@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { MapPin, Search } from 'lucide-react'
 import { ITEMS } from '../content/catalog'
-import { itemReportLimit } from '../content/npc-intelligence.json'
+import { MarketIntel } from './MarketIntel'
+import { commodityIds, isCommodity } from '../core/economy'
+import { itemReportLimit, marketReportLimit } from '../content/npc-intelligence.json'
 import { dateText, durationText } from '../core/shared'
 import type { Dispatch, GameState, ID, IntelCategory, IntelPin, ItemIntel, NpcIntel } from '../core/types'
 import {
@@ -116,11 +118,12 @@ function ItemReport({ state, report, onLocate }: Props & { report: ItemIntel }) 
   </section>
 }
 
-type Category = IntelCategory | 'item'
+type Category = IntelCategory | 'item' | 'market'
+const goodsTypes = { trade: '贸易品', material: '材料', consumable: '食品与饮品' }
 
 export function Intelligence({ state, onLocate, agency }: Props) {
   const [category, setCategory] = useState<Category>('known')
-  const options = category === 'item' ? [] : intelOptions(state, category)
+  const options = category === 'item' || category === 'market' ? [] : intelOptions(state, category)
   const [choice, setChoice] = useState(agency ? '' : options[0]?.npcId ?? '')
   // Always resolve the selection against the current roster, including after a quest expires.
   const selected = options.find(option => option.npcId === choice)
@@ -137,16 +140,24 @@ export function Intelligence({ state, onLocate, agency }: Props) {
   const report = item && state.itemIntel?.find(entry => entry.itemId === item.id)
   const [revision, setRevision] = useState(0)
 
+  const [goodsId, setGoodsId] = useState(state.marketIntel?.[0]?.itemId ?? 'grain')
+  const commodities = category === 'market' ? commodityIds.filter(id => isCommodity(state, id)) : []
+  const goods = commodities.includes(goodsId) ? ITEMS[goodsId] : undefined
+  const goodsType = goods?.type ?? 'trade'
+  const prices = goods && state.marketIntel?.find(entry => entry.itemId === goods.id)
+
   function query() {
     if (!agency) return
-    if (category === 'item') {
+    if (category === 'market') {
+      if (goods) agency.send({ type: 'QUERY_MARKET_INTEL', itemId: goods.id })
+    } else if (category === 'item') {
       if (item && agency.send({ type: 'QUERY_ITEM_INTEL', itemId: item.id }).ok) setRevision(revision + 1)
     } else if (selected) agency.send({ type: 'QUERY_NPC_INTEL', category, npcId: selected.npcId })
   }
 
   return <section className="facility-stack intel-panel" aria-label={agency ? '情报所' : '人物档案'}>
     <div className="facility-card">
-      <h3 className="facility-section-title">{!agency ? '人物档案' : category === 'item' ? '查询物品持有人' : '打听行踪'}</h3>
+      <h3 className="facility-section-title">{!agency ? '人物档案' : category === 'market' ? '商品市场行情' : category === 'item' ? '查询物品持有人' : '打听行踪'}</h3>
       <div className="intel-fields">
         {agency && <label>查询对象
           <select className="facility-select" value={category} onChange={event => {
@@ -156,9 +167,31 @@ export function Intelligence({ state, onLocate, agency }: Props) {
             <option value="known">已认识的角色</option>
             <option value="quest">任务相关角色</option>
             <option value="item">物品持有人</option>
+            <option value="market">商品市场行情</option>
           </select>
         </label>}
-        {category === 'item' ? <>
+        {category === 'market' ? <>
+          <label>商品类别
+            <select className="facility-select" value={goodsType} onChange={event =>
+              setGoodsId(commodities.find(id => ITEMS[id].type === event.target.value) ?? '')}>
+              {Object.entries(goodsTypes).map(([type, title]) => commodities.some(id => ITEMS[id].type === type) &&
+                <option key={type} value={type}>{title}</option>)}
+            </select>
+          </label>
+          <label>选择商品
+            <select className="facility-select" value={goods?.id ?? ''} onChange={event => setGoodsId(event.target.value)}>
+              {commodities.filter(id => ITEMS[id].type === goodsType).map(id => <option key={id} value={id}>{ITEMS[id].name}</option>)}
+            </select>
+          </label>
+          {!!state.marketIntel?.length && <label>近期行情
+            <select className="facility-select" value={prices?.itemId ?? ''} onChange={event => setGoodsId(event.target.value)}>
+              <option value="" disabled>查看过往行情</option>
+              {state.marketIntel.map(entry => <option key={entry.itemId} value={entry.itemId}>
+                {ITEMS[entry.itemId].name} · {dateText(entry.hour, true)}
+              </option>)}
+            </select>
+          </label>}
+        </> : category === 'item' ? <>
           <label>物品类别
             <select className="facility-select" value={group} onChange={event => {
               setGroup(event.target.value as ItemCategory)
@@ -198,7 +231,9 @@ export function Intelligence({ state, onLocate, agency }: Props) {
         </label>}
       </div>
       {selected && category === 'quest' && <p className="facility-meta"><NpcName name={selected.label} wanted={intel?.wanted} /></p>}
-      {category === 'item'
+      {category === 'market'
+        ? <p className="facility-meta">比较各地商铺的库存与含税报价。保留最近 {marketReportLimit} 种商货的记录，查看旧记录免费。</p>
+        : category === 'item'
         ? <p className="facility-meta">查询各地居民的背包与装备，不含同行者和商店。无结果也收取查询费，保留最近 {itemReportLimit} 种物品的记录。</p>
         : !options.length && <p className="facility-meta" role="status">{empty}</p>}
       {agency && <>
@@ -208,15 +243,16 @@ export function Intelligence({ state, onLocate, agency }: Props) {
           {!affordable && <span className="facility-danger">金币不足</span>}
         </div>
         <div className="facility-actions">
-          <button type="button" className="facility-button" data-tone="primary" disabled={(!selected && !item) || !affordable}
+          <button type="button" className="facility-button" data-tone="primary" disabled={(!selected && !item && !goods) || !affordable}
             onClick={query}>
-            <Search size={15} aria-hidden="true" /> {category === 'item' ? '查询持有人' : '查询行踪'}
+            <Search size={15} aria-hidden="true" /> {category === 'market' ? '查询行情' : category === 'item' ? '查询持有人' : '查询行踪'}
           </button>
           <button type="button" className="facility-button" data-tone="quiet" onClick={agency.leave}>离开</button>
         </div>
       </>}
     </div>
     <div aria-live="polite">
+      {prices && <MarketIntel key={prices.itemId + prices.hour} state={state} report={prices} onLocate={onLocate} />}
       {report && <ItemReport key={`${report.itemId}-${revision}`} state={state} report={report} onLocate={onLocate} />}
       {intel ? <Report state={state} intel={intel} onLocate={onLocate} /> :
         !agency && selected && <p className="facility-empty">{UNKNOWN}</p>}

@@ -8,19 +8,21 @@ import { ensurePoliticalIdentities, updatePoliticalResidence } from '../systems/
 import { replenishPopulation, replaceVacancies } from '../systems/population'
 import { advanceWorldSimulation, townMarketFactors } from '../systems/world-events'
 import { worldNodes } from '../world/access'
-import { marketAssortment } from './economy'
+import { advanceCommodityMarkets } from '../systems/commodity-market'
+import { dynamicMarkets, isCommodity, marketAssortment } from './economy'
 import { endLife } from './ending'
 import { log } from './shared'
 import type { GameState } from './types'
 
 export function refillMarkets(state: GameState, replenish = true) {
+  const dynamic = dynamicMarkets(state)
   for (const node of Object.values(worldNodes(state))) {
     if (!node.facilities.includes('shop')) continue
     const shop = state.marketState[node.id] ??= {}
     for (const [itemId, stock] of Object.entries(marketAssortment(state, node))) {
       const item = ITEMS[itemId]
       if (state.settings.expandedArsenal === false && item.rarity) continue
-      if (!replenish && shop[item.id] !== undefined) continue
+      if (shop[item.id] !== undefined && (!replenish || (dynamic && isCommodity(state, item.id)))) continue
       const multiplier = townMarketFactors(state, node.id, item.id).stock
       const target = Math.max(1, Math.floor(stock * multiplier))
       shop[item.id] = multiplier < 1 ? target : Math.max(shop[item.id] ?? 0, target)
@@ -57,6 +59,7 @@ export function advanceTime(state: GameState, hours: number, skipOfferRefresh = 
     advanceNpcSchedules(state)
     if (state.worldHour === midnight) {
       refillMarkets(state)
+      advanceCommodityMarkets(state)
       if (!skipOfferRefresh) refreshOffers(state)
       if (midnight % (hoursPerDay * daysPerYear) === 0) {
         log(state, 'YearPassed', '新的一年开始了。')

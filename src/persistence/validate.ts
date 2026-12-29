@@ -1,7 +1,9 @@
 import type { Actor, Descendant, DynastyArchive, GameState, LifeEnding, Location, NPC, Region } from '../core/types';
 import questTemplates from '../content/quest-templates.json';
 import travelRules from '../content/npc-travel.json';
-import { itemReportLimit } from '../content/npc-intelligence.json';
+import { equilibriumStock, isCommodity, supplyStatus } from '../core/economy';
+import { MARKET_SCALE } from '../systems/commodity-market';
+import { itemReportLimit, marketReportLimit } from '../content/npc-intelligence.json';
 import { itemIntelAvailable } from '../systems/item-intelligence';
 import { BALANCE, ITEMS, ORIGINS, REGIONS, SKILLS, SPELLS } from '../content/catalog';
 import { isRoadEncounter } from '../content/ecology';
@@ -154,6 +156,7 @@ function townStopover(state: Fields, rules: SaveRules): boolean {
   if (rules.version !== currentRules.version || state.ending !== undefined ||
       !fields(state.location) || state.location.kind !== 'town' || state.location.nodeId !== state.recentTown ||
       !fields(route) || route.paused !== 'town' || route.bypassGuard !== undefined ||
+      route.merchant !== undefined || route.merchantChecked !== undefined ||
       route.meeting !== undefined || route.waiting !== undefined || route.metIds !== undefined || route.turnBack !== undefined ||
       route.returning !== undefined || route.escortIds !== undefined) return false;
   const { path, segments, edgeIndex } = route;
@@ -433,7 +436,8 @@ function validateBaseState(value: unknown, rules: SaveRules): value is Fields {
       new Set(value.partyIds).size !== value.partyIds.length ||
       !value.partyIds.every(member => Object.hasOwn(value.npcs as Fields, member)) ||
       !location(value.location, value.seed, rules) || !townStopover(value, rules) || value.combat !== undefined ||
-      value.guard !== undefined) return false;
+      value.guard !== undefined || value.merchant !== undefined || value.merchantChecked !== undefined ||
+      (value.lastMerchantHour !== undefined && !integer(value.lastMerchantHour, 0, worldHour))) return false;
 
   const seed = value.seed;
   return integer(value.gold) && inventory(value.inventory) &&
@@ -650,6 +654,39 @@ function intelligence(value: unknown, key: string, state: GameState, rules: Save
   return nodeId !== undefined || status === 'party' || status === 'dead' || status === 'detained';
 }
 
+function commercialState(state: GameState, rules: SaveRules): boolean {
+  const nodes = worldNodes(rules);
+  const shop = (nodeId: string) => town(nodeId, rules) && nodes[nodeId].facilities.includes('shop');
+  const market = state.commodityMarket;
+  if (market !== undefined) {
+    if (!state.worldSimulation || !fields(market) || !integer(market.lastDay, 1, state.worldSimulation.lastDay) ||
+        !dictionary(market.fractions, (values, nodeId) => shop(nodeId) &&
+          dictionary(values, (carry, item) => isCommodity(state, item) && state.marketState[nodeId]?.[item] !== undefined &&
+            integer(carry, 1 - MARKET_SCALE, MARKET_SCALE - 1)))) return false;
+  }
+  const reports = state.marketIntel;
+  if (reports === undefined) return true;
+  if (!Array.isArray(reports) || reports.length > marketReportLimit) return false;
+  const shopCount = Object.values(nodes).filter(node => node.facilities.includes('shop')).length;
+  let latest = state.worldHour;
+  const seen = new Set<string>();
+  for (const report of reports) {
+    if (!fields(report) || !id(report.itemId) || !isCommodity(state, report.itemId) || seen.has(report.itemId) ||
+        !integer(report.hour, 0, latest) || !Array.isArray(report.towns) || report.towns.length !== shopCount) return false;
+    seen.add(report.itemId);
+    latest = report.hour;
+    const towns = new Set<string>();
+    for (const row of report.towns) {
+      if (!fields(row) || !id(row.nodeId) || !shop(row.nodeId) || towns.has(row.nodeId) ||
+          !integer(row.stock) || row.baseline !== equilibriumStock(state, nodes[row.nodeId], report.itemId) ||
+          row.status !== supplyStatus(row.stock, row.baseline) ||
+          !integer(row.buy, 2, ITEMS[report.itemId].price * 10) || !integer(row.sell, 1, row.buy - 1)) return false;
+      towns.add(row.nodeId);
+    }
+  }
+  return true;
+}
+
 function itemReports(state: GameState, rules: SaveRules): boolean {
   const reports = state.itemIntel;
   if (reports === undefined) return true; // Legacy saves have no item reports.
@@ -774,7 +811,7 @@ function validateWorldState(value: unknown, version: number): boolean {
       (world && state.settings.worldFallback) || (!simulationEnabled && world?.initialChaos !== undefined)) return false;
   return validatePolitics(state) && municipalAccounts(state, rules) && validateWorldSimulation(state) && Object.values(state.debts).every(debt =>
     debt.countryId === undefined || Object.hasOwn(state.politics?.countries ?? {}, debt.countryId)) &&
-    npcLocations(state) && npcKnowledge(state, rules) && validateBounties(state) &&
+    commercialState(state, rules) && npcLocations(state) && npcKnowledge(state, rules) && validateBounties(state) &&
     fallenCompanions(value.fallenCompanions, state, rules) && uniqueRelicOwnership(state);
 }
 

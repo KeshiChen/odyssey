@@ -159,6 +159,7 @@ function archiveLife(state: GameState, gold: number) {
 function clearPriorJourney(state: GameState, archived: DynastyArchive) {
   state.knownNpcIds = []
   state.npcIntel = {}
+  delete state.marketIntel
   delete state.itemIntel
   settleCarriedRemains(state)
   for (const id of state.partyIds) {

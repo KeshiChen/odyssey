@@ -17,6 +17,7 @@ import { terrainArt } from './terrain-art'
 import { NpcName } from './NpcName'
 import { intelLocation } from './Intelligence'
 import { RoadEncounter } from './RoadEncounter'
+import { MerchantEncounter } from './PrivateTrade'
 
 export const art = {
   map: '/art/map.webp',
@@ -186,6 +187,9 @@ function TravelCard({ state, send }: { state: GameState; send: Dispatch }) {
   }
   if (trip.paused === 'npc' && trip.meeting) {
     return <RoadEncounter key={trip.meeting.id} state={state} send={send} />
+  }
+  if (trip.paused === 'merchant' && trip.merchant) {
+    return <MerchantEncounter key={trip.merchant.id} state={state} send={send} />
   }
   if (trip.paused === 'encounter') {
     return <div className="journey-card">
@@ -405,7 +409,7 @@ export function Atlas({ state, selected, select, begin, continueGame, send, visi
   const conditions = state && townConditions(state, node.id)
   const terrain = state?.world?.terrain.nodes[node.id]
   const restricted = travelPlan?.blocked
-  return <div className="atlas-layout" data-meeting={trip?.paused === 'npc' || undefined}>
+  return <div className="atlas-layout" data-meeting={trip?.paused === 'npc' || trip?.paused === 'merchant' || undefined}>
     <section className="atlas-panel" aria-label={state?.world ? '随机世界旅行地图' : '艾尔岚大陆旅行地图'}>
       <div className="atlas-regions" role="group" aria-label="地图区域">
         <button type="button" aria-pressed={region === 'all'} onClick={() => setRegion('all')}>全域</button>

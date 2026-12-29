@@ -4,6 +4,8 @@
 
 **English** · [简体中文](#zh-cn)
 
+As of v0.10.0, peaceful encounters support [resident trading](npc-trade.md). At a shared midpoint, the game resolves personal encounters first, checks for a [temporary merchant](merchant-encounters.md) once, then handles any remaining hostile encounter. The checks have separate state.
+
 ## Two routes to try
 
 Start a **Classic World** (经典世界) as a **Warrior** (战士) with world simulation enabled. Set **World seed** (世界种子) before starting. Each example uses a fresh game.
@@ -53,6 +55,8 @@ Tune discovery and rescue rewards in [road-encounters.json](../src/content/road-
 # P4.2.4 · 旅途偶遇与路边救援 · v0.9.0
 
 [English](#en) · **简体中文**
+
+自 v0.10.0 起，和平偶遇时可与[旅人交易](npc-trade.md#zh-cn)。若多种事件同时发生在路段中点，先处理居民偶遇，再检定一次[临时商人](merchant-encounters.md#zh-cn)，最后处理尚未解决的敌袭。三类事件分别记录处理状态。
 
 ## 两条试玩路线
 

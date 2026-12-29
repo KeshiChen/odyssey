@@ -95,5 +95,29 @@
     "market": { "stock": 1.2 }, "risk": -0.03,
     "goal": 4, "remedies": ["gold", "convoy", "grain"], "resolved": "修复的仓房已接收货物，镇上的路也恢复通行。",
     "expired": "工匠修好主要设施，镇上恢复日常供应。", "recovery": { "prosperity": 5, "security": 3, "unrest": -4 }
+  },
+  {
+    "id": "harvest", "title": "丰收", "text": "谷场上铺满新粮，农户把余粮送进镇里，粮价随之回落。",
+    "weight": 7, "durationDays": 12, "cooldownDays": 50, "when": { "months": [8, 9, 10] },
+    "start": { "prosperity": 3 }, "daily": { "aid": 0.5 },
+    "market": { "grainStock": 1.5, "grainPrice": 0.78 },
+    "goal": 4, "remedies": ["convoy"], "resolved": "各地商队带走了多收的粮食。",
+    "expired": "秋粮陆续入仓，谷场恢复了往日的平静。", "recovery": { "prosperity": 1 }
+  },
+  {
+    "id": "drought", "title": "干旱", "text": "河床干裂，磨坊的水轮停了下来，城里的谷物和干粮都在涨价。",
+    "weight": 5, "durationDays": 11, "cooldownDays": 55, "when": { "months": [3, 4, 5, 6] },
+    "start": { "prosperity": -3, "unrest": 4 }, "daily": { "foodShortage": 2 },
+    "market": { "grainStock": 0.4, "grainPrice": 1.45 },
+    "goal": 4, "remedies": ["grain", "convoy", "gold"], "resolved": "运来的口粮让居民熬过了旱季。",
+    "expired": "一场大雨过后，农户们重新疏通了灌渠。", "recovery": { "unrest": -4 }
+  },
+  {
+    "id": "mining_accident", "title": "矿难", "text": "供货的矿井塌方，铁匠四处打听矿石和金属的来路。",
+    "weight": 4, "durationDays": 9, "cooldownDays": 45, "when": { "months": [2, 5, 8, 11], "road": true },
+    "start": { "prosperity": -3 }, "daily": { "oppression": 0.6 },
+    "market": { "mineralStock": 0.45, "mineralPrice": 1.35 },
+    "goal": 3, "remedies": ["convoy", "gold"], "resolved": "新的货源缓解了矿料短缺。",
+    "expired": "矿工清开了坑道，运矿的车又出现在街头。", "recovery": { "prosperity": 2 }
   }
 ]

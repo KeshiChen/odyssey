@@ -1,0 +1,16 @@
+{
+  "materials": ["rope_flax", "cold_iron", "storm_copper", "reef_mother", "ember_clay", "sunglass_sand"],
+  "foods": ["trail_bread", "sap_tea", "salt_fish", "ember_date"],
+  "minerals": ["blue_ore", "etch_slate", "rime_crystal", "cold_iron", "storm_copper", "sunglass_sand"],
+  "staples": ["grain", "salt"],
+  "importBaseline": { "village": 3, "town": 4, "city": 5 },
+  "maxStock": 9999,
+  "bands": [0.25, 0.6, 1.4, 2],
+  "minFactor": 0.4, "maxFactor": 3.25,
+  "scarcity": 0.88, "surplus": 0.32, "surplusFloor": 0.5,
+  "postwarDays": 8, "postwarTrade": 1.45,
+  "specialistOutput": 0.115, "ordinaryOutput": 0.079, "importOutput": 0.047,
+  "demand": 0.076, "foodDemand": 0.09, "warDemand": 1.28,
+  "importRate": 0.2, "exportRate": 0.18, "localRecovery": 0.075,
+  "reserveThreshold": 0.82, "reserveRate": 0.22, "junctionAccess": 0.32
+}

@@ -24,8 +24,9 @@ function fined(dynamicWorld = false) {
 }
 
 function travel(state: GameState, nodeId: string) {
-  state.rngState = 123456789 // Keep this trip clear of roadside encounters.
-  return act(state, { type: 'TRAVEL_TO', nodeId })
+  state.rngState = 123456789 // Keep this trip clear of hostile encounters.
+  const trip = act(state, { type: 'TRAVEL_TO', nodeId })
+  return trip.travel?.paused === 'merchant' ? act(trip, { type: 'CONTINUE_TRAVEL' }) : trip
 }
 
 const pay = (state: GameState, amount: number, townId = 'home') => act(state, { type: 'PAY_TOWN_FINE', townId, amount })

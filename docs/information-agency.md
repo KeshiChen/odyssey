@@ -1,6 +1,6 @@
 <a name="en"></a>
 
-# Information Agency, item holders and character records · v0.9.0
+# Information Agency, market prices and personal records · v0.10.0
 
 **English** · [简体中文](#zh-cn)
 
@@ -13,6 +13,14 @@
 5. Reload the manual save, reach White Oak Town (白橡镇) before the deadline, deliver the letter, and return to report back. When the quest closes, characters linked only to that quest disappear from **Quest-related characters**. Fenn stays on your list of known characters.
 
 In the Classic World, Creekbridge Village, White Oak Town, Red Cedar Town (赤杉镇), and other settlements have an Information Agency. New random worlds also provide one at the starting settlement, each regional center, and every city. You can still buy reports with world simulation disabled. Missing details, such as citizenship, appear as **Unknown** (不详).
+
+## Compare markets
+
+Select **Commodity market prices** (商品市场行情), a category (商品类别) and a commodity (选择商品). **Check prices** (查询行情) charges the protagonist 10 G once. Reports cover public shops. The buy column shows what you pay, the sell column what you receive. Both include local taxes and applicable discounts. A quotation with no stock (无货) cannot be filled at that moment.
+
+Sort by buy or sell price, scarcity or Chinese town name. Each page has up to eight towns. **Locate on map** (地图定位) opens the normal route planner. Stock and prices may change before arrival. The highlighted difference compares single units before travel expenses. The report does not check border admission or promise a profit.
+
+**Recent prices** (近期行情) recalls up to five distinct commodities free of charge. A new purchase for the same commodity replaces that report. Time, war, ownership changes and personal trades never rewrite a purchased report. Shops show live local prices and label any historical bid from elsewhere. The successor keeps the world's stock and starts with no purchased reports. The shared fee and report limit are in `src/content/npc-intelligence.json`. See [examples](commodity-economy.md).
 
 ## Find an item holder
 
@@ -64,7 +72,7 @@ Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts`
 
 <a name="zh-cn"></a>
 
-# 情报所、物品持有人与人物档案 · v0.9.0
+# 情报所、商品行情与人物档案 · v0.10.0
 
 [English](#en) · **简体中文**
 
@@ -77,6 +85,14 @@ Run `npm test -- tests/npc-intelligence.test.ts tests/item-intelligence.test.ts`
 5. 读取刚才的手动存档，在送信期限内前往白橡镇，交信后返回报告。委托结案后，专属于这份委托的角色会从「任务相关角色」移除，斐恩仍在熟人名册中。
 
 经典世界的溪桥村、白橡镇、赤杉镇等地设有情报所。新随机世界的起点、各地区中心和城市也有这项设施。关闭动态世界模拟后仍可查询，缺少国籍等资料时显示「不详」。
+
+## 比较各地行情
+
+选择「商品市场行情」，通过「商品类别」和「选择商品」确定商货，点击「查询行情」。一次成功查询从主角扣除 10 G。报告覆盖各地普通商铺。买入价是你支付的金额，卖出价是你收到的金额，均已计入当地税费和适用的声望折扣。标有「无货」的报价当时无法购入。
+
+可按买入价、卖出价、供应状况或城镇名称排序，每页最多八座城镇。「地图定位」可打开常规路线规划。突出显示的单件价差未扣除旅费，报告也不会替你检查入境资格。实际成交价以抵达时的商铺为准。
+
+「近期行情」免费保留五种不同商货的记录。同一种商品重新付费后替换旧报告。时间推进、战争、易主和买卖不会改写历史报告。商铺显示本地现价，异地报价注明采集日期。继承人延续世界库存，需要自行购买行情。费用与报告数量上限见 `src/content/npc-intelligence.json`。详见[跑商示例](commodity-economy.md#zh-cn)。
 
 ## 查找物品持有人
 
