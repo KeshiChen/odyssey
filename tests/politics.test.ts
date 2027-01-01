@@ -87,7 +87,11 @@ describe('P3 国家、文化和组织', () => {
     state = apply(state, { type: 'WAIT', days: 2 })
     state = apply(state, { type: 'FACTION_ACTION', factionId, action: 'work' })
     expect(actorIdentity(state)?.memberships[factionId].rank).toBe('trusted')
+    state.player.potential = 100
+    const startHour = state.worldHour
     state = apply(state, { type: 'FACTION_ACTION', factionId, action: 'learn' })
+    expect(state.player.potential).toBe(74)
+    expect(state.worldHour - startHour).toBe(120)
     expect(state.player.skills).toContain(skillId)
     expect(state.politics!.countryReputation.oak_charter).toBe(0)
     expect(teachableSkills({ ...state, location: { kind: 'town', nodeId: 'oak' } }).map(skill => skill.id)).not.toContain(skillId)

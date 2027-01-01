@@ -8,7 +8,7 @@
 
 > **About this specification**
 >
-> The v1.1 design includes early balance values and planned features such as endgame crises. For the rules in v0.9.0, see the [player guide](../README.md), [road encounters](road-encounters.md), [individual residents](resident-generation.md), [NPC interactions](npc-interactions.md) and [warfare documentation](warfare.md).
+> The v1.1 design includes early balance values and planned features such as endgame crises. For the rules in v0.12.0, see the [player guide](../README.md), [character creation](character-creation.md), [personal potential](character-progression.md), [skill learning](skill-learning.md), [road encounters](road-encounters.md), [individual residents](resident-generation.md), [NPC interactions](npc-interactions.md) and [warfare documentation](warfare.md).
 
 [Vision](#en-2) · [World](#en-3) · [Characters](#en-5) · [Quests](#en-7) · [Dungeons](#en-8) · [Combat](#en-9) · [Relationships](#en-10) · [Economy](#en-12) · [Architecture](#en-15) · [Testing](#en-17) · [Expansions](#en-19) · [References](#en-a)
 
@@ -40,7 +40,7 @@ On a fantasy continent where people age, remember and live by social rules, an u
 
 1. **Freedom of choice.** Give beginners a safe starting region while leaving dangerous places open. Players can decline storylines. Marriage, combat, kindness and becoming a ruler must all remain optional.
 2. **Time has a cost.** Traveling, training, resting and exploring all take time out of a character’s life. Quest deadlines and NPC activity run on the same clock.
-3. **Growth has a cost.** Experience never raises attributes directly. Training turns potential into ability, forcing choices about money, time, equipment and relationships.
+3. **Growth has a cost.** Earning potential leaves attributes unchanged. Training turns potential into ability, forcing choices about money, time, equipment and relationships.
 4. **Actions have consequences.** Track reputation, alignment, regional law and NPC feelings independently. A good person can break the law, and a villain can honor a contract.
 5. **Stories emerge from play.** Generate biographies from events that actually happened. Never invent achievements for the player.
 6. **Keep production manageable.** Use a node map, town menus, 2D dungeons and ATB combat. A seamless 3D open world is outside the scope.
@@ -118,7 +118,7 @@ critChance = clamp(0.03 + SPI*0.002, 0.03, 0.35)
 atbPerSecond = (14 + 0.65*AGI) * fatigueMultiplier
 ```
 
-Empty equipment slots contribute 0. Recalculating derived stats must never refill HP or MP automatically. Lifetime experience (`lifetimeXP`) and available potential (`potential`) increase together, so gaining 30 XP grants 30 potential. One training session raises a chosen attribute by 1. It costs `ceil((8+currentStat)*costMultiplier)` potential, `ceil((8+currentStat)*2)` G and 120 hours. Regular training caps at 40. P1 specialist training raises the cap to 80 and doubles the cost and time. If requirements are unmet, take no payment and advance no time. Warn about deadline conflicts before training and let the player cancel. Aim for midgame attributes of 20–30. There are no traditional experience levels. Adventurer ranks may serve as descriptive titles without restricting access.
+Empty equipment slots contribute 0. Recalculating derived stats must never refill HP or MP automatically. Characters earn personal potential (`potential`) from battles, completed quests and successful trap disarming. One training session raises a chosen attribute by 1. It costs `ceil((8+currentStat)*costMultiplier)` potential, `ceil((8+currentStat)*2)` G and 120 hours. Regular training caps at 40. P1 specialist training raises the cap to 80 and doubles the cost and time. If requirements are unmet, take no payment and advance no time. Warn about deadline conflicts before training and let the player cancel. Aim for midgame attributes of 20–30. There are no traditional experience levels. Adventurer ranks may serve as descriptive titles without restricting access.
 
 ## 6. Towns and facilities
 
@@ -197,15 +197,15 @@ finalDamage = max(1, floor(damage * (target.guarding ? 0.5 : 1)))
 escapeChance = clamp(0.50 + 0.015*(partyAvgAGI-enemyAvgAGI), 0.15, 0.90)
 ```
 
-Spark costs 5 MP and hits a single target with power 0.85 and a flat bonus of 5. Ice Spike costs 8 MP, with power 1.05 and a flat bonus of 8. Heal costs 6 MP and restores `floor(10+0.8*magicAttack)` HP, up to `maxHP`. Protection (P1) costs 8 MP and reduces damage from the next 2 hits by 25%. In P0, characters learn spells through their starting origin or from the instructor beside the Information Agency. Spark costs 20 G and requires INT ≥ 10, Heal costs 25 G and requires SPI ≥ 12, and Ice Spike costs 35 G and requires INT ≥ 16. P1 moves instruction to local spirit temples and retains previously learned abilities. Disable spells when the caster lacks sufficient MP.
+Spark costs 5 MP and hits a single target with power 0.85 and a flat bonus of 5. Ice Spike costs 8 MP, with power 1.05 and a flat bonus of 8. Heal costs 6 MP and restores `floor(10+0.8*magicAttack)` HP, up to `maxHP`. Protection (P1) costs 8 MP and reduces damage from the next 2 hits by 25%. In P0, characters learn spells through their starting origin or from the instructor beside the Information Agency. Spark costs 20 G and requires INT ≥ 10, Heal costs 25 G and requires SPI ≥ 12, and Ice Spike costs 35 G and requires INT ≥ 16. P1 moves instruction to local spirit temples and retains previously learned abilities. Disable spells when the caster lacks sufficient MP. In v0.12.0, [paid lessons](skill-learning.md) require personal gold and potential and take five days for native skills or ten days for cross-class skills.
 
 Enemy AI prioritizes self-healing at HP ≤ 30% if healing is available. Otherwise, if the enemy can cast a spell, it has a 40% chance to do so. In all other cases it uses a basic attack. Target the living opponent with the lowest fraction of HP remaining 70% of the time. For the other 30%, choose uniformly among living opponents. Use a seeded RNG so both decisions and damage are reproducible.
 
-At HP = 0, a unit falls immediately and can no longer act. If the protagonist falls, the party loses and the protagonist’s life ends. In normal mode, the player may load a save. In P0, downed companions recover with 1 HP if the party wins. P1 adds optional permadeath. Victory awards the configured gold, XP and one loot roll for each enemy. In P0, each surviving participant earns the full XP award. The protagonist can spend potential, and companions can train from P1 onward. Fleeing yields no loot. Resolve the outcome exactly once, even across multiple frames. The battle screen shows both sides' status, commands, action gauges, target selection and the last 8 log entries.
+At HP = 0, a unit falls immediately and can no longer act. If the protagonist falls, the party loses and the protagonist’s life ends. In normal mode, the player may load a save. In P0, downed companions recover with 1 HP if the party wins. P1 adds optional permadeath. Victory awards the configured gold, potential and one loot roll for each enemy. Each standing permanent party member receives the full base potential, adjusted for personal traits. The protagonist can spend potential, and companions can train from P1 onward. Fleeing yields no loot. Resolve the outcome exactly once, even across multiple frames. The battle screen shows both sides' status, commands, action gauges, target selection and the last 8 log entries.
 
 **P0 enemy data**
 
-| ID | HP | ATK | DEF | MDEF | AGI | XP | G | Drop |
+| ID | HP | ATK | DEF | MDEF | AGI | Potential | G | Drop |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | rat | 26 | 12 | 4 | 3 | 12 | 8 | 4 | Herb 25% |
 | wolf | 44 | 18 | 7 | 5 | 15 | 14 | 6 | Wolf Hide 40% |
@@ -341,7 +341,7 @@ type Stats = { STR:number; AGI:number; INT:number; SPI:number };
 type Location = { kind:'town'|'dungeon'|'travel'; nodeId:ID; floor?:number; x?:number; y?:number };
 interface Actor {
   id:ID; name:string; birthHour:number; origin:ID; stats:Stats;
-  hp:number; mp:number; fatigue:number; lifetimeXP:number; potential:number;
+  hp:number; mp:number; fatigue:number; potential:number;
   equipment:Partial<Record<'weapon'|'armor'|'accessory',ID>>;
   spells:ID[]; location:Location; alive:boolean;
 }
@@ -405,7 +405,7 @@ Keep the game runnable throughout M1–M4. Implement the core rules while art is
 2. **Travel.** With no encounters, home → oak takes 48 hours, costs a solo traveler 4 G, and ends at the correct node. Simulate an encounter and resume from the midpoint. Verify that no time or fare is charged twice.
 3. **Quests.** Accept a delivery, hand the parcel to the recipient, and return to report. Remove the quest parcel correctly and pay the reward exactly once. A second report must fail and leave state unchanged.
 4. **Deadlines.** Allow a report at deadlineHour. At deadlineHour+1 the quest must be expired. A single training session spanning several days must also trigger expiry and create the debt only once.
-5. **Progression.** Victories and quests grant only XP and potential, with no automatic level gain. With enough potential and gold, training raises the chosen stat by +1 and takes 120 hours. Insufficient resources must cost neither money nor time.
+5. **Progression.** Victories and quests award personal potential without automatic level gains. With enough potential and gold, training raises the chosen stat by +1 and takes 120 hours. Insufficient resources must cost neither money nor time.
 6. **Shops.** Buying, selling, equipping, and unequipping must never duplicate items. Quest items cannot be sold, balances must stay nonnegative, and recalculating derived stats must never restore HP for free.
 7. **Dungeons.** Walking into a wall costs no time. All stairs and exits must be reachable. Saving and reloading after opening a chest must never regenerate its contents. Quest monsters are excluded from regular respawns.
 8. **ATB.** Pause when a character is ready for input. Check damage reduction while guarding, healing caps, MP requirements, and target reselection if a target dies. A successful escape grants no rewards. Resolve an enemy victory only once.
@@ -564,7 +564,7 @@ The verification date was 2026-12-09. The review cross-checked the official desi
 
 > **文档范围**
 >
-> v1.1 设计稿保留了早期平衡参数和终局危机等规划内容。v0.9.0 的实际玩法请参阅[游戏指南](../README.md#zh-cn)、[旅途偶遇](road-encounters.md#zh-cn)、[居民生成](resident-generation.md#zh-cn)、[居民互动](npc-interactions.md#zh-cn)和[战争系统说明](warfare.md#zh-cn)。
+> v1.1 设计稿保留了早期平衡参数和终局危机等规划内容。v0.12.0 的实际玩法请参阅[游戏指南](../README.md#zh-cn)、[角色创建](character-creation.md#zh-cn)、[个人潜能](character-progression.md#zh-cn)、[技能学习](skill-learning.md#zh-cn)、[旅途偶遇](road-encounters.md#zh-cn)、[居民生成](resident-generation.md#zh-cn)、[居民互动](npc-interactions.md#zh-cn)和[战争系统说明](warfare.md#zh-cn)。
 
 [产品愿景](#zh-cn-2) · [世界地图](#zh-cn-3) · [角色成长](#zh-cn-5) · [委托](#zh-cn-7) · [地下城](#zh-cn-8) · [战斗](#zh-cn-9) · [人际关系](#zh-cn-10) · [经济](#zh-cn-12) · [软件架构](#zh-cn-15) · [验收测试](#zh-cn-17) · [后续扩展](#zh-cn-19) · [参考资料](#zh-cn-a)
 
@@ -594,7 +594,7 @@ The verification date was 2026-12-09. The review cross-checked the official desi
 
 1. 自由选择：初始区域安全但不封锁高危区域；可以拒绝剧情，不把结婚、战斗、善良或称王变成通关必需。
 2. 时间有代价：旅行、训练、休息、探索均消耗人生时间，委托期限与 NPC 变化共享同一时钟。
-3. 成长有成本：经验不直接提升属性；能力通过训练兑现，金钱、时间、装备与关系形成取舍。
+3. 成长有成本：获得潜能不会直接提升属性；能力通过训练兑现，金钱、时间、装备与关系形成取舍。
 4. 行为有后果：名声、善恶、地区法律和 NPC 情感分离；善人也可能违法，恶人也可能信守合同。
 5. 故事由系统涌现：由真实发生的事件生成传记，而非凭空编造玩家事迹。
 6. 克制制作成本：节点地图 + 城镇菜单 + 2D 迷宫 + ATB；不制作无缝 3D 开放世界。
@@ -670,7 +670,7 @@ critChance = clamp(0.03 + SPI*0.002, 0.03, 0.35)
 atbPerSecond = (14 + 0.65*AGI) * fatigueMultiplier
 ```
 
-装备不存在时贡献 0；重算派生值不得自动回满 HP/MP。累计经验 lifetimeXP 与可用潜能 potential 同时增加（获得 30XP 即 +30 potential）。训练一次指定一个属性提升 1：花费 ceil((8+currentStat)*costMultiplier) 潜能、ceil((8+currentStat)*2) G、120h。普通训练上限 40，P1 专业训练上限 80（双倍费用/时间）。条件不足不得扣款或走时；训练前警告期限冲突并允许取消。目标为中期属性 20–30。无传统经验等级；可显示冒险评价称号而非等级限制。
+装备不存在时贡献 0；重算派生值不得自动回满 HP/MP。战斗、委托结案与成功拆解机关可获得个人潜能（`potential`）。训练一次指定一个属性提升 1：花费 ceil((8+currentStat)*costMultiplier) 潜能、ceil((8+currentStat)*2) G、120h。普通训练上限 40，P1 专业训练上限 80（双倍费用/时间）。条件不足不得扣款或走时；训练前警告期限冲突并允许取消。目标为中期属性 20–30。无传统经验等级；可显示冒险评价称号而非等级限制。
 
 ## 6. 城镇与设施
 
@@ -745,15 +745,15 @@ finalDamage = max(1, floor(damage * (target.guarding ? 0.5 : 1)))
 escapeChance = clamp(0.50 + 0.015*(partyAvgAGI-enemyAvgAGI), 0.15, 0.90)
 ```
 
-火花：MP 5，power 0.85，flat 5，单体；冰刺：MP 8，power 1.05，flat 8；治疗：MP 6，恢复 floor(10+0.8*magicAttack)，不能超过 maxHP；守护（P1）：MP 8，2 次受击减伤 25%。P0 法术由初始出身或情报所旁的导师学习（火花 20G/INT≥10，治疗 25G/SPI≥12，冰刺 35G/INT≥16）；P1 改为各地灵体神殿教学，保留已习得技能。MP 不足时不可选择。
+火花：MP 5，power 0.85，flat 5，单体；冰刺：MP 8，power 1.05，flat 8；治疗：MP 6，恢复 floor(10+0.8*magicAttack)，不能超过 maxHP；守护（P1）：MP 8，2 次受击减伤 25%。P0 法术由初始出身或情报所旁的导师学习（火花 20G/INT≥10，治疗 25G/SPI≥12，冰刺 35G/INT≥16）；P1 改为各地灵体神殿教学，保留已习得技能。MP 不足时不可选择。v0.12.0 的[付费课程](skill-learning.md#zh-cn)同时消耗个人金币和潜能，本职业学习用时 5 天，跨职业学习用时 10 天。
 
 敌人 AI：若 HP≤30% 且有治疗，优先治疗自己；否则若可施法则 40% 概率施法；否则普攻。目标 70% 概率选择当前 HP 比率最低的存活敌对角色，30% 从存活者均匀抽取。使用 seed RNG，决策与伤害须可重现。
 
-HP=0 立即倒地，不再行动。主角倒地判战败并进入人生结局（普通模式可读档）；队友 P0 倒地且队伍胜利时以 1HP 恢复，P1 增加可选永久死亡模式。胜利获得每只敌人设定的金钱、XP 和一次掉落抽样；全体参与存活队员 P0 获得完整 XP（主角潜能可消费，队友 P1 可训练）；逃跑无战利品。禁止每帧重复结算。战斗屏显示双方状态、指令、行动条、目标选择与最近 8 条日志。
+HP=0 立即倒地，不再行动。主角倒地判战败并进入人生结局（普通模式可读档）；队友 P0 倒地且队伍胜利时以 1HP 恢复，P1 增加可选永久死亡模式。胜利获得每只敌人设定的金钱、潜能和一次掉落抽样。参战且未倒地的正式成员各按完整基础奖励与个人特质获得潜能（主角潜能可消费，队友 P1 可训练）；逃跑无战利品。禁止每帧重复结算。战斗屏显示双方状态、指令、行动条、目标选择与最近 8 条日志。
 
 P0 敌人数据：
 
-| ID | HP | ATK | DEF | MDEF | AGI | XP | G | 掉落 |
+| ID | HP | ATK | DEF | MDEF | AGI | 潜能 | G | 掉落 |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | rat | 26 | 12 | 4 | 3 | 12 | 8 | 4 | 药草 25% |
 | wolf | 44 | 18 | 7 | 5 | 15 | 14 | 6 | 狼皮 40% |
@@ -889,7 +889,7 @@ type Stats = { STR:number; AGI:number; INT:number; SPI:number };
 type Location = { kind:'town'|'dungeon'|'travel'; nodeId:ID; floor?:number; x?:number; y?:number };
 interface Actor {
   id:ID; name:string; birthHour:number; origin:ID; stats:Stats;
-  hp:number; mp:number; fatigue:number; lifetimeXP:number; potential:number;
+  hp:number; mp:number; fatigue:number; potential:number;
   equipment:Partial<Record<'weapon'|'armor'|'accessory',ID>>;
   spells:ID[]; location:Location; alive:boolean;
 }
@@ -953,7 +953,7 @@ M1–M4 均应保持可运行；不可等待所有美术完成再实现核心规
 2. 旅行：home→oak 无遭遇时耗 48h，单人旅费 4G，抵达正确节点；模拟遭遇后从中点继续，最终不重复耗时/扣款。
 3. 委托：配送接取、收件人交付、返回报告，正确扣除任务包裹且仅一次发奖；重复报告失败且状态不变。
 4. 期限：deadlineHour 时刻可报告；deadlineHour+1 后 expired；一次跨越多日训练也须触发过期并只生成一次债务。
-5. 成长：胜利/任务只增加 XP/潜能，不自动升级；潜能、金钱充足训练 +1 且消耗 120h；不足时不扣款/走时。
+5. 成长：战斗胜利和委托结案可获得个人潜能，不自动升级；潜能、金钱充足训练 +1 且消耗 120h；不足时不扣款/走时。
 6. 商店：买入、卖出、装备、卸下不复制物品，任务物不可出售，资金不得为负，HP 不因重算派生属性免费恢复。
 7. 地下城：撞墙不消耗时间，可到达全部楼梯/出口；开启宝箱后存读档不会再生成物品；任务怪不会普通刷新。
 8. ATB：待命角色出现时暂停；防御减伤、治疗上限、MP 校验、目标死亡重选、逃跑成功无奖励、敌人胜利一次性结算。

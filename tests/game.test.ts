@@ -101,7 +101,7 @@ describe('新档、道路和委托', () => {
     const reported = apply(before, { type: 'REPORT_QUEST', questId });
     expect(reported.gold).toBe(before.gold + before.quests[questId].rewardGold);
     expect(reported.gold).toBeGreaterThan(120);
-    expect(reported.player.lifetimeXP).toBe(before.quests[questId].rewardXP);
+    expect(reported.player).not.toHaveProperty('lifetimeXP');
     expect(reported.player.potential).toBe(before.quests[questId].rewardXP);
     expect(reported.player.stats).toEqual(before.player.stats);
     invalid(reported, { type: 'REPORT_QUEST', questId });

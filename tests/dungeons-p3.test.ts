@@ -136,7 +136,7 @@ describe('P3 随机世界中的地下城', () => {
     inside.rngState = 1
     const cleared = play(inside, { type: 'DISARM_TRAP' })
     expect(cleared.dungeonState[nodeId].traps?.[`${floor}:${trap.x},${trap.y}`]).toBe(true)
-    expect(cleared.player.lifetimeXP).toBe(inside.player.lifetimeXP + before.disarm!.experience)
+    expect(cleared.player.potential).toBe(inside.player.potential + before.disarm!.potential)
 
     const chest = marker(rows, 'C')
     cleared.location = { ...cleared.location, ...chest }

@@ -5,7 +5,7 @@ const labels = {
   attack: '物理攻击', magicAttack: '魔法攻击', defense: '物理防御', magicDefense: '魔法防御',
   maxHP: '生命上限', maxMP: '魔力上限', maxSP: '体力上限', atbSpeed: '行动条积累速度', crit: '暴击率',
   initialAtb: '开战行动值', negotiation: '战斗交涉成功率', survival: '以 1 点生命幸存的概率',
-  xp: '经验及对应潜能', training: '属性与冒险技能训练潜能', physicalLearning: '学习武技所需潜能',
+  potentialGain: '潜能获取', training: '属性与冒险技能训练潜能', physicalLearning: '学习武技所需潜能',
   spellLearning: '学习法术所需潜能', travelCost: '个人路费', travelFatigue: '个人旅途疲劳',
   roadRisk: '队伍遇袭风险', awareness: '抵抗偷窃与暗杀的概率', buy: '买入价格', sell: '卖出价格',
   privateBuy: '与居民交易时买价', privateSell: '与居民交易时卖价', affinity: '正向好感变化',
@@ -35,7 +35,7 @@ export function validateTraitDefinitions(rows: TraitDefinition[]) {
         !unique(def.conflicts) || !Number.isSafeInteger(weight) || weight < 0 ||
         (cost === null && weight > 0) || (weight > 0) !== def.sources.includes('innate') ||
         (cost !== null) !== def.sources.includes('character_creation') ||
-        (cost !== null && (!Number.isSafeInteger(cost) || cost === 0 || (cost < 0) !== (kind === 'negative'))) ||
+        (cost !== null && (!Number.isSafeInteger(cost) || cost === 0 || (kind !== 'mixed' && (cost < 0) !== (kind === 'negative')))) ||
         !Object.keys(effects).length || Object.entries(effects).some(([key, n]) =>
           !Object.hasOwn(labels, key) || !Number.isSafeInteger(n) || !n || Math.abs(n) > 100)) {
       throw Error(`特质定义无效：${id}`)

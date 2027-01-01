@@ -35,6 +35,7 @@ describe('P2 装备与学习', () => {
     let state = start()
     state.location = { kind: 'town', nodeId: 'oak' }
     state.settings.expandedArsenal = false
+    state.player.potential = SKILLS.quick_combo.learnCost
     expect(dispatch(state, { type: 'LEARN_SKILL', skillId: 'quick_combo' }).ok).toBe(false)
     expect(dispatch(state, { type: 'BUY_ITEM', itemId: 'willow_buckler' }).ok).toBe(false)
     state = apply(state, { type: 'ENABLE_ARSENAL' })
@@ -42,6 +43,7 @@ describe('P2 装备与学习', () => {
     state = apply(state, { type: 'LEARN_SKILL', skillId: 'quick_combo' })
     expect(state.player.skills).toContain('quick_combo')
     expect(state.gold).toBe(before - SKILLS.quick_combo.learnCost)
+    expect(state.player.potential).toBe(0)
     expect(dispatch(state, { type: 'LEARN_SKILL', skillId: 'quick_combo' }).ok).toBe(false)
     expect(dispatch(state, { type: 'LEARN_SKILL', skillId: 'hammer_quake' }).ok).toBe(false)
   })

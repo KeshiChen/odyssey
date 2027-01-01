@@ -117,12 +117,13 @@ describe('P1 寿命与人物日程', () => {
     Object.assign(companion, {
       status: 'party', birthHour: state.worldHour - 45 * YEAR + DAY, lifespanHour: state.worldHour + 20 * YEAR,
       stats: { STR: 32, AGI: 40, INT: 21, SPI: 14 }, skills: ['quick_combo'], spells: ['spark'],
-      lifetimeXP: 244, potential: 4, trapTraining: true, stealthLevel: 3,
+      potential: 4, trapTraining: true, stealthLevel: 3,
     })
     const next = apply(apply(state, { type: 'RETIRE' }), { type: 'SUCCEED', childId: 'family-child-1' })
     const prior = next.npcs[companion.id]
+    expect(prior).not.toHaveProperty('lifetimeXP')
     expect(prior).toMatchObject({ status: 'alive', stats: companion.stats, equipment: companion.equipment,
-      skills: companion.skills, spells: companion.spells, lifetimeXP: 244, potential: 4, trapTraining: true, stealthLevel: 3 })
+      skills: companion.skills, spells: companion.spells, potential: 4, trapTraining: true, stealthLevel: 3 })
     advanceTime(next, DAY)
     expect(prior.stats).toEqual({ STR: 31, AGI: 39, INT: 20, SPI: 13 })
   })

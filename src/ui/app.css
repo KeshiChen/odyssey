@@ -595,7 +595,6 @@ button.heading-back:hover { color: var(--gold); }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 61px; padding: 12px 17px; border-bottom: 1px solid #51513f; }
 .dialog-heading h2 { font: 680 22px var(--serif); letter-spacing: .09em; }
 .dialog-heading .icon-button { width: 34px; height: 34px; }
-.creation { display: grid; grid-template-columns: 32% 1fr; }
 .creation-cover {
   display: flex;
   flex-direction: column;
@@ -610,7 +609,7 @@ button.heading-back:hover { color: var(--gold); }
   border-right: 1px solid #5e573e;
 }
 .creation-cover > span:not(.portrait) { display: flex; gap: 5px; align-items: center; padding: 5px 8px; background: #1a2219db; border: 1px solid #b3a46e8c; border-radius: 4px; }
-.creation-fields, .confirm-body, .save-body, .settings-body { display: grid; gap: 13px; padding: 17px; }
+.confirm-body, .save-body, .settings-body { display: grid; gap: 13px; padding: 17px; }
 .field { display: grid; gap: 5px; font-size: 12px; font-weight: 570; color: #c7c1a9; }
 .field input:not([type="range"]), .field select {
   min-height: 39px;
@@ -626,7 +625,6 @@ button.heading-back:hover { color: var(--gold); }
 .field > span { display: flex; gap: 7px; align-items: center; }
 .field > span b { margin-left: auto; }
 .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.creation legend { color: #c7c1a9; font-size: 12px; margin-bottom: 6px; }
 .origin-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .origin { min-height: 40px; padding: 5px 3px; border: 1px solid #5a5e49; border-radius: 4px; background: #20261e; color: #ceccb4; font-size: 12px; }
 .origin:hover, .origin.active { color: #f1d39a; border-color: #ac955e; background: #b0955733; }
@@ -767,7 +765,6 @@ button.heading-back:hover { color: var(--gold); }
   .atlas-stage[data-overview="true"] .node-pin { width: 17px; height: 17px; }
   .atlas-stage[data-overview="true"] .node-pin svg { width: 10px; height: 10px; }
   .map-legend { padding: 8px 11px; gap: 7px 10px; }
-  .creation { grid-template-columns: 1fr; }
   .creation-cover { min-height: 86px; flex-direction: row; justify-content: flex-start; align-items: end; border-right: 0; border-bottom: 1px solid #5e573e; background-position: 50% 59%; padding: 9px 13px; }
   .ending-stats { grid-template-columns: repeat(3, 1fr); }
   .ending-stats span:nth-child(n + 4) { border-top: 1px solid var(--line); }

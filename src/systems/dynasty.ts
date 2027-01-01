@@ -46,7 +46,7 @@ function newActor(state: GameState, child: Descendant): Actor {
   const origin = ORIGINS[child.origin]
   const actor: Actor = {
     id: child.id, name: child.name, birthHour: child.birthHour, origin: origin.id, gender: profile?.gender ?? childGender(state, child.id), appearance: '旅人',
-    traits: structuredClone(profile?.traits ?? []), stats: { ...(profile?.stats ?? origin.stats) }, hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, stealthLevel: profile?.stealthLevel ?? 0, trapTraining: profile?.trapTraining,
+    traits: structuredClone(profile?.traits ?? []), stats: { ...(profile?.stats ?? origin.stats) }, hp: 0, mp: 0, fatigue: 0, potential: 0, stealthLevel: profile?.stealthLevel ?? 0, trapTraining: profile?.trapTraining,
     equipment: { mainHand: origin.weapon, body: BALANCE.start.armor }, spells: [...(profile?.spells ?? origin.spells)], skills: [...(profile?.skills ?? [])], alive: true,
   }
   const max = derived(actor)
@@ -219,11 +219,11 @@ export function restoreFamily(state: GameState) {
 
 // Copy only actor data. A protagonist cannot carry a resident's status, route or second purse.
 function succeedingActor(npc: NPC): Actor {
-  const { name, birthHour, origin, gender, appearance, stats, hp, mp, sp, fatigue, lifetimeXP, potential,
+  const { name, birthHour, origin, gender, appearance, stats, hp, mp, sp, fatigue, potential,
     equipment, spells, skills, alive, lifespanHour, trapTraining, stealthLevel,
     traits, traitProgress, travelCostFraction, travelFatigueFraction } = npc
   return { id: 'player', name, birthHour, origin, gender, appearance, stats, hp: Math.max(1, hp), mp, sp, fatigue,
-    lifetimeXP, potential, equipment, spells, skills, alive, lifespanHour, trapTraining, stealthLevel,
+    potential, equipment, spells, skills, alive, lifespanHour, trapTraining, stealthLevel,
     traits, traitProgress, travelCostFraction, travelFatigueFraction }
 }
 

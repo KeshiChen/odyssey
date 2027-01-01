@@ -264,7 +264,7 @@ export function DungeonCanvas({ state, onMove, onInteract, onObserve, onDisarm, 
           </div>
           {disarm ? <div id={disarmDetailsId} className="dungeon-trap-details">
             <p><strong>{disarm.actorName}</strong>拆解{disarm.direction}侧机关 · 成功率 <strong>{Math.round(disarm.chance * 100)}%</strong></p>
-            <p>耗时 {disarm.hours} 小时 · 失败时领队最多损失 {disarm.damage} HP</p>
+            <p>耗时 {disarm.hours} 小时 · 成功获得 {disarm.potential} 点潜能 · 失败时领队最多损失 {disarm.damage} HP</p>
           </div> : <p id={disarmDetailsId} className="dungeon-key-help">
             {view.disarmReason ?? '靠近已发现的机关后可解除。'}
           </p>}

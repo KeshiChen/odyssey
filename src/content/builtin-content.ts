@@ -18,6 +18,8 @@ function legacySkill(spell: Spell): SkillDef {
   else effect = { ...baseEffect, kind: 'damage', element: legacyElements[spell.id] ?? 'physical' }
   return {
     id: spell.id, name: spell.name, description: spell.description, kind: 'spell',
+    nativeOrigins: spell.nativeOrigins, universalLearning: spell.universalLearning,
+    goldCost: spell.goldCost, potentialCost: spell.potentialCost,
     requiredStats: { [spell.stat]: spell.minimum }, learnCost: spell.cost,
     resourceType: 'mp', resourceCost: spell.mp, cooldown: 0,
     targetMode: spell.healing || spell.ward ? 'ally' : 'enemy', effects: [effect],

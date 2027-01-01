@@ -10,7 +10,7 @@ Create a Classic World with seed `7` and choose Warrior (战士). Visit the tave
 
 ## Generation rules
 
-[Resident creation](resident-generation.md) first resolves existing personal stats, gear, inventory and skills. [Trait generation](../src/systems/trait-generation.ts) draws once for each new identity and records each trait with source `innate` and the creation hour. The game fills health, mana and stamina using the resulting caps. Family births use the child's ID, origin and birth hour. Existing characters in older saves and the initial protagonist start with no traits unless the save already includes them.
+[Resident creation](resident-generation.md) first resolves existing personal stats, gear, inventory and skills. [Trait generation](../src/systems/trait-generation.ts) draws once for each new identity and records each trait with source `innate` and the creation hour. The game fills health, mana and stamina using the resulting caps. Family births use the child's ID, origin and birth hour. Existing characters in older saves retain their recorded traits or start with none. Since v0.12.0, the first protagonist can [select traits](character-creation.md) or quick start with none.
 
 The [weights](../src/content/trait-generation.json) use a dedicated stream named `resident/<id>/traits` under the Random World resident seed or Classic World game seed. Replacement residents use their own settler IDs. Reloading and changing party membership preserve the list. There is no daily scan for trait generation.
 
@@ -121,7 +121,7 @@ Median CPU changed by less than 10% in each comparison. Concurrent jobs affected
 
 ## 生成规则
 
-[居民生成](resident-generation.md#zh-cn)先按原有规则生成属性、装备、背包和技能。[特质生成](../src/systems/trait-generation.ts)只在新身份创建时抽取一次，记录来源 `innate` 和生成时刻，再按特质调整后的上限填满生命、魔力和体力。新生子女使用自己的编号、出身和出生时刻。首代主角和旧档中缺少特质的角色默认无特质。
+[居民生成](resident-generation.md#zh-cn)先按原有规则生成属性、装备、背包和技能。[特质生成](../src/systems/trait-generation.ts)只在新身份创建时抽取一次，记录来源 `innate` 和生成时刻，再按特质调整后的上限填满生命、魔力和体力。新生子女使用自己的编号、出身和出生时刻。旧档中缺少特质的角色默认无特质。从 v0.12.0 起，首代主角可以在[角色构筑](character-creation.md#zh-cn)时选择特质，也可快速开始，开局无特质。
 
 [生成配置](../src/content/trait-generation.json)从随机世界的居民种子或经典世界的游戏种子派生独立随机流 `resident/<id>/traits`。补员使用新的移居者编号。读档、入队和离队均保留特质。生成特质无需每日扫描居民。
 

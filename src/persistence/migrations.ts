@@ -32,12 +32,24 @@ function upgradeActor<T extends LegacyActor>(source: T): Omit<T, 'equipment'> & 
   return { ...actor, equipment: fields as Actor['equipment'] };
 }
 
-export function normalizeParsedEquipment(value: unknown): boolean {
+export function normalizeParsedActors(value: unknown): boolean {
   if (!record(value)) return true;
   const residents = record(value.npcs) ? Object.values(value.npcs) : [];
   const archives = record(value.dynasty) && Array.isArray(value.dynasty.archives) ? value.dynasty.archives : [];
-  const actors = [value.player, ...residents, ...archives.map(entry => record(entry) ? entry.actor : undefined)];
-  return actors.every(actor => !record(actor) || !record(actor.equipment) || remapEquippedSlots(actor.equipment));
+  const children = record(value.dynasty) && Array.isArray(value.dynasty.children) ? value.dynasty.children : [];
+  const actors = [value.player, ...residents, ...archives.map(entry => record(entry) ? entry.actor : undefined),
+    ...children, ...children.map(child => record(child) ? child.upbringing : undefined)];
+  // Only normalize parsed save objects. Every old reward already credited personal potential.
+  for (const actor of actors) {
+    if (!record(actor)) continue;
+    if (Object.hasOwn(actor, 'lifetimeXP')) {
+      const total = actor.lifetimeXP;
+      if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0) return false;
+      delete actor.lifetimeXP;
+    }
+    if (record(actor.equipment) && !remapEquippedSlots(actor.equipment)) return false;
+  }
+  return true;
 }
 
 function restoreInteractionDays(legacy: LegacyGameState) {
@@ -85,7 +97,7 @@ export function migrateLegacyState(value: unknown, version: LegacyVersion): unkn
   if (!record(value) || value.warfare !== undefined) return;
   if (version === 4) {
     // Seed existing diplomatic wars on the saved day. Never replay the prior calendar.
-    if (!normalizeParsedEquipment(value) || !validateP3GameState(value)) return;
+    if (!normalizeParsedActors(value) || !validateP3GameState(value)) return;
     const state: GameState = { ...value, schemaVersion: BALANCE.schemaVersion as GameState['schemaVersion'] };
     if (state.worldSimulation) initializeWarfare(state);
     return state;

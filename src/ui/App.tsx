@@ -10,7 +10,7 @@ import { dispatch, newGame, type CreateOptions } from '../core/game'
 import { weatherAt } from '../core/economy'
 import { guestAssignments, questGuests } from '../core/quest-guests'
 import {
-  activeQuest, age, calendar, dateText, deadlineConflicts, derived, durationText, REGION_NAME, STAT_NAME, town,
+  activeQuest, age, calendar, dateText, deadlineConflicts, derived, durationText, REGION_NAME, town,
 } from '../core/shared'
 import type { Command, Dispatch, EndingType, Facility, GameState, IntelPin } from '../core/types'
 import { browserExportSave, browserImportSave, browserListSaves, browserLoadGame, browserSaveGame } from '../persistence/browser-save'
@@ -21,8 +21,7 @@ import { questDestination, questObjectiveAction } from '../systems/quests'
 import { travelQuote } from '../systems/travel'
 import { facilityUnavailable } from '../systems/world-events'
 import { worldNode } from '../world/access'
-import { WORLD_SIZES } from '../world/generation-config'
-import { chaosBand, DEFAULT_INITIAL_CHAOS } from '../world/initial-chaos'
+import { CharacterBuilder, APPEARANCES } from './CharacterBuilder'
 import type { WorldSize } from '../world/world-types'
 import { art, Atlas, nodeArt, travelFeeText } from './Atlas'
 import { CurrentName } from './NpcName'
@@ -57,8 +56,6 @@ const FACILITIES = {
   temple: { Icon: Sparkles, text: '研习法术、参拜与占卜' },
 } satisfies Record<Facility, { Icon: typeof Compass; text: string }>
 
-const APPEARANCES = ['旅人', '斗篷', '轻甲']
-const GENDERS = ['未说明', '女性', '男性', '非二元']
 
 function ArsenalNotice({ state, send }: { state: GameState; send: Dispatch }) {
   const safe = isSafeToSave(state) && !state.travel
@@ -89,82 +86,6 @@ function Modal({ title, onClose, children, wide = false }: { title: string; onCl
 function Portrait({ look = '旅人' }: { look?: string }) {
   const Icon = look === '轻甲' ? Shield : look === '斗篷' ? Flag : UserRound
   return <span className={`portrait look-${APPEARANCES.indexOf(look)}`}><Icon size={22} strokeWidth={1.55} /></span>
-}
-
-function InitialChaos({ value, enabled, onChange }: { value: number; enabled: boolean; onChange: (value: number) => void }) {
-  const id = useId()
-  const band = chaosBand(value)
-  return <div className="world-chaos">
-    <div className="world-panel-head">
-      <label htmlFor={id}>世界初始混乱度</label>
-      <b>{enabled ? `${value} · ${band.label}` : '未启用'}</b>
-    </div>
-    <div className="world-chaos-scale">
-      <span aria-hidden="true">0</span>
-      <input id={id} type="range" min={0} max={100} step={1} value={value} disabled={!enabled}
-        aria-valuetext={`${value}，${band.label}`} aria-describedby={`${id}-hint`}
-        onChange={event => onChange(event.currentTarget.valueAsNumber)} />
-      <span aria-hidden="true">100</span>
-    </div>
-    <p id={`${id}-hint`}>{enabled ? <>{band.description} <span>只影响开局，此后局势自行演变。</span></> :
-      '世界模拟已关闭，初始混乱度不生效。'}</p>
-  </div>
-}
-
-function Create({ create, replacingAuto }: { replacingAuto: boolean; create: (options: CreateOptions) => void }) {
-  const [name, setName] = useState('洛岚')
-  const [originId, setOrigin] = useState('warrior')
-  const [gender, setGender] = useState(GENDERS[0])
-  const [appearance, setAppearance] = useState(APPEARANCES[0])
-  const [seed, setSeed] = useState('')
-  const [worldMode, setWorldMode] = useState<'classic' | 'random'>('classic')
-  const [worldSize, setWorldSize] = useState<WorldSize>('standard')
-  const [dynamicWorld, setDynamicWorld] = useState(true)
-  const [initialChaos, setInitialChaos] = useState<number>(DEFAULT_INITIAL_CHAOS)
-  const origin = ORIGINS[originId] ?? Object.values(ORIGINS)[0]
-  const valid = name.trim().length > 0 && [...name.trim()].length <= 20 && (seed === '' || /^\d{1,10}$/.test(seed) && Number(seed) <= 4294967295)
-  return <form className="creation" onSubmit={event => {
-    event.preventDefault()
-    if (!valid) return
-    const worldSeed = seed === '' ? undefined : Number(seed)
-    create({
-      name: name.trim(), origin: origin.id, gender, appearance, seed: worldSeed, worldSeed, worldMode, worldSize, dynamicWorld,
-      ...(worldMode === 'random' && dynamicWorld ? { initialChaos } : {}),
-    })
-  }}>
-    <div className="creation-cover" style={{ backgroundImage: `url("${worldMode === 'random' ? art.continent : art.home}")` }}><Portrait look={appearance} /><span><MapPin size={14} /> {worldMode === 'random' ? '随机起点' : '溪桥村'}</span></div>
-    <div className="creation-fields">
-      {replacingAuto && <p className="warm">开始新旅程会替换自动存档。</p>}
-      <label className="field">角色姓名<input autoFocus maxLength={20} required value={name} onChange={event => setName(event.target.value)} /></label>
-      <div className="field-pair">
-        <label className="field">性别<select value={gender} onChange={event => setGender(event.target.value)}>{GENDERS.map(item => <option key={item}>{item}</option>)}</select></label>
-        <label className="field">外观<select value={appearance} onChange={event => setAppearance(event.target.value)}>{APPEARANCES.map(item => <option key={item}>{item}</option>)}</select></label>
-      </div>
-      <fieldset><legend>选择出身</legend><div className="origin-grid">{Object.values(ORIGINS).map(option => <button className={origin.id === option.id ? 'origin active' : 'origin'} type="button" aria-pressed={origin.id === option.id} onClick={() => setOrigin(option.id)} key={option.id}>{option.name}</button>)}</div></fieldset>
-      <p className="origin-description">{origin.description}</p>
-      <div className="origin-stats">{Object.entries(origin.stats).map(([stat, value]) => <span key={stat}>{STAT_NAME[stat as keyof typeof STAT_NAME]} <b>{value}</b></span>)}</div>
-      <fieldset className="world-choice">
-        <legend>世界地图</legend>
-        <div className="field-pair">
-          <label className="world-option"><input type="radio" name="world-mode" value="classic" checked={worldMode === 'classic'} onChange={() => setWorldMode('classic')} /><span><b>经典世界</b><small>从溪桥村出发，探索固定地图</small></span></label>
-          <label className="world-option"><input type="radio" name="world-mode" value="random" checked={worldMode === 'random'} onChange={() => setWorldMode('random')} /><span><b>随机世界</b><small>以种子生成地形、城镇与迷宫</small></span></label>
-        </div>
-        {worldMode === 'random' ? <div className="field-pair world-seed">
-          <label className="field">世界规模<select value={worldSize} onChange={event => setWorldSize(event.target.value as WorldSize)}>
-            {(Object.keys(WORLD_SIZE_NAME) as WorldSize[]).map(id => <option key={id} value={id}>
-              {WORLD_SIZE_NAME[id]}（{WORLD_SIZES[id].minimum}–{WORLD_SIZES[id].maximum} 城镇）
-            </option>)}
-          </select></label>
-          <label className="field">世界种子（留空随机）<input placeholder="0–4294967295" inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} /></label>
-        </div> :
-          <details className="seed-field"><summary>世界种子</summary><label className="field">种子（留空随机）<input placeholder="0–4294967295" inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} /></label></details>}
-        <label className="world-checkbox"><input type="checkbox" checked={dynamicWorld} onChange={event => setDynamicWorld(event.target.checked)} />启用世界模拟（国家、组织、战争与地方事件）</label>
-        {worldMode === 'random' && <InitialChaos value={initialChaos} enabled={dynamicWorld} onChange={setInitialChaos} />}
-      </fieldset>
-      <button className="primary wide" disabled={!valid} type="submit"><Compass size={17} /> 踏上旅途 <ArrowRight size={18} className="action-end" /></button>
-      {!valid && <p className="danger">姓名须为 1–20 字，种子须为 0–4294967295 的整数。</p>}
-    </div>
-  </form>
 }
 
 function Chronicle({ state, openParty, openJournal }: { state: GameState | null; openParty: () => void; openJournal: () => void }) {
@@ -620,7 +541,7 @@ export function App() {
         <button type="button" className="text-button" onClick={() => setDeferredBirth(newborn.birthHour)}>稍后在住宅取名</button>
       </div>
     </Modal>}
-    {overlay === 'create' && <Modal title="创建冒险者" wide onClose={() => setOverlay(null)}><Create create={create} replacingAuto={hasSave} /></Modal>}
+    {overlay === 'create' && <Modal title="创建冒险者" wide onClose={() => setOverlay(null)}><CharacterBuilder create={create} replacingAuto={hasSave} /></Modal>}
     {overlay === 'saves' && <Modal title="存档与读取" wide onClose={() => setOverlay(null)}><Saves state={game} load={load} saved={() => setHasSave(true)} close={() => setOverlay(null)} /></Modal>}
     {overlay === 'settings' && <Modal title="设置" onClose={() => setOverlay(null)}>
       <div className="settings-body">

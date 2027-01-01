@@ -28,7 +28,7 @@ describe('P2 神殿到战斗的法术覆盖', () => {
 
   it.each(spells)('$name 可从神殿学会，并在 ATB 中结算实际效果', skill => {
     const beginning = newGame({ name: '灯序', origin: 'warrior', seed: 62 })
-    beginning.gold = 1000
+    beginning.gold = beginning.player.potential = 1000
     beginning.player.stats = { STR: 16, AGI: 16, INT: 24, SPI: 24 }
     beginning.player.mp = derived(beginning.player).maxMP
     const companion = Object.values(beginning.npcs).find(npc => npc.recruitable && npc.nodeId === 'home')!
@@ -40,6 +40,7 @@ describe('P2 神殿到战斗的法术覆盖', () => {
     const learned = apply(study, { type: 'LEARN_SKILL', skillId: skill.id })
     expect(learned.player.spells).toContain(skill.id)
     expect(study.gold - learned.gold).toBe(skill.learnCost)
+    expect(learned.player.potential).toBeLessThan(study.player.potential)
     expect(startCombat(learned, ['willow_troll', 'moss_troll'], { type: 'story', storyId: 'lesson-test' })).toBeUndefined()
     const combat = learned.combat!
     const [actor, ally] = combat.allies

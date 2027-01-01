@@ -110,7 +110,7 @@ describe('P2 子女与家族继承', () => {
     expect(next.npcs[elder.id].status).toBe('dead')
     expect(next.ending).toBeUndefined()
     expect(next.dynasty.generation).toBe(2)
-    expect(next.player).toMatchObject({ id: 'player', name: '远铃', origin: 'mage', birthHour: 0, lifetimeXP: 0, spells: ['spark'] })
+    expect(next.player).toMatchObject({ id: 'player', name: '远铃', origin: 'mage', birthHour: 0, potential: 0, spells: ['spark'] })
     expect(next.gold).toBe(153)
     expect(next.inventory).toEqual({ potion: BALANCE.start.potion })
     expect(next.houses.home.storage).toEqual({ iron_sword: 1, salt: 4 })

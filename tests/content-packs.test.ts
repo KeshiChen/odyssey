@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CONTENT_PROVENANCE, DUNGEON_LAYOUTS, ITEMS, NODES, PACKS, REGIONS, SKILLS, edgeBetween, shortestPath,
+  CONTENT_PROVENANCE, DUNGEON_LAYOUTS, ITEMS, NODES, ORIGINS, PACKS, REGIONS, SKILLS, edgeBetween, shortestPath,
 } from '../src/content/catalog'
 import { buildContentCatalog } from '../src/content/content-packs'
 import type { ContentSections } from '../src/content/content-packs'
+import { FACTION_CHARTERS } from '../src/world/politics-content'
 
 const references = { startNodeId: 'home', originIds: ['warrior'], spellIds: ['ward'] }
 const home = {
@@ -50,6 +51,56 @@ const enemyPack = { id: 'fog-fiends', formatVersion: 1, enemies: [newEnemy] }
 function merge(...data: unknown[]) {
   return buildContentCatalog(base, data.map((data, index) => ({ path: `pack-${index}.json`, data })), references)
 }
+
+describe('课程职业与收费配置', () => {
+  const technique = {
+    id: 'fog_guard', name: '雾中御守', kind: 'physical', description: '迎击来敌。',
+    learnCost: 12, resourceType: 'sp', resourceCost: 5, cooldown: 1, targetMode: 'self',
+    effects: [{ kind: 'ward', target: 'self', power: 2 }],
+  }
+  function load(terms: object) {
+    const data = { id: 'mist', formatVersion: 1, skills: [{ ...technique, ...terms }] }
+    return buildContentCatalog(base, [{ path: 'mist.json', data }], { ...references, originIds: ['warrior', 'ranger'] })
+      .skills.fog_guard
+  }
+
+  it('原版、扩展与组织课程逐项明确擅长职业或通用学习', () => {
+    for (const skill of Object.values(SKILLS)) {
+      const origins = skill.nativeOrigins ?? []
+      expect(origins.length > 0, skill.id).toBe(!skill.universalLearning)
+      expect(new Set(origins).size).toBe(origins.length)
+      expect(origins.every(id => Object.hasOwn(ORIGINS, id))).toBe(true)
+    }
+    for (const { skillId } of Object.values(FACTION_CHARTERS)) expect(SKILLS[skillId]?.nativeOrigins?.length).toBeGreaterThan(0)
+    expect(SKILLS.brace.nativeOrigins).toEqual(['warrior'])
+    expect(SKILLS.firebolt.nativeOrigins).toEqual(['mage'])
+    expect(SKILLS.ward.nativeOrigins).toEqual(['priest', 'scholar'])
+    expect(SKILLS.battle_focus.universalLearning).toBe(true)
+  })
+
+  it('来源决定旧数据兼容策略，缺少分类的内置或组织课程报错，旧外部课程按通用处理', () => {
+    expect(() => buildContentCatalog({ ...base, skills: [technique] }, [], references)).toThrow(/内置课程/)
+    expect(() => load({ id: 'guild_sigil' })).toThrow(/内置课程/)
+    expect(load({}).universalLearning).toBe(true)
+    expect(load({ learnCost: 0 }).learnCost).toBe(0)
+    expect(load({ nativeOrigins: ['warrior', 'ranger'], goldCost: 14, potentialCost: 9 }))
+      .toMatchObject({ nativeOrigins: ['warrior', 'ranger'], goldCost: 14, potentialCost: 9 })
+    expect(load({ universalLearning: true }).universalLearning).toBe(true)
+  })
+
+  it('拒绝重复、错误或含糊的职业定义以及非法的金币和潜能消耗', () => {
+    for (const nativeOrigins of [[], ['warrior', 'warrior'], ['mage'], [false], 'warrior']) {
+      expect(() => load({ nativeOrigins })).toThrow()
+    }
+    expect(() => load({ universalLearning: true, nativeOrigins: ['ranger'] })).toThrow(/通用课程/)
+    expect(() => load({ universalLearning: false })).toThrow(/nativeOrigins/)
+    expect(() => load({ universalLearning: 1 })).toThrow(/布尔值/)
+    for (const key of ['goldCost', 'potentialCost']) {
+      for (const n of [0, -1, 0.5, '1', 2 ** 53]) expect(() => load({ [key]: n })).toThrow()
+      expect(() => load({ learnCost: 0, [key]: 10 })).toThrow(/同时配置/)
+    }
+  })
+})
 
 describe('可扩展内容包', () => {
   it('居民可指定先天特质，拒绝重复、冲突、未知和仅可后天获得的特质', () => {

@@ -32,7 +32,7 @@ describe('seeded ecology', () => {
     const starting = create()
     const experienced = structuredClone(starting)
     experienced.player.stats.STR = 75
-    experienced.player.lifetimeXP = 1_000
+    experienced.player.potential = 1_000
     experienced.player.hp = 250
 
     for (const region of Object.keys(REGIONS) as Region[]) {

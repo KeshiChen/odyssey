@@ -240,7 +240,7 @@ describe('迷宫与 ATB', () => {
     expect(escaped.combat).toBeUndefined();
     expect(escaped.gold).toBe(inBattle.gold);
     expect(escaped.inventory).toEqual(inBattle.inventory);
-    expect(escaped.player.lifetimeXP).toBe(0);
+    expect(escaped.player.potential).toBe(0);
     expect(escaped.worldHour).toBe(inBattle.worldHour + 1);
     expect(escaped.location).toMatchObject({ x: 5, y: 10 });
     expect(escaped.dungeonState.cave.immuneSteps).toBe(1);

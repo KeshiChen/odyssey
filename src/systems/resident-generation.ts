@@ -65,7 +65,7 @@ export function generateResident(state: GameState, template: NpcTemplate,
   const npc: NPC = {
     ...identity, ...replacement, appearance: '旅人', birthHour, stats, spells, equipment,
     personality: [...template.personality], status: 'alive', affinity: 0, nodeId: template.homeNodeId,
-    hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, alive: true, memory: [], relationships: {},
+    hp: 0, mp: 0, fatigue: 0, potential: 0, alive: true, memory: [], relationships: {},
     gold: clamp(Math.round(rules.goldBase[profile] * wealth.multiplier), 1, rules.goldCap),
   }
   generateLoadout(state, npc, profile, wealth.multiplier, stream(state, id, 'equipment'), stream(state, id, 'backpack'))

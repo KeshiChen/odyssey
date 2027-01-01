@@ -192,6 +192,7 @@
   "spells": [
     {
       "id": "spark",
+      "nativeOrigins": ["mage"],
       "name": "火花",
       "mp": 5,
       "power": 0.85,
@@ -203,6 +204,7 @@
     },
     {
       "id": "ice",
+      "nativeOrigins": ["mage", "scholar"],
       "name": "冰刺",
       "mp": 8,
       "power": 1.05,
@@ -214,6 +216,7 @@
     },
     {
       "id": "heal",
+      "nativeOrigins": ["priest"],
       "name": "治疗",
       "mp": 6,
       "power": 0.8,
@@ -226,6 +229,7 @@
     },
     {
       "id": "ward",
+      "nativeOrigins": ["priest", "scholar"],
       "name": "守护",
       "mp": 8,
       "power": 0,

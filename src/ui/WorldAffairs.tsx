@@ -4,7 +4,7 @@ import { BALANCE, ITEMS, SKILLS } from '../content/catalog'
 import { dateText, deadlineConflicts, durationText } from '../core/shared'
 import type { Dispatch, GameState, ID } from '../core/types'
 import { wantedAt } from '../systems/law'
-import { actorIdentity, countryAt, diplomacyBetween, factionActions } from '../systems/politics'
+import { actorIdentity, countryAt, diplomacyBetween, factionActions, factionLearningQuote } from '../systems/politics'
 import { warNews } from '../systems/warfare-news'
 import { reliefQuote, townConditions, worldNews } from '../systems/world-events'
 import { worldNode } from '../world/access'
@@ -13,7 +13,7 @@ import { FACTION_CHARTERS } from '../world/politics-content'
 import type { DiplomaticStatus, LawProfile } from '../world/politics-types'
 import type { MilitaryState, WarPhase } from '../world/warfare-types'
 import type { WorldSize } from '../world/world-types'
-import { ConfirmDialog, type Confirmation } from './Facilities'
+import { ConfirmDialog, SkillLesson, type Confirmation } from './Facilities'
 import './WorldAffairs.css'
 
 export const WORLD_SIZE_NAME: Record<WorldSize, string> = { small: '小型', standard: '标准', large: '大型' }
@@ -298,6 +298,7 @@ function Factions({ state, send, locate }: { state: GameState; send: Dispatch; l
       const membership = identity?.memberships[faction.id]
       const reasons = factionActions(state, faction.id)
       const skill = SKILLS[faction.skillId]
+      const lesson = membership && factionLearningQuote(state, faction.id)
       const charter = FACTION_CHARTERS[faction.id]
       const work = charter?.work
       const supplies = charter?.supplies
@@ -305,7 +306,6 @@ function Factions({ state, send, locate }: { state: GameState; send: Dispatch; l
       const inTown = state.location.kind === 'town' && faction.territoryIds.includes(state.location.nodeId)
       const actions = membership ? [
         { action: 'work' as const, label: work?.title ?? '接取组织差事', text: workNote, hours: work?.hours ?? 0 },
-        { action: 'learn' as const, label: skill ? `学习${skill.name}` : '学习组织技能', text: `支付 ${faction.reputationRules.learnFee} G。`, hours: 0 },
         { action: 'leave' as const, label: '退出组织', text: `结束在${faction.name}的成员身份。`, hours: 0 },
       ] : [{ action: 'join' as const, label: '加入组织', text: `加入${faction.name}，可在其据点接取差事并学习专属能力。`, hours: 0 }]
       return <article className="journal-card world-panel" key={faction.id}>
@@ -321,6 +321,10 @@ function Factions({ state, send, locate }: { state: GameState; send: Dispatch; l
         <details className="world-details"><summary>组织据点{inTown && ' · 当地有据点'}</summary>
           <div className="world-places">{faction.territoryIds.map(id => <PlaceLink key={id} state={state} id={id} locate={locate} />)}</div>
         </details>
+        {lesson && <div className="facility-panel faction-lesson">
+          <SkillLesson state={state} actor={state.player} skill={skill} quote={lesson} confirm={setPending}
+            run={() => send({ type: 'FACTION_ACTION', factionId: faction.id, action: 'learn' })} />
+        </div>}
         <div className="world-action-list">{actions.map(({ action, label, text, hours }) => <div key={action}>
           <button className="secondary" disabled={Boolean(reasons[action])} title={reasons[action]} onClick={() => setPending({
             title: label, text, warning: deadlines(state, hours), label: '确认行动',

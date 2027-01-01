@@ -30,7 +30,7 @@ import { chooseStory, getLifeRumor, resolveStoryBattle } from '../systems/storie
 import { afterEscortBattle, afterFine, afterTravelBattle, continueTravel, peaceTravel, retreatTravel, settleTownFine, startTravel } from '../systems/travel'
 import { facilityUnavailable, initializeWorldSimulation, recordTownTrade, relieveTown } from '../systems/world-events'
 import {
-  actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantXP, initializeActorArsenal, isSafeLocation, itemStock,
+  actorById, addItem, clamp, countItem, changeAffinity, derived, durationText, grantPotential, isSafeLocation, itemStock,
   log, npcIsLocal, party, random, removeItem, restCost, STATS, STAT_NAME, town, trapTrainingQuote,
 } from './shared'
 import { actOnMerchant, finishMerchantRaid } from '../systems/merchant-crime'
@@ -41,7 +41,7 @@ import { endLife } from './ending'
 import { changeEquipment, fieldItemError, fieldItemGains, itemSlot } from './equipment'
 import { addPersonalItem, personalGold, personalItemError, removePersonalItem, setPersonalGold, transferPartyProperty } from './party-property'
 import { questGuests } from './quest-guests'
-import { skillLearningError, skillPotential } from './skill-learning'
+import { learnSkill } from './skill-learning'
 import { advanceTime, refillMarkets } from './time'
 import { trainingPlan } from './training'
 import { stealthTrainingQuote } from '../systems/stealth'
@@ -50,47 +50,43 @@ import { worldNode, worldResidents } from '../world/access'
 import { generateWorld } from '../world/generation'
 import { streamSeed } from '../world/generation-rng'
 import { DEFAULT_INITIAL_CHAOS, validInitialChaos } from '../world/initial-chaos'
+import { WORLD_SIZES } from '../world/generation-config'
 import type { WorldSize } from '../world/world-types'
-import type { Actor, Command, Facility, GameState, HistoryEvent, ID, Region } from './types'
+import { startingActor } from '../systems/character-creation'
+import type { Actor, CharacterCreationBuild, Command, Facility, GameState, HistoryEvent, ID, Region } from './types'
 
 export { advanceTime }
 
 export interface CreateOptions {
+  build?: CharacterCreationBuild
   name: string; origin: ID; gender?: string; appearance?: string; seed?: number; permadeath?: boolean
   worldMode?: 'classic' | 'random'; worldSize?: WorldSize; worldSeed?: number; dynamicWorld?: boolean; initialChaos?: number
 }
 
-function makeActor(id: ID, name: string, originId: ID, gender: string, appearance: string, age: number): Actor {
-  const origin = ORIGINS[originId]
-  const actor: Actor = {
-    id, name, origin: origin.id, traits: [], gender, appearance, birthHour: -age * 8640, stats: { ...origin.stats },
-    hp: 0, mp: 0, fatigue: 0, lifetimeXP: 0, potential: 0, alive: true,
-    equipment: { mainHand: origin.weapon, body: BALANCE.start.armor }, spells: [...origin.spells],
-  }
-  initializeActorArsenal(actor)
-  const max = derived(actor)
-  actor.hp = max.maxHP
-  actor.mp = max.maxMP
-  return actor
-}
-
 export function newGame(options: CreateOptions): GameState {
-  const name = options.name.trim()
+  const name = typeof options.name === 'string' ? options.name.trim() : ''
   if (!name || [...name].length > 20 || !ORIGINS[options.origin]) throw new Error('请输入 1–20 字的姓名并选择有效出身。')
-  if (options.worldSeed !== undefined && (!Number.isInteger(options.worldSeed) || options.worldSeed < 0 || options.worldSeed > 0xffffffff)) {
+  if ((options.worldMode !== undefined && options.worldMode !== 'classic' && options.worldMode !== 'random') ||
+      (options.worldSize !== undefined && (typeof options.worldSize !== 'string' || !Object.hasOwn(WORLD_SIZES, options.worldSize))) ||
+      [options.dynamicWorld, options.permadeath].some(v => v !== undefined && typeof v !== 'boolean')) {
+    throw new Error('请检查世界设定。')
+  }
+  if ([options.seed, options.worldSeed].some(v => v !== undefined && (!Number.isInteger(v) || v < 0 || v > 0xffffffff))) {
     throw new Error('世界种子须为 0 到 4294967295 之间的整数。')
   }
   const useChaos = options.worldMode === 'random' && options.dynamicWorld !== false
   const { initialChaos = DEFAULT_INITIAL_CHAOS } = options
   if (useChaos && !validInitialChaos(initialChaos)) throw new Error('世界初始混乱度须为 0 到 100 之间的整数。')
+  // Revalidate the full proposal before any generation, including a random world seed.
+  const player = startingActor({ ...options, name })
   const seed = (options.seed ?? options.worldSeed ?? crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0 || 0x91e10da5
   const world = options.worldMode === 'random' ? generateWorld(options.worldSeed ?? seed, options.worldSize ?? 'standard', useChaos) : undefined
-  const { gold, age, potion } = BALANCE.start
+  const { gold, potion } = BALANCE.start
   const nodeId = world?.startNodeId ?? BALANCE.start.nodeId
   const regional = () => Object.fromEntries(Object.keys(REGIONS).map(region => [region, 0])) as Record<Region, number>
   const state: GameState = {
     schemaVersion: BALANCE.schemaVersion as GameState['schemaVersion'], seed, rngState: seed, worldHour: 0, gold,
-    player: makeActor('player', name, options.origin, options.gender ?? '未说明', options.appearance ?? '旅人', age),
+    player,
     npcs: {}, partyIds: [], inventory: { potion }, questItems: {}, alignment: 0,
     regionalReputation: regional(), wanted: regional(), debts: {},
     underworldReputation: 0, quests: {}, nextQuestId: 1, dungeonState: {}, marketState: {},
@@ -379,18 +375,10 @@ function social(state: GameState, command: Extract<Command, { type: 'TALK' | 'RE
   }
 }
 
-function learn(state: GameState, skillId: ID, actorId?: ID, payment: 'gold' | 'potential' = 'gold') {
+function learn(state: GameState, skillId: ID, actorId?: ID) {
   const actor = actorById(state, actorId)
-  const skill = SKILLS[skillId]
-  if (!actor || !skill) return '需要选择队员与有效的技能。'
-  const error = skillLearningError(state, actor, skill, payment)
-  if (error) return error
-  if (payment === 'potential') actor.potential -= skillPotential(actor, skill)
-  else setPersonalGold(state, actor.id, personalGold(state, actor.id) - skill.learnCost)
-  const learned = skill.kind === 'spell' ? actor.spells : (actor.skills ??= [])
-  learned.push(skill.id)
-  recordTraitEvent(state, actor, 'training')
-  log(state, skill.kind === 'spell' ? 'SpellLearned' : 'SkillLearned', `${actor.name}学会了「${skill.name}」。`, [skill.id, actor.id])
+  if (!actor || typeof skillId !== 'string' || !Object.hasOwn(SKILLS, skillId)) return '需要选择队员与有效的技能。'
+  return learnSkill(state, actor, SKILLS[skillId], advanceTime)
 }
 
 export function detentionHours(state: GameState) {
@@ -495,17 +483,17 @@ function finishBattle(state: GameState) {
   }
   if (outcome === 'victory') {
     let earnedGold = 0
-    let earnedXP = 0
+    let basePotential = 0
     const drops: string[] = []
     const depth = (source.type === 'dungeon' || source.type === 'quest') && state.location.kind === 'dungeon' ? state.location.floor : undefined
-    // Merchant security uses enemy combat profiles only. No monster drops, XP or hunt credit.
+    // Merchant security uses enemy combat profiles only. No monster drops, potential or hunt credit.
     const defeated = source.type === 'merchantRaid' ? [] : enemies.filter(unit => unit.enemyId && unit.hp <= 0 && !unit.fled && !unit.summoned)
       .map(unit => dungeonEnemyProfile(ENEMIES[unit.enemyId!], depth))
     const bossProgress = source.type === 'dungeon' && isDungeonBoss(source.nodeId, source.entityId, state.seed, state.world)
       ? state.dungeonState[source.nodeId] : undefined
     for (const enemy of defeated) {
       earnedGold += enemy.gold
-      earnedXP += enemy.xp
+      basePotential += enemy.xp
       const loot = state.settings.expandedArsenal === false ? [] : (enemy.loot ?? [])
       const legacyDrop = enemy.drop
       const possibleDrops = legacyDrop && !loot.some(drop => drop.itemId === legacyDrop.itemId) ? [...loot, legacyDrop] : loot
@@ -527,13 +515,13 @@ function finishBattle(state: GameState) {
       }
     }
     const shares = shareGold(state, earnedGold, rewardIds)
-    const rewardXP = grantXP(state, earnedXP)
+    const awardedPotential = grantPotential(state, basePotential)
     const names = defeated.map(enemy => enemy.name).join('、')
     const victoryText = captured.length ? `制服了${captured.join('、')}。`
       : source.type === 'merchantRaid' ? '商人一行放下了武器。'
       : source.type === 'assault' ? `击败了${state.npcs[source.npcId].name}。`
       : '敌人退去，队伍安全通过。'
-    log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${rewardXP} 潜能。${shares.length ? `分账 ${goldShareText(shares)}。` : ''}${drops.length ? `战利品 ${drops.join('、')}。` : ''}` : victoryText,
+    log(state, 'BattleWon', names ? `击败${names}。获得 ${earnedGold} G、${awardedPotential} 潜能。${shares.length ? `分账 ${goldShareText(shares)}。` : ''}${drops.length ? `战利品 ${drops.join('、')}。` : ''}` : victoryText,
       [...defeated.map(enemy => enemy.id), ...enemies.flatMap(unit => unit.npcId && unit.hp === 0 && !unit.fled ? [unit.npcId] : [])])
     if (names && bossProgress && source.type === 'dungeon') {
       log(state, 'BossDefeated', `在${worldNode(state, source.nodeId).name}击败首领${defeated.map(enemy => enemy.name).join('、')}。`, defeated.map(enemy => enemy.id))
@@ -542,7 +530,7 @@ function finishBattle(state: GameState) {
     for (const id of [...state.partyIds]) {
       const unit = allies.find(member => member.id === id)
       if (unit && unit.hp > 0) {
-        grantXP(state, earnedXP, state.npcs[id])
+        grantPotential(state, basePotential, state.npcs[id])
       }
       changeAffinity(state, id, 3, '一同赢得战斗')
     }
@@ -707,8 +695,9 @@ function execute(state: GameState, command: Command): string | undefined {
     case 'RECOVER_FALLEN_ESTATE': return recoverFallenEstate(state, command.npcId)
     case 'CARRY_FALLEN': return carryFallenCompanion(state, command.npcId)
     case 'BURY_FALLEN': return buryFallenCompanion(state, command.npcId)
-    case 'LEARN_SPELL': return SPELLS[command.spellId] ? learn(state, command.spellId) : '请选择有效的法术。'
-    case 'LEARN_SKILL': return learn(state, command.skillId, command.actorId, command.payment)
+    case 'LEARN_SPELL': return typeof command.spellId === 'string' && SPELLS[command.spellId]
+      ? learn(state, command.spellId, command.actorId) : '请选择有效的法术。'
+    case 'LEARN_SKILL': return learn(state, command.skillId, command.actorId)
     case 'BUY_HOUSE':
     case 'REST_HOUSE':
     case 'DEPOSIT':

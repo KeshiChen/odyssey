@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUpRight, MapPin } from 'lucide-react';
 import { worldNode, worldNodes } from '../world/access'
 import type { Actor, Dispatch, Facility, GameState, ID, NPC, PropertyAsset, Quest, SkillDef, Slot, Stat } from '../core/types';
-import { activeQuest, experienceReward, dateText, deadlineConflicts, derived, durationText as duration, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
+import { activeQuest, potentialReward, dateText, deadlineConflicts, derived, durationText as duration, itemStock, npcIsLocal, party, REGION_NAME, restCost, STAT_NAME as STAT_NAMES, STATS, trapTrainingQuote } from '../core/shared';
 import { postwarDays } from '../content/commodity-market.json';
 import eventTemplates from '../content/world-events.json';
 import { activeWorldEvents } from '../systems/world-events';
@@ -13,7 +13,7 @@ import { EQUIPMENT_SLOTS as SLOT_NAMES, equipmentError, fieldItemError, itemSlot
 import { canHelpStranger } from '../core/game';
 import { personalBagLoad, personalGold, personalInventory, personalItemError, propertyTransferQuote } from '../core/party-property';
 import { questGuests } from '../core/quest-guests';
-import { skillLearningError, skillPotential, teachableSkills } from '../core/skill-learning';
+import { skillLearningQuote, teachableSkills, type SkillLearningQuote } from '../core/skill-learning';
 import { preferredTrainingStat, trainingPlan } from '../core/training';
 import { BALANCE, ITEMS, ORIGINS, SKILLS } from '../content/catalog';
 import { canUseBlackMarket, crimeCooldown, fineCost, wantedAt } from '../systems/law';
@@ -261,7 +261,7 @@ function QuestCard({ quest, state, send, confirm, onLocate, board, journal }: Pa
         <span>{riskText}</span>
         {quest.chainStep && <span>连续委托 · 第 {quest.chainStep} 段</span>}
         <span className="facility-gold">{quest.rewardGold} G</span>
-        <span>{experienceReward(state.player, quest.rewardXP)} XP</span>
+        <span>{potentialReward(state.player, quest.rewardXP)} 潜能</span>
         {quest.reimbursement > 0 && <span>补偿 {quest.reimbursement} G</span>}
       </div>
       {isActive && quest.deadlineHour !== undefined && (
@@ -396,7 +396,7 @@ export function RecruitPreview({ npc, fee = recruitmentCost(npc), reason, inspec
       <ActorVitals actor={npc} attributes={derived(npc)} arsenal />
       <p className="facility-meta">武技 · {skillNames(npc.skills ?? [])}</p>
       <p className="facility-meta">法术 · {skillNames(npc.spells)}</p>
-      <p className="facility-meta">潜行 {npc.stealthLevel ?? 0} 级{npc.trapTraining && ' · 机关拆解'}</p>
+      <p className="facility-meta">当前潜能 {npc.potential} · 潜行 {npc.stealthLevel ?? 0} 级{npc.trapTraining && ' · 机关拆解'}</p>
       <p className="facility-meta">装备 · {equipment.join('、') || '无'}</p>
       {!inspectOnly && <>
         <p className="facility-meta">招募费用 {fee} G · 好感达到 {BALANCE.party.recruitAffinity} 可免费邀请</p>
@@ -739,7 +739,49 @@ function Market({ state, send, confirm, illicit = false }: Pick<PanelProps, 'sta
   );
 }
 
-function SkillLessons({ state, send, onLocate, actor, kind }: Pick<PanelProps, 'state' | 'send' | 'onLocate'> & {
+export function SkillLesson({ state, actor, skill, quote, confirm, run }: Pick<PanelProps, 'state' | 'confirm'> & {
+  actor: Actor; skill: SkillDef; quote: SkillLearningQuote; run: () => void;
+}) {
+  const requirement = requirementsText(skill.requiredStats);
+  const equipmentTags = skill.requiredTags?.map(tag => GEAR_TAGS[tag] ?? tag).join('、');
+  const native = quote.universal ? '全部职业' : quote.nativeOrigins.map(id => ORIGINS[id].name).join('、');
+  const mode = quote.isCrossClass ? '跨职业学习' : '本职业学习';
+  const extra = (quote.learningMultiplier - 1) * 100;
+  const learner = `${actor.name}（${ORIGINS[actor.origin].name}）`;
+  const conflicts = deadlineConflicts(state, quote.hours);
+  return <article className="facility-card facility-catalog-card" data-skill={skill.id}>
+    <div className="facility-card-head">
+      <h4>{skill.name}</h4>
+      <span className="facility-badge">{quote.known ? '已经习得' : `${skill.resourceCost} ${skill.resourceType.toUpperCase()}`}</span>
+    </div>
+    <p className="facility-copy">{skill.description}</p>
+    {requirement && <p className="facility-meta">学习要求 {requirement}</p>}
+    {equipmentTags && <p className="facility-meta">施展需要 {equipmentTags}</p>}
+    {skill.cooldown > 0 && <p className="facility-meta">冷却 {skill.cooldown} 次行动</p>}
+    <p className="facility-meta">擅长职业 · {native}</p>
+    {!quote.known && <>
+      <div className="facility-lesson-quote">
+        <p className="facility-meta">学习者 · {learner}</p>
+        <p className="facility-meta facility-key-value"><strong>{mode}</strong><span>学习时间 {duration(quote.hours)}</span></p>
+        {quote.isCrossClass && <p className="facility-meta">跨职业修正 · 潜能消耗 +{extra}% · 学习时间 +{extra}%</p>}
+        {quote.traitModifier !== 0 && <p className="facility-meta">特质加成 · 潜能消耗 {quote.traitModifier > 0 ? '+' : ''}{quote.traitModifier}%</p>}
+        <p className="facility-meta facility-key-value"><strong>学习费用 {quote.goldCost} G</strong><span>持有 {quote.availableGold} G</span></p>
+        <p className="facility-meta facility-key-value"><strong>潜能消耗 {quote.potentialCost}</strong><span>当前潜能 {quote.availablePotential}</span></p>
+      </div>
+      {quote.eligible && <DeadlineWarning quests={conflicts} />}
+      <div className="facility-actions">
+        <Action tone="primary" reason={quote.reason} onClick={() => confirm({
+          title: `学习「${skill.name}」`,
+          text: `${learner} · ${mode}。支付个人金币 ${quote.goldCost} G 与 ${quote.potentialCost} 潜能，学习 ${duration(quote.hours)}。`,
+          details: [`预计完成于${dateText(state.worldHour + quote.hours, true)}。若中途离世，已付费用不退。`],
+          warning: deadlineDescription(conflicts), label: '确认学习', run,
+        })}>{skill.kind === 'spell' ? '学习法术' : '学习武技'}</Action>
+      </div>
+    </>}
+  </article>;
+}
+
+function SkillLessons({ state, send, onLocate, confirm, actor, kind }: Pick<PanelProps, 'state' | 'send' | 'onLocate' | 'confirm'> & {
   actor: Actor;
   kind: SkillDef['kind'];
 }) {
@@ -769,31 +811,9 @@ function SkillLessons({ state, send, onLocate, actor, kind }: Pick<PanelProps, '
     </details>}
     {lessons.length === 0 && <Empty>本地目前没有开课。</Empty>}
     <div className="facility-grid">
-      {lessons.map(skill => {
-        const known = (skill.kind === 'spell' ? actor.spells : actor.skills)?.includes(skill.id);
-        const requirement = requirementsText(skill.requiredStats);
-        const equipmentTags = skill.requiredTags?.map(tag => GEAR_TAGS[tag] ?? tag).join('、');
-        const reason = skillLearningError(state, actor, skill);
-        return <article className="facility-card facility-catalog-card" key={skill.id}>
-          <div className="facility-card-head">
-            <h4>{skill.name}</h4>
-            <span className="facility-badge">{known ? '已习得' : `${skill.resourceCost} ${skill.resourceType.toUpperCase()}`}</span>
-          </div>
-          <p className="facility-copy">{skill.description}</p>
-          {requirement && <p className="facility-meta">学习要求 {requirement}</p>}
-          {equipmentTags && <p className="facility-meta">施展需要 {equipmentTags}</p>}
-          {skill.cooldown > 0 && <p className="facility-meta">冷却 {skill.cooldown} 次行动</p>}
-          {!known && <div className="facility-actions">
-            <Action tone="primary" reason={reason} onClick={() => send({ type: 'LEARN_SKILL', skillId: skill.id, actorId: actor.id })}>
-              学习 · {skill.learnCost} G
-            </Action>
-            {skill.learnCost > 0 && <Action reason={skillLearningError(state, actor, skill, 'potential')}
-              onClick={() => send({ type: 'LEARN_SKILL', skillId: skill.id, actorId: actor.id, payment: 'potential' })}>
-              或用 {skillPotential(actor, skill)} 潜能学习
-            </Action>}
-          </div>}
-        </article>;
-      })}
+      {lessons.map(skill => <SkillLesson key={skill.id} state={state} actor={actor} skill={skill}
+        quote={skillLearningQuote(state, actor, skill)} confirm={confirm}
+        run={() => send({ type: 'LEARN_SKILL', skillId: skill.id, actorId: actor.id })} />)}
     </div>
   </section>;
 }
@@ -825,7 +845,7 @@ function Training({ state, send, confirm, onLocate }: PanelProps) {
       </Notice>
       <p className="facility-meta">
         <strong><CurrentName state={state} actor={hero} /></strong>
-        <span>可用潜能 {hero.potential}</span>
+        <span>当前潜能 {hero.potential}</span>
         <span>个人余额 {personalGold(state, hero.id)} G</span>
       </p>
       {companion ? <label className="facility-meta">
@@ -909,7 +929,7 @@ function Training({ state, send, confirm, onLocate }: PanelProps) {
           })}>学习 · {trapCourse.gold} G · {trapCourse.potential} 潜能</Action>
         </div>}
       </article>
-      <SkillLessons state={state} send={send} onLocate={onLocate} actor={hero} kind="physical" />
+      <SkillLessons confirm={confirm} state={state} send={send} onLocate={onLocate} actor={hero} kind="physical" />
     </>
   );
 }
@@ -957,7 +977,7 @@ function Info({ state, send, onLocate, onLeave }: PanelProps) {
   );
 }
 
-function Temple({ state, send, onLocate }: PanelProps) {
+function Temple({ state, send, onLocate, confirm }: PanelProps) {
   const [member, setMember] = useState(state.player.id);
   const members = party(state);
   const disciple = members.find(actor => actor.id === member) ?? state.player;
@@ -965,7 +985,7 @@ function Temple({ state, send, onLocate }: PanelProps) {
   return (
     <div className="facility-stack">
       {members.length > 1 && <Tabs label="习法队员" options={members.map(actor => ({ id: actor.id, label: <CurrentName state={state} actor={actor} /> }))} selected={disciple.id} select={setMember} />}
-      <SkillLessons state={state} send={send} onLocate={onLocate} actor={disciple} kind="spell" />
+      <SkillLessons confirm={confirm} state={state} send={send} onLocate={onLocate} actor={disciple} kind="spell" />
       <Stories state={state} send={send} scope="temple" />
       <div className="facility-card">
         <div className="facility-card-head"><h3>寿数占卜</h3></div>
@@ -1141,8 +1161,7 @@ function ActorSheet({ actor, state, send, temporary }: Pick<PanelProps, 'state' 
         </p>}
         <p className="facility-meta">
           <span>疲劳 {actor.fatigue} / 100</span>
-          <span>经验 {actor.lifetimeXP}</span>
-          <span>可用潜能 {actor.potential}</span>
+          <span>当前潜能 {actor.potential}</span>
           {!temporary && <span>个人金币 <strong>{personalGold(state, actor.id)} G</strong></span>}
           {state.npcs[actor.id] && <span>好感 {state.npcs[actor.id].affinity}</span>}
         </p>

@@ -1,0 +1,9 @@
+{
+  "initialPoints": 15,
+  "maxRefund": 10,
+  "maxPoints": 25,
+  "maxAttributeBonus": 10,
+  "attributePrices": [1, 1, 1, 1, 1, 2, 2, 2, 3, 3],
+  "maxPositiveAndMixed": 5,
+  "maxNegative": 3
+}

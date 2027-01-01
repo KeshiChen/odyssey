@@ -1,7 +1,7 @@
 import type { GameState } from '../core/types';
 import { initializeActorArsenal, isSafeLocation as isSafeToSave } from '../core/shared';
 import { BALANCE } from '../content/catalog';
-import { LEGACY_CONTENT_VERSIONS, migrateLegacyState, normalizeParsedEquipment } from './migrations';
+import { LEGACY_CONTENT_VERSIONS, migrateLegacyState, normalizeParsedActors } from './migrations';
 import { validateGameState } from './validate';
 import { normalizeQuestGuests } from '../systems/quests';
 import { restoreFamily } from '../systems/dynasty';
@@ -89,7 +89,7 @@ function decodeFile(data: unknown): SaveResult<SaveFile> {
       return fail('旧存档中的世界状态无法迁移。');
     }
   }
-  if (!normalizeParsedEquipment(state) || !validateGameState(state) || !isSafeToSave(state)) {
+  if (!normalizeParsedActors(state) || !validateGameState(state) || !isSafeToSave(state)) {
     return fail('存档中的角色、地点或世界状态无效。');
   }
   initializeActorArsenal(state.player);

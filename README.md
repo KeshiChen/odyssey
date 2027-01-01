@@ -23,16 +23,24 @@ npm test
 npm run audit:residents
 npm run audit:traits
 npm run audit:markets
+npm run audit:builds
+npm run audit:skills
 npm run build
 npm run preview
 ```
 
 The development and preview servers both use port 3000. Stop the development server before starting the preview. The build produces `dist/index.html`, the web assets, and the standalone offline file.
 
+## P4.3.2 Character creation and progression (v0.12.0)
+
+- [Build your first adventurer](docs/character-creation.md). Start with 15 creation points, raise attributes and pick up to five positive or mixed traits. Up to three negative traits can refund at most ten points. Quick start uses the original origin with no extra traits. See [nine examples and 1,000 random builds](docs/character-builds.md).
+- [Personal potential](docs/character-progression.md) is the spendable reward for combat, completed quests and disarmed traps. Loading a v0.11.0 save keeps each character's remaining balance and learned skills. Retired founders keep their traits. Descendants continue with their own development.
+- [All 59 courses](docs/skill-learning.md) require the learner's own gold and potential. Native and universal courses take five days. Cross-class study takes ten days and doubles potential before talent discounts. Tuition stays the same. The confirmation warns about approaching quest deadlines.
+
 ## P4.3.1 Character traits (v0.11.0)
 
 - Inspect **36 [traits](docs/character-traits.md)** in the tavern, party or family panel. Try Classic World, Warrior, seed 7 and inspect 托温. His attack is 58 with 天生神力.
-- Actions can trigger [15 personal events](docs/trait-events.md). Training, stealth, [combat](docs/combat-traits.md), [travel and prices](docs/travel-trade-traits.md) use the acting character's own modifiers. Ordinary skill lessons accept either gold or personal potential.
+- Actions can trigger [15 personal events](docs/trait-events.md). Training, stealth, [combat](docs/combat-traits.md), [travel and prices](docs/travel-trade-traits.md) use the acting character's own modifiers.
 - Established characters keep their possessions and stats. Missing traits start empty. New residents and children receive individual traits. See the [14,350-resident generation and performance audit](docs/trait-generation.md).
 
 ## Family life and roadside encounters (v0.11.0)
@@ -64,12 +72,12 @@ The development and preview servers both use port 3000. Stop the development ser
 - **Train.** Standard training takes five days per session and raises an individual stat up to 40. Once it reaches 40, towns with specialist training can raise it to 80 in ten-day sessions. Training halls also teach physical skills. Temples offer spells and lifespan readings. Each party member can learn separately.
 - **Escort a guest.** Escort clients join you when you accept the quest. Win the escort battle at the destination before handing them over. A rescued character joins at the start of the rescue battle. Lead them out of the dungeon and back to the town that issued the quest. Select **Hand over** (交接) in town or in the Quest Log to let the guest leave, then report to the issuing tavern for payment. You can visit other towns, stay overnight, or reload before the handoff. Temporary guests have their own HP and battle commands. If a guest dies, the quest fails. Older saves with completed objectives can proceed directly to reporting.
 - **Make an arrest.** Targets fight with their own stats, equipment, and skills. Defeating a target captures them alive and transfers their gold and equipment to the party. If your bags are full, return to the arrest location and claim the remaining equipment through the Quest Log.
-- **Explore a dungeon.** Move with the arrow keys, WASD, or the touch controls. Use E, Space, or **Interact** (互动) for mechanisms and stairs. Choose **Observe** (观察) to read a description of what you can see. The field log records the results of interactions. Near a trap, the most capable party member can attempt to disarm it. Agility, intelligence, and the **Trap Disarm** skill (机关拆解) taught at training halls affect the chance of success. The character earns XP and potential on success. Failure triggers the trap.
+- **Explore a dungeon.** Move with the arrow keys, WASD, or the touch controls. Use E, Space, or **Interact** (互动) for mechanisms and stairs. Choose **Observe** (观察) to read a description of what you can see. The field log records the results of interactions. Near a trap, the most capable party member can attempt to disarm it. Agility, intelligence, and the **Trap Disarm** skill (机关拆解) taught at training halls affect the chance of success. The character earns personal potential on success. Failure triggers the trap.
 - **Explore the lower floors.** Moss Stone Cave (苔石洞), Ringing Iron Mine (鸣铁旧矿), and Starfall Pit (星陨深坑) have 4, 5, and 6 floors respectively. Deeper floors bring stronger groups. Even familiar enemies have higher stats and yield greater rewards. Existing saves retain boss and quest locations on earlier floors. Ordinary supply chests refill 14 days after opening.
 
 ## Individual residents and recruitment (v0.8.0)
 
-Residents can share a profession and still differ in strengths, techniques, spells, stealth, trap training, equipment and savings. A trained fighter may carry little gold. A shopkeeper may keep an heirloom in a backpack. The protagonist keeps the chosen background’s starting stats.
+Residents can share a profession and still differ in strengths, techniques, spells, stealth, trap training, equipment and savings. A trained fighter may carry little gold. A shopkeeper may keep an heirloom in a backpack. The protagonist starts with the selected origin plus any custom allocation.
 
 - Try Classic World seed `7`. Open **Tavern → Travelers and companions → View attributes and hiring conditions** (酒馆 → 旅人和同伴 → 查看属性与招募条件). Aran has 13 agility, level 2 stealth and a 46 G fee. With seed `42` she costs 25 G.
 - Fees reflect current abilities and belongings. At affinity 10 the invitation is free. Companions retain ownership of their money, equipment and bags. Dismissing and rehiring someone never refills their bag.
@@ -185,16 +193,24 @@ npm test
 npm run audit:residents
 npm run audit:traits
 npm run audit:markets
+npm run audit:builds
+npm run audit:skills
 npm run build
 npm run preview
 ```
 
 开发与预览使用 3000 端口。启动预览前，请先停止开发服务器。构建输出 `dist/index.html`、网页资源和离线单文件版。
 
+## P4.3.2 角色创建与成长（v0.12.0）
+
+- [构筑初代冒险者](docs/character-creation.md#zh-cn)。初始有 15 点创建潜力点，可提高属性或选择特质。正面与混合特质合计最多 5 项，最多 3 项负面特质可返还合计 10 点。快速开始沿用出身原值，开局无特质。参阅 [9 种构筑示例和 1,000 份随机抽样](docs/character-builds.md#zh-cn)。
+- 战斗、完成委托和拆解机关可获得[个人潜能](docs/character-progression.md#zh-cn)。导入 v0.11.0 存档时保留每个人的剩余潜能与已学技能。退隐主角保留原有特质，子女沿用自己的成长成果。
+- [全部 59 门课程](docs/skill-learning.md#zh-cn)都需要学习者本人的金币和潜能。本职和通用课用时 5 天，跨职业课程用时 10 天，基础潜能消耗翻倍后再算特质折扣，金币学费不变。确认时会提示即将到期的委托。
+
 ## P4.3.1 角色特质（v0.11.0）
 
 - 在酒馆、队伍或家庭面板查看 [36 项特质](docs/character-traits.md#zh-cn)。经典世界选战士、种子 7，到酒馆查看托温。「天生神力」让他的物攻达到 58。
-- 实际行动可触发 [15 项个人事件](docs/trait-events.md#zh-cn)。训练、潜行、[战斗](docs/combat-traits.md#zh-cn)、[旅行和交易](docs/travel-trade-traits.md#zh-cn)均按本人特质结算。普通武技和法术课程可以用金币或个人潜能支付。
+- 实际行动可触发 [15 项个人事件](docs/trait-events.md#zh-cn)。训练、潜行、[战斗](docs/combat-traits.md#zh-cn)、[旅行和交易](docs/travel-trade-traits.md#zh-cn)均按本人特质结算。
 - 旧档保留已有角色的属性和身家，缺失的特质按空列表处理。新居民和新生儿会生成各自的特质。详见 [14,350 名居民的生成统计与性能对照](docs/trait-generation.md#zh-cn)。
 
 ## 家庭成长与旅途互动（v0.11.0）
@@ -226,12 +242,12 @@ npm run preview
 - 普通训练每次耗时五天，单项属性可练到 40。属性达到 40 后，可在有专业训练所的城镇继续提升至 80，每次耗时十天。训练所另行教授物理技能，神殿提供法术与寿数占卜。主角和队员可分别学习。
 - 护送旅客在接单后同行，到达指定城镇并赢得护卫战后可交接。获救者从救援战开始随队，出地牢后继续护送回委托发布城。在城镇或委托日志点「交接」后，对应旅客离队，再到发布地酒馆报告领赏。交接前可途经其他城镇、住宿或读档，临时同行者有自己的生命和指令，途中阵亡会导致委托失败。已在旧版本完成目标的委托仍可直接报告。
 - 拘捕对象使用本人属性、装备和技能，战败后被活捉，其金币和装备转交队伍。背包放不下的装备可在拘捕地点通过委托日志领取。
-- 迷宫可用方向键、WASD 或触屏按钮移动，按 E、空格或「互动」操作机关和楼梯。点「观察」可读到视野内的环境描述，互动结果记入现场记录。靠近陷阱后可让最擅长的队员尝试解除，敏捷、智力与训练所教授的「机关拆解」都会影响成功率。成功给操作者经验和潜能，失败触发陷阱。
+- 迷宫可用方向键、WASD 或触屏按钮移动，按 E、空格或「互动」操作机关和楼梯。点「观察」可读到视野内的环境描述，互动结果记入现场记录。靠近陷阱后可让最擅长的队员尝试解除，敏捷、智力与训练所教授的「机关拆解」都会影响成功率。成功时操作者获得个人潜能，失败触发陷阱。
 - 苔石洞、鸣铁旧矿和星陨深坑分别延伸至 4、5、6 层。越深的楼层有更强的敌群，同种敌人的属性与战斗收益也随楼层提高。既有楼层的首领和委托坐标可继续读档。普通补给箱每次开启后 14 天补货。
 
 ## 居民个体差异与招募（v0.8.0）
 
-同职业的居民也有不同的长处、武技、法术、潜行等级、机关拆解能力、装备和积蓄。身手出众的旅人可能身无长物，普通店主也可能随身带着一件传家宝。主角仍按所选出身开局。
+同职业的居民也有不同的长处、武技、法术、潜行等级、机关拆解能力、装备和积蓄。身手出众的旅人可能身无长物，普通店主也可能随身带着一件传家宝。主角以所选出身为基础，加上创建时分配的属性。
 
 - 新建经典世界，种子填 `7`。在「酒馆 → 旅人和同伴 → 查看属性与招募条件」中，阿兰有 13 点敏捷、2 级潜行，招募费为 46 G。用种子 `42` 开局时，她的报价是 25 G。
 - 招募按当前实力与财产计价，好感达到 10 可免费邀请。队友保留自己的金币、装备与背包，解除同行再招募也不会补回已用掉的财物。

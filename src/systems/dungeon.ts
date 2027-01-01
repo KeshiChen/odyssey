@@ -3,7 +3,7 @@ import { BALANCE, DUNGEON_LAYOUTS, ENEMIES, ITEMS } from '../content/catalog'
 import type { DungeonFloorDefinition as Floor } from '../content/content-packs'
 import { rollDungeonEncounter } from '../content/ecology'
 import { questGuests } from '../core/quest-guests'
-import { countItem, log, party, random, removeItem } from '../core/shared'
+import { countItem, grantPotential, log, party, random, removeItem } from '../core/shared'
 import type { BattleOutcome, BattleSource, DungeonProgress, GameState, Location, Quest } from '../core/types'
 import { worldNode } from '../world/access'
 import { startCombat } from './combat'
@@ -165,9 +165,8 @@ export function disarmTrap(state: GameState, advanceTime: AdvanceTime): string |
   if (random(state) < quote.chance) {
     spendTrap(site)
     recordTraitEvent(state, operator, 'danger')
-    operator.lifetimeXP += quote.experience
-    operator.potential += quote.experience
-    log(state, 'DungeonTrapDisarmed', `${quote.actorName}卡住了机关的机簧。石槽里响了一下，队伍可以继续前进。${quote.actorName}获得 ${quote.experience} 点经验和潜能。`, [view.nodeId, operator.id])
+    const awardedPotential = grantPotential(state, quote.basePotential, operator)
+    log(state, 'DungeonTrapDisarmed', `${quote.actorName}卡住了机关的机簧。石槽里响了一下，队伍可以继续前进。${quote.actorName}获得 ${awardedPotential} 点潜能。`, [view.nodeId, operator.id])
   } else {
     triggerTrap(state, site, quote.actorName)
   }

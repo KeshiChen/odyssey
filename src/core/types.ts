@@ -20,7 +20,11 @@ export interface EffectDef {
   status?: StatusId; duration?: number; chance?: number; stackRule?: 'refresh' | 'stack' | 'replace'; maxStacks?: number
   summonId?: ID
 }
-export interface SkillDef {
+interface LearningTerms {
+  nativeOrigins?: ID[]; universalLearning?: boolean
+  goldCost?: number; potentialCost?: number
+}
+export interface SkillDef extends LearningTerms {
   id: ID; name: string; description: string; kind: 'spell' | 'physical'
   requiredStats?: Partial<Stats>; requiredTags?: string[]; learnCost: number
   resourceType: 'mp' | 'sp'; resourceCost: number; cooldown: number; aiWeight?: number
@@ -59,7 +63,7 @@ export interface Origin {
   id: ID; name: string; stats: Stats; weapon: ID; spells: ID[]
   efficiency: Partial<Record<Stat, number>>; description: string
 }
-export interface Spell { id: ID; name: string; mp: number; power: number; flat: number; cost: number; stat: Stat; minimum: number; healing?: boolean; ward?: boolean; description: string }
+export interface Spell extends LearningTerms { id: ID; name: string; mp: number; power: number; flat: number; cost: number; stat: Stat; minimum: number; healing?: boolean; ward?: boolean; description: string }
 export type TraitSource = 'innate' | 'experience' | 'event' | 'special' | 'character_creation' | 'inheritance'
 export interface OwnedTrait { id: ID; source: TraitSource; hour: number; eventId?: ID }
 export type TraitTrigger = 'victory' | 'criticalVictory' | 'severe' | 'trade' | 'theft' | 'assassination' |
@@ -70,11 +74,16 @@ export interface TraitProgress {
   milestones: Record<ID, number>
 }
 export interface TraitBearer { traits?: OwnedTrait[] }
+export interface CharacterCreationBuild {
+  readonly attributeBonuses: Readonly<Stats>
+  readonly traitIds: readonly ID[]
+}
 export interface Actor extends TraitBearer {
+  readonly startingBuild?: CharacterCreationBuild & { readonly origin: ID }
   traitProgress?: TraitProgress
   travelCostFraction?: number; travelFatigueFraction?: number
   id: ID; name: string; birthHour: number; origin: ID; gender: string; appearance: string
-  stats: Stats; hp: number; mp: number; fatigue: number; lifetimeXP: number; potential: number
+  stats: Stats; hp: number; mp: number; fatigue: number; potential: number
   equipment: Partial<Record<Slot, ID>>; spells: ID[]; alive: boolean
   lifespanHour?: number; skills?: ID[]; sp?: number; trapTraining?: boolean; stealthLevel?: number
 }
@@ -310,8 +319,8 @@ export type Command =
   | { type: 'SET_PERMADEATH'; enabled: boolean }
   | { type: 'SET_AUTO_BATTLE'; npcId: ID; enabled: boolean }
   | { type: 'STORY_CHOICE'; id: ID; choice: ID }
-  | { type: 'LEARN_SPELL'; spellId: ID }
-  | { type: 'LEARN_SKILL'; skillId: ID; actorId?: ID; payment?: 'gold' | 'potential' }
+  | { type: 'LEARN_SPELL'; spellId: ID; actorId?: ID }
+  | { type: 'LEARN_SKILL'; skillId: ID; actorId?: ID }
   | { type: 'WAIT'; days: number }
   | { type: 'MOVE_DUNGEON'; dx: number; dy: number }
   | ({ type: 'COMBAT_ACTION' } & CombatAction)

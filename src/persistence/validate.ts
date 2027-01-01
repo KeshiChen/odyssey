@@ -24,8 +24,8 @@ import type { WorldSnapshot } from '../world/world-types';
 type Fields = Record<string, unknown>;
 type LegacyRegion = Extract<Region, 'river' | 'north'>;
 type LegacyEquipment = Partial<Record<'weapon' | 'armor' | 'accessory', string>>;
-export type LegacyActor = Omit<Actor, 'equipment' | 'skills' | 'sp'> & { equipment: LegacyEquipment };
-export type LegacyNPC = Omit<NPC, 'equipment' | 'skills' | 'sp'> & { equipment: LegacyEquipment };
+export type LegacyActor = Omit<Actor, 'equipment' | 'skills' | 'sp'> & { equipment: LegacyEquipment; lifetimeXP?: number };
+export type LegacyNPC = Omit<NPC, 'equipment' | 'skills' | 'sp'> & { equipment: LegacyEquipment; lifetimeXP?: number };
 type LegacyActors = { player: LegacyActor; npcs: Record<string, LegacyNPC> };
 export type LegacyGameState = Omit<
   GameState, 'schemaVersion' | 'regionalReputation' | 'wanted' | 'houses' | 'partner' | 'settings' | 'dynasty' | 'player' | 'npcs'
@@ -201,7 +201,8 @@ function actor(value: unknown, rules: SaveRules): value is Fields {
     integer(value.hp) && integer(value.mp) && integer(value.fatigue, 0, 100) &&
     (value.travelCostFraction === undefined || integer(value.travelCostFraction, 0, 99)) &&
     (value.travelFatigueFraction === undefined || integer(value.travelFatigueFraction, 0, 99)) &&
-    integer(value.lifetimeXP) && integer(value.potential) &&
+    (!Object.hasOwn(value, 'lifetimeXP') || (rules.version <= 2 && integer(value.lifetimeXP))) &&
+    integer(value.potential) &&
     equipment(value.equipment, rules.version) &&
     idList(value.spells) && new Set(value.spells).size === value.spells.length &&
     value.spells.every(spell => rules.version < 3 ? Object.hasOwn(SPELLS, spell) : SKILLS[spell]?.kind === 'spell') &&
@@ -527,7 +528,7 @@ function upbringing(value: unknown, birthHour: number, worldHour: number): boole
   const stats = value.stats;
   const limit = FAMILY.adultAge * BALANCE.time.daysPerYear / BALANCE.time.daysPerMonth;
   const expected = Math.min(limit, Math.floor((worldHour - birthHour) / MONTH));
-  return (value.gender === '男' || value.gender === '女') &&
+  return !Object.hasOwn(value, 'lifetimeXP') && (value.gender === '男' || value.gender === '女') &&
     value.months === expected && (value.needsName === undefined || flag(value.needsName)) &&
     (value.focus === undefined || (id(value.focus) && statKeys.includes(value.focus))) &&
     (value.lastGuidedAge === undefined || integer(value.lastGuidedAge, 0,
@@ -541,7 +542,7 @@ function upbringing(value: unknown, birthHour: number, worldHour: number): boole
 }
 
 function descendant(value: unknown, worldHour: number, lineages: ReadonlySet<string>, npcs: Fields, rules: SaveRules): value is Descendant {
-  return fields(value) && id(value.id) && text(value.name) && value.name === value.name.trim() &&
+  return fields(value) && !Object.hasOwn(value, 'lifetimeXP') && !Object.hasOwn(value, 'startingBuild') && id(value.id) && text(value.name) && value.name === value.name.trim() &&
     value.name.length > 0 && [...value.name].length <= 20 && id(value.origin) &&
     Object.hasOwn(ORIGINS, value.origin) && integer(value.birthHour, 0, worldHour) &&
     id(value.parentId) && value.parentId !== value.id && lineages.has(value.parentId) &&

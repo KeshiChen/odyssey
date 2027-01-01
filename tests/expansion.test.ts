@@ -84,7 +84,6 @@ describe('大陆、交易与训练', () => {
     state.recentTown = 'iron'
     state.gold = 500
     state.player.potential = 500
-    state.player.lifetimeXP = 500
     state.player.stats.STR = 39
     state.player.stats.AGI = 40
     const before = structuredClone(state)
@@ -97,7 +96,7 @@ describe('大陆、交易与训练', () => {
     expect(trained.player.stats).toEqual({ ...before.player.stats, STR: 40 })
     expect(trained.gold).toBe(before.gold - ordinary.gold)
     expect(trained.player.potential).toBe(before.player.potential - ordinary.potential)
-    expect(trained.player.lifetimeXP).toBe(before.player.lifetimeXP)
+    expect(trained.player).not.toHaveProperty('lifetimeXP')
     expect(trained.worldHour).toBe(before.worldHour + 120)
 
     const atOrdinaryCap = structuredClone(trained)
@@ -112,7 +111,6 @@ describe('大陆、交易与训练', () => {
     state.recentTown = 'iron'
     state.gold = 500
     state.player.potential = 500
-    state.player.lifetimeXP = 500
     state.player.stats.STR = 79
     const quote = trainQuote(state.player, 'STR', true)
     const specialize = { type: 'TRAIN_STAT', stat: 'STR', specialist: true } as const
@@ -134,7 +132,7 @@ describe('大陆、交易与训练', () => {
     expect(trained.player.stats.STR).toBe(80)
     expect(trained.gold).toBe(state.gold - quote.gold)
     expect(trained.player.potential).toBe(state.player.potential - quote.potential)
-    expect(trained.player.lifetimeXP).toBe(state.player.lifetimeXP)
+    expect(trained.player).not.toHaveProperty('lifetimeXP')
     expect(trained.worldHour).toBe(state.worldHour + 240)
 
     const capped = structuredClone(trained)

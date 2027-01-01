@@ -33,9 +33,11 @@ describe('居民初始能力与资产', () => {
   it.each(['classic', 'random'] as const)('%s 同种子、逆序创建和读档一致，保留原版冒险、地理和政治随机结果', worldMode => {
     const state = newGame({ ...options, worldMode })
     const { player, rngState, world, politics, warfare, worldSimulation, marketState, quests, bounties } = state
-    // Reference fingerprints from v0.9.0 (b09e6e4). Check the new empty player
-    // trait list and price-dependent reimbursements separately.
-    const { traits, ...legacyPlayer } = player
+    // Project the original v0.9.0 player shape for its exact reference fingerprint.
+    // Check the new trait list, removed counter and reimbursements separately.
+    expect(player).not.toHaveProperty('lifetimeXP')
+    const { traits, id, name, origin, gender, appearance, birthHour, stats, hp, mp, fatigue, ...rest } = player
+    const legacyPlayer = { id, name, origin, gender, appearance, birthHour, stats, hp, mp, fatigue, lifetimeXP: 0, ...rest }
     expect(traits).toEqual([])
     const generated = [world, legacyPlayer, rngState, politics, warfare, worldSimulation, marketState, quests, bounties]
     expect(streamSeed(1, JSON.stringify(generated, (key, value) => key === 'reimbursement' ? undefined : value)))

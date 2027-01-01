@@ -1,14 +1,13 @@
-import { recordTraitEvent } from './trait-events'
+import { attendCourse, courseQuote } from '../core/course'
 import { currentWar, samePair, WARFARE, warFronts } from './warfare-rules'
 import { BALANCE, ITEMS, SKILLS } from '../content/catalog'
-import { statRequirementError } from '../core/equipment'
 import { clamp, countItem, log, removeItem } from '../core/shared'
 import type { GameState, ID, Region, WorldNode } from '../core/types'
 import { worldNode, worldNodes } from '../world/access'
 import { integerRoll, pick, randomStream, streamSeed } from '../world/generation-rng'
 import { initialConditions, initialRelations } from '../world/initial-chaos'
 import { CULTURES, FACTION_CHARTERS, NATIONS, RELATIONS, residentCultureRegion, townCultureMix } from '../world/politics-content'
-import type { Country, DiplomaticStatus, Faction, PoliticalIdentity, PoliticalState, TownState } from '../world/politics-types'
+import type { Country, DiplomaticStatus, PoliticalIdentity, PoliticalState, TownState } from '../world/politics-types'
 
 export type { Country, DiplomaticRelation, DiplomaticStatus, Faction, PoliticalCase, PoliticalIdentity, PoliticalState, TownState } from '../world/politics-types'
 
@@ -294,17 +293,7 @@ export function factionService(state: GameState, factionId: ID) {
   return { ...work, supplyName: supplies ? ITEMS[supplies.itemId].name : undefined, supplyCount: supplies?.count }
 }
 
-function lessonBlocker(state: GameState, faction: Faction) {
-  const skill = SKILLS[faction.skillId]
-  if (!skill || state.settings.expandedArsenal === false) return '需要先启用扩展战斗。'
-  const known = skill.kind === 'spell' ? state.player.spells : state.player.skills ?? []
-  if (known.includes(skill.id)) return '已习得这项能力。'
-  const stats = statRequirementError(state.player, skill.requiredStats)
-  if (stats) return stats
-  if (state.gold < faction.reputationRules.learnFee) return `需要 ${faction.reputationRules.learnFee} G 教学费。`
-}
-
-export function factionActions(state: GameState, factionId: ID): Record<FactionAction, string | undefined> {
+function factionAccess(state: GameState, factionId: ID) {
   const factions = state.politics?.factions
   const faction = factions && Object.hasOwn(factions, factionId) ? factions[factionId] : undefined
   const charter = Object.hasOwn(FACTION_CHARTERS, factionId) ? FACTION_CHARTERS[factionId] : undefined
@@ -312,6 +301,27 @@ export function factionActions(state: GameState, factionId: ID): Record<FactionA
   const unavailable = !faction || !charter ? '世界中没有这处组织。' :
     state.combat || state.guard || state.ending || state.location.kind !== 'town' || !state.player.alive ? '请在安全的城镇交涉。' :
     !faction.territoryIds.includes(state.location.nodeId) ? '请前往这个组织的据点。' : undefined
+  return { faction, charter, member, unavailable }
+}
+
+function factionTeaching(state: GameState, factionId: ID) {
+  if (typeof factionId !== 'string') return
+  const { faction, charter, member, unavailable } = factionAccess(state, factionId)
+  if (!faction || !charter || charter.skillId !== faction.skillId || !SKILLS[faction.skillId]) return
+  const trusted = member?.rank === 'trusted' && (state.politics?.factionReputation[factionId] ?? 0) >= faction.reputationRules.rankAt
+  const reason = unavailable ?? (!member ? '加入后可研习传承。' :
+    !trusted ? `组织声望需达到 ${faction.reputationRules.rankAt}。` :
+    state.settings.expandedArsenal === false ? '需要先启用扩展战斗。' : undefined)
+  return { faction, reason }
+}
+
+export function factionLearningQuote(state: GameState, factionId: ID) {
+  const teaching = factionTeaching(state, factionId)
+  if (teaching) return courseQuote(state, state.player, SKILLS[teaching.faction.skillId], teaching)
+}
+
+export function factionActions(state: GameState, factionId: ID): Record<FactionAction, string | undefined> {
+  const { faction, charter, member, unavailable } = factionAccess(state, factionId)
   if (unavailable || !faction || !charter) return { join: unavailable, leave: unavailable, work: unavailable, learn: unavailable }
   const lastWork = state.politics?.factionLastWork[factionId]
   const nextWorkDay = lastWork === undefined ? 0 : lastWork + faction.reputationRules.workCooldownDays
@@ -323,12 +333,17 @@ export function factionActions(state: GameState, factionId: ID): Record<FactionA
     join: member ? '你已加入这个组织。' : undefined,
     leave: member ? undefined : '你尚未加入。',
     work: !member ? '加入后可受托办事。' : cantWork,
-    learn: !member ? '加入后可研习传承。' : member.rank !== 'trusted' ? `组织声望需达到 ${faction.reputationRules.rankAt}。` : lessonBlocker(state, faction),
+    learn: factionLearningQuote(state, factionId)?.reason,
   }
 }
 
 export function runFactionAction(state: GameState, factionId: ID, action: FactionAction, advanceTime: AdvanceTime) {
   if (!['join', 'leave', 'work', 'learn'].includes(action)) return '请选择有效的组织行动。'
+  if (action === 'learn') {
+    const teaching = factionTeaching(state, factionId)
+    if (!teaching) return '这处组织没有可教授的能力。'
+    return attendCourse(state, state.player, SKILLS[teaching.faction.skillId], teaching, advanceTime)
+  }
   ensurePoliticalIdentities(state)
   const blocker = factionActions(state, factionId)[action]
   if (blocker) return blocker
@@ -346,15 +361,6 @@ export function runFactionAction(state: GameState, factionId: ID, action: Factio
     delete identity.memberships[factionId]
     faction.memberIds = faction.memberIds.filter(id => id !== state.player.id)
     log(state, 'FactionLeft', `你离开了${faction.name}。`, [factionId])
-    return
-  }
-  if (action === 'learn') {
-    const skill = SKILLS[faction.skillId]
-    state.gold -= faction.reputationRules.learnFee
-    if (skill.kind === 'spell') state.player.spells.push(skill.id)
-    else (state.player.skills ??= []).push(skill.id)
-    recordTraitEvent(state, state.player, 'training')
-    log(state, 'FactionLesson', `你从${faction.name}习得${skill.name}。`, [factionId, skill.id])
     return
   }
   const charter = FACTION_CHARTERS[factionId]
@@ -434,8 +440,9 @@ export function validatePolitics(state: GameState): boolean {
   }
   for (const [id, faction] of Object.entries(factions)) {
     const rule = faction?.reputationRules
-    if (!faction || faction.id !== id || !Object.hasOwn(FACTION_CHARTERS, id) || !SKILLS[faction.skillId] || !rule ||
-        !bounded(rule.rankAt, 0, 100) || !count(rule.learnFee) || !count(rule.workCooldownDays) ||
+    if (!faction || faction.id !== id || !Object.hasOwn(FACTION_CHARTERS, id) || !SKILLS[faction.skillId] ||
+        faction.skillId !== FACTION_CHARTERS[id].skillId || !rule ||
+        !bounded(rule.rankAt, 0, 100) || !count(rule.learnFee) || rule.learnFee <= 0 || !count(rule.workCooldownDays) ||
         !bounded(faction.orderChaos, -100, 100) ||
         ![faction.name, faction.type, faction.description, faction.service].every(value => typeof value === 'string') ||
         !strings(faction.territoryIds) || !unique(faction.territoryIds) || !faction.territoryIds.every(townId => Object.hasOwn(towns, townId)) ||

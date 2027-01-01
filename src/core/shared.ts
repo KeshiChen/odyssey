@@ -84,13 +84,12 @@ export function log(state: GameState, type: string, text: string, subjectIds: ID
   return event
 }
 
-export function experienceReward(actor: Actor, amount: number) {
-  return traitScale(actor, 'xp', amount, amount > 0 ? 1 : 0)
+export function potentialReward(actor: Actor, amount: number) {
+  return traitScale(actor, 'potentialGain', amount, amount > 0 ? 1 : 0)
 }
 
-export function grantXP(state: GameState, amount: number, actor: Actor = state.player) {
-  const reward = experienceReward(actor, amount)
-  actor.lifetimeXP += reward
+export function grantPotential(state: GameState, amount: number, actor: Actor = state.player) {
+  const reward = potentialReward(actor, amount)
   actor.potential += reward
   return reward
 }

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BALANCE, NODES, SKILLS } from '../src/content/catalog'
 import { dispatch, newGame } from '../src/core/game'
-import { changeAffinity, derived, grantXP, trainQuote, trapTrainingQuote } from '../src/core/shared'
+import { changeAffinity, derived, grantPotential, trainQuote, trapTrainingQuote } from '../src/core/shared'
 import { skillPotential, teachableSkills } from '../src/core/skill-learning'
 import type { Actor, Command, GameState } from '../src/core/types'
 import { stealthPreview, stealthTrainingQuote } from '../src/systems/stealth'
@@ -76,17 +76,18 @@ describe('特质定义和角色界面', () => {
     expect(renderToStaticMarkup(<Traits actor={{}} />)).toContain('特质 · 暂无')
   })
 })
-describe('个人经验与课程报价', () => {
-  it('经验只修正一次，同步到账潜能，队伍成员使用个人系数', () => {
+describe('个人潜能与课程报价', () => {
+  it('潜能奖励只修正一次，队伍成员使用个人系数', () => {
     const state = start()
     innate(state.player, 'gifted')
     const npc = state.npcs.home_aran
     innate(npc, 'slow_learner')
     const before = npc.potential
-    expect(grantXP(state, 20)).toBe(24)
-    expect(grantXP(state, 20, npc)).toBe(17)
-    expect(grantXP(state, 0)).toBe(0)
-    expect(state.player).toMatchObject({ lifetimeXP: 24, potential: 24 })
+    expect(grantPotential(state, 20)).toBe(24)
+    expect(grantPotential(state, 20, npc)).toBe(17)
+    expect(grantPotential(state, 0)).toBe(0)
+    expect(state.player.potential).toBe(24)
+    expect(state.player).not.toHaveProperty('lifetimeXP')
     expect(npc.potential).toBe(before + 17)
   })
   it('属性与冒险技能训练都按个人减免，实际扣款与报价一致', () => {
@@ -109,29 +110,31 @@ describe('个人经验与课程报价', () => {
     expect(next.player.traitProgress?.counters).toEqual({ training: 1 })
     expect(next.gold).toBe(500 - quote.gold)
   })
-  it.each([['quick_combo', 'martial_genius'], ['spark', 'magic_talent']])('%s 由学习者选择个人潜能或原金币学费', (skillId, trait) => {
+  it.each([['quick_combo', 'martial_genius'], ['spark', 'magic_talent']])('%s 学习者同时支付折后潜能与原金币学费', (skillId, trait) => {
     const state = start()
     const npc = state.npcs.home_aran
     state.partyIds = [npc.id]
     npc.status = 'party'
-    npc.skills = npc.spells = []
+    npc.skills = []
+    npc.spells = []
     npc.stats = { STR: 24, AGI: 24, INT: 24, SPI: 24 }
     npc.potential = npc.gold = 500
     const skill = SKILLS[skillId]
     const site = Object.values(NODES).find(node => teachableSkills({ ...state, location: { kind: 'town', nodeId: node.id } }).includes(skill))!
     state.location = { kind: 'town', nodeId: site.id }
-    const cost = Math.round(skill.learnCost * .8)
+    const multiplier = skillId === 'spark' ? 2 : 1
+    const cost = Math.round(skill.learnCost * multiplier * .8)
     innate(npc, trait)
     expect(skillPotential(npc, skill)).toBe(cost)
-    expect(skillPotential(npc, { ...skill, learnCost: 1 })).toBe(1)
-    expect(skillPotential(state.player, skill)).toBe(skill.learnCost)
+    expect(skillPotential(npc, { ...skill, learnCost: 1 })).toBe(multiplier)
+    expect(skillPotential(state.player, skill)).toBe(skill.learnCost * multiplier)
     const cmd = { type: 'LEARN_SKILL', skillId, actorId: npc.id } as const
-    const current = play(state, { ...cmd, payment: 'potential' })
-    expect(current.npcs[npc.id]).toMatchObject({ potential: 500 - cost, gold: 500 })
-    expect(current.player).toEqual(state.player)
-    expect(play(state, cmd).npcs[npc.id]).toMatchObject({ potential: 500, gold: 500 - skill.learnCost })
+    const current = play(state, cmd)
+    expect(current.npcs[npc.id]).toMatchObject({ potential: 500 - cost, gold: 500 - skill.learnCost })
+    expect(current.player.potential).toBe(state.player.potential)
+    expect(current.gold).toBe(state.gold)
     npc.potential = cost - 1
-    expect(dispatch(state, { ...cmd, payment: 'potential' }).ok).toBe(false)
+    expect(dispatch(state, cmd).ok).toBe(false)
   })
 })
 describe('潜行与交际', () => {

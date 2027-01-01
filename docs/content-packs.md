@@ -42,6 +42,10 @@ Each dungeon floor must be at least 12×12 tiles with rows of equal width. Every
 
 A skill's `resourceType` may be `mp` or `sp`. Both `resourceCost` and `cooldown` must be nonnegative integers. Effects resolve in array order. A `status` effect requires a status ID and a positive integer `duration`. If `stackRule` is `stack`, also specify `maxStacks`. A summon effect's `summonId` must reference an existing enemy template. Elemental resistance on enemies and equipment ranges from −0.50 to 0.75. The core `skills.json` and each pack's `skills` array use the same format. The core still supplies the original IDs for Spark, Ice Spike, Heal and Ward.
 
+For a new course, set either `"nativeOrigins": ["warrior", "ranger"]` or `"universalLearning": true`. The list must contain at least one distinct origin ID from `warrior`, `ranger`, `mage`, `priest` and `scholar`. Unknown and repeated IDs fail validation. Core and faction courses require an explicit classification. External format-1 courses that omit both fields default to universal for compatibility.
+
+`learnCost` supplies both gold tuition and base potential. Optional positive integer `goldCost` and `potentialCost` override each independently. With `learnCost: 0`, an ordinary course requires both overrides to charge a fee. Without overrides it stays free and still takes lesson time. A faction's `learnFee` sets gold tuition. See the [course rules and catalogue](skill-learning.md) for specialization, discounts and faction potential.
+
 IDs must be unique across the entire catalog within each record type. Build errors identify the pack or the location of the invalid data. Correct the file and rebuild. Keep published IDs stable because existing quests and save files retain references to them.
 
 `southern-wastes.json` adds towns, roads, characters and items to the Southern Wastes. `southern-dungeons.json` supplies the corresponding dungeon layouts. In code, use `PACKS` to list packs and `CONTENT_PROVENANCE` to look up the source ID of each record.
@@ -91,6 +95,10 @@ IDs must be unique across the entire catalog within each record type. Build erro
 每层地下城至少 12×12，所有行等宽。从 `<` 出发要能到达所有可行走地块，非末层还需一个 `>`。一组 `K` 和 `D` 分别表示钥匙与锁门，`^` 表示陷阱。随机地块 `?` 要与固定可走地块相邻。指定 `boss` 的楼层放置一个 `B`。楼层中的 `H` 与 `Q` 分别让该处进入程序化讨伐和寻宝的候选池，`E` 从该楼层的生态遭遇表选择敌人。
 
 技能 `resourceType` 可为 `mp` 或 `sp`，`resourceCost` 和 `cooldown` 使用非负整数。效果按数组顺序执行。`status` 效果需要状态 ID 和正整数 `duration`，`stackRule` 为 `stack` 时还需要 `maxStacks`。召唤效果的 `summonId` 指向已有敌人模板。敌人、装备的元素抗性范围为 −0.50 至 0.75。核心 `skills.json` 与包内 `skills` 使用同一种格式，已有火花、冰刺、治疗和守护的 ID 仍由核心提供。
+
+为新课程填写擅长职业，例如 `"nativeOrigins": ["warrior", "ranger"]`，或指定通用学习 `"universalLearning": true`，二选一。职业列表从 `warrior`、`ranger`、`mage`、`priest`、`scholar` 中至少选一个，未知或重复的 ID 无法通过校验。内置和组织课程必须明确分类。为兼容旧版，格式 1 的外部课程同时省略两个字段时按通用课程处理。
+
+`learnCost` 同时设定金币学费和基础潜能消耗。可选的正整数 `goldCost` 和 `potentialCost` 分别覆盖对应费用。普通课程的 `learnCost` 为 0 时，收费必须同时提供两项正整数费用。两项均省略则课程免费，仍需学习时间。组织课程按章程的 `learnFee` 收取金币。跨职业修正、特质折扣和组织潜能规则详见[学习规则与完整课程表](skill-learning.md#zh-cn)。
 
 每种记录的 ID 在整个目录中唯一。构建错误会给出内容包或数据位置；修改文件后重新构建即可。已发放委托和存档保留已引用的 ID，发布过的内容建议保持 ID 稳定。
 

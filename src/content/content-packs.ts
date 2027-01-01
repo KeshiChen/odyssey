@@ -1,5 +1,6 @@
 import { itemSlot } from '../core/item-slot'
 import { authoredTraits } from '../systems/trait-generation'
+import { isFactionSkill } from '../world/politics-content'
 import balance from './balance.json'
 import type { Edge, EffectDef, Enemy, ID, Item, NpcTemplate, SkillDef, Stat, WorldNode } from '../core/types'
 
@@ -312,25 +313,44 @@ function readEnemy(value: unknown, path: string): Enemy {
   return data as unknown as Enemy
 }
 
-function readSkill(value: unknown, path: string): SkillDef {
+function readSkill(value: unknown, path: string, source: ID): SkillDef {
   const data = object(value, path)
   whitelist(data, path, [
     'id', 'name', 'description', 'kind', 'requiredStats', 'requiredTags', 'learnCost', 'resourceType', 'resourceCost',
     'cooldown', 'aiWeight', 'targetMode', 'effects', 'availableAt',
+    'nativeOrigins', 'universalLearning', 'goldCost', 'potentialCost',
   ])
-  id(data.id, `${path}.id`)
+  const skillId = id(data.id, `${path}.id`)
   text(data.name, `${path}.name`)
   text(data.description, `${path}.description`)
   option(data.kind, ['spell', 'physical'], `${path}.kind`)
   option(data.resourceType, ['mp', 'sp'], `${path}.resourceType`)
   option(data.targetMode, skillTargets, `${path}.targetMode`)
   for (const key of ['learnCost', 'resourceCost', 'cooldown']) integer(data[key], `${path}.${key}`)
+  for (const key of ['goldCost', 'potentialCost']) {
+    if (data[key] !== undefined) integer(data[key], `${path}.${key}`, 1)
+  }
+  if (data.learnCost === 0 && !isFactionSkill(skillId)) {
+    requireContent((data.goldCost === undefined) === (data.potentialCost === undefined), path,
+      '基础学费为零时，付费课程须同时配置金币和潜能消耗')
+  }
+  if (data.universalLearning !== undefined) flag(data.universalLearning, `${path}.universalLearning`)
+  const unclassified = data.nativeOrigins === undefined && data.universalLearning === undefined
+  if (unclassified) {
+    requireContent(source !== builtinId && !isFactionSkill(skillId), path, '内置课程须指定擅长职业或标记为通用课程')
+  } else if (data.universalLearning) {
+    requireContent(data.nativeOrigins === undefined, path, '通用课程不能同时指定擅长职业')
+  } else {
+    const origins = uniqueStrings(data.nativeOrigins, `${path}.nativeOrigins`, id)
+    requireContent(origins.length > 0, path, '擅长职业不能为空')
+  }
   if ('requiredStats' in data) numericFields(data.requiredStats, `${path}.requiredStats`, stats, integer)
   if ('requiredTags' in data) uniqueStrings(data.requiredTags, `${path}.requiredTags`, id)
   if ('availableAt' in data) uniqueStrings(data.availableAt, `${path}.availableAt`, id)
   if ('aiWeight' in data) numberIn(data.aiWeight, `${path}.aiWeight`)
   readEffects(data.effects, `${path}.effects`)
-  return data as unknown as SkillDef
+  // A format-1 external pack written before v0.12 keeps its ordinary tuition for all professions.
+  return (unclassified ? { ...data, universalLearning: true } : data) as unknown as SkillDef
 }
 
 function readNpc(value: unknown, path: string): NpcTemplate {
@@ -452,7 +472,7 @@ function readSections(sections: ContentSections, source: ID, path: string, catal
   readList('items', catalog.items, readItem)
   readList('enemies', catalog.enemies, readEnemy)
   readList('npcs', catalog.npcs, readNpc)
-  readList('skills', catalog.skills, readSkill)
+  readList('skills', catalog.skills, (value, at) => readSkill(value, at, source))
   if ('edges' in sections) {
     for (const [index, value] of array(sections.edges, `${path}.edges`).entries()) {
       const at = `${path}.edges[${index}]`
@@ -504,11 +524,13 @@ function validateReferences(catalog: ContentCatalog, references: ContentReferenc
     }
   }
   const spells = new Set(references.spellIds)
+  const origins = new Set(references.originIds)
   const equipmentTags = new Set(Object.values(items)
     .filter(item => item.type === 'weapon' || item.type === 'armor' || item.type === 'accessory')
     .flatMap(item => item.tags ?? []))
   for (const skill of Object.values(skills)) {
     const at = source('skills', skill.id)
+    for (const origin of skill.nativeOrigins ?? []) requireContent(origins.has(origin), at, `未知擅长职业 ${origin}`)
     for (const tag of skill.requiredTags ?? []) requireContent(equipmentTags.has(tag), at, `找不到带 ${tag} 标签的装备`)
     for (const townId of skill.availableAt ?? []) {
       const town = nodes[townId]
@@ -526,7 +548,6 @@ function validateReferences(catalog: ContentCatalog, references: ContentReferenc
       requireContent(skills[skillId] || spells.has(skillId), at, `未知技能 ${skillId}`)
     }
   }
-  const origins = new Set(references.originIds)
   for (const npc of Object.values(npcs)) {
     const at = source('npcs', npc.id)
     requireContent(nodes[npc.homeNodeId]?.kind === 'town', at, `未知家乡 ${npc.homeNodeId}`)
